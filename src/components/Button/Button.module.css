@@ -1,0 +1,132 @@
+.button {
+  /* Defaults live on the element so variants override them and nothing inherits from ancestors. */
+  --button-border: var(--ink);
+  --button-hover-border: var(--ink);
+  --button-hover-ink: var(--button-ink);
+  --button-pressed-ink: var(--button-ink);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  max-inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding: var(--space-10) var(--space-14);
+  border: 1px solid var(--button-border);
+  border-radius: var(--radius);
+  background-color: var(--button-bg);
+  color: var(--button-ink);
+  font: var(--weight-medium) var(--type-button-size) / var(--type-button-line) var(--font);
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-control) var(--ease-control),
+    color var(--duration-control) var(--ease-control),
+    border-color var(--duration-control) var(--ease-control);
+}
+
+.primary {
+  --button-bg: var(--color-primary);
+  --button-hover: var(--color-primary-hover);
+  --button-pressed: var(--color-primary-pressed);
+  --button-ink: var(--on-primary);
+  --button-border: var(--color-primary);
+}
+
+.secondary {
+  --button-bg: var(--color-secondary);
+  --button-hover: var(--color-secondary-hover);
+  --button-pressed: var(--color-secondary-pressed);
+  --button-ink: var(--on-secondary);
+}
+
+.tertiary {
+  --button-bg: var(--color-tertiary);
+  --button-hover: var(--color-tertiary-hover);
+  --button-pressed: var(--color-tertiary-pressed);
+  --button-ink: var(--on-tertiary);
+  --button-border: var(--color-tertiary);
+}
+
+.primary,
+.secondary,
+.tertiary {
+  font-weight: var(--weight-semibold);
+}
+
+.outline {
+  --button-bg: var(--color-outline);
+  --button-hover: var(--color-outline-hover);
+  --button-pressed: var(--color-outline-pressed);
+  --button-ink: var(--on-outline);
+}
+
+.quiet {
+  --button-bg: var(--color-quiet);
+  --button-hover: var(--color-quiet-hover);
+  --button-pressed: var(--color-quiet-pressed);
+  --button-ink: var(--on-quiet);
+  --button-hover-ink: var(--on-quiet-hover);
+  --button-pressed-ink: var(--on-quiet-pressed);
+  --button-border: transparent;
+
+  min-block-size: var(--space-40);
+  padding: var(--space-8) var(--space-10);
+}
+
+.button:enabled:hover {
+  background-color: var(--button-hover);
+  color: var(--button-hover-ink);
+  border-color: var(--button-hover-border);
+}
+
+.button:enabled:active {
+  background-color: var(--button-pressed);
+  color: var(--button-pressed-ink);
+  border-color: var(--button-hover-border);
+}
+
+.button:disabled {
+  background-color: var(--disabled-bg);
+  color: var(--disabled-ink);
+  border-color: var(--disabled-border);
+  opacity: var(--disabled-button-opacity);
+  cursor: not-allowed;
+}
+
+.tertiary:focus-visible {
+  outline-color: var(--focus-on-violet);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.icon > svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+@media (max-width: 760px) {
+  .quiet {
+    min-block-size: var(--control-height);
+  }
+}
+
+.iconOnly {
+  inline-size: var(--control-height);
+  block-size: var(--control-height);
+  min-block-size: var(--control-height);
+  padding: var(--space-10);
+}
+
+/* Icon-only controls use the standard 19 px glyph box (§9.10); text buttons keep 18 px. */
+.iconOnly .icon {
+  inline-size: 19px;
+  block-size: 19px;
+}

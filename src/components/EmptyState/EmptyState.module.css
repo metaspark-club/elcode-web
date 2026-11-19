@@ -1,0 +1,29 @@
+.card {
+  min-inline-size: 0;
+  padding: var(--layout-card-padding);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background-color: var(--surface);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.sectionHeading {
+  font-size: var(--type-section-size);
+  line-height: var(--type-section-line);
+}
+
+.explanation {
+  max-inline-size: 75ch;
+  margin: var(--space-10) auto 0;
+  color: var(--muted);
+  line-height: var(--type-description-line);
+}
+
+.action {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-12);
+  margin-block-start: var(--space-20);
+}
