@@ -1,0 +1,88 @@
+import type { IconName } from '../components/Icon/Icon';
+
+export const screenGroups = ['Workspace', 'Create', 'Preferences'] as const;
+export const dashboardPath = '/';
+export const contentStudioPath = '/content-studio';
+export const notFoundTitle = 'Page not found';
+
+interface Screen {
+  group: (typeof screenGroups)[number];
+  path: string;
+  title: string;
+  icon: IconName;
+  emptyTitle: string;
+  description: string;
+}
+
+export const screens = [
+  {
+    group: 'Workspace',
+    path: dashboardPath,
+    title: 'Dashboard',
+    icon: 'home',
+    emptyTitle: 'No work to resume yet',
+    description: 'In a later release, you’ll be able to resume work and see what to do next.',
+  },
+  {
+    group: 'Workspace',
+    path: '/brand-strategy',
+    title: 'Brand strategy',
+    icon: 'strategy',
+    emptyTitle: 'No strategy package yet',
+    description:
+      'In a later release, you’ll be able to build, review and publish your brand strategy here.',
+  },
+  {
+    group: 'Workspace',
+    path: '/asset-library',
+    title: 'Asset library',
+    icon: 'assets',
+    emptyTitle: 'No files yet',
+    description: 'In a later release, you’ll be able to upload, version and archive files here.',
+  },
+  {
+    group: 'Workspace',
+    path: '/intelligence',
+    title: 'Intelligence',
+    icon: 'spark',
+    emptyTitle: 'No evidence to review yet',
+    description:
+      'In a later release, you’ll be able to review evidence, facts and file usage rights here.',
+  },
+  {
+    group: 'Create',
+    path: contentStudioPath,
+    title: 'Content studio',
+    icon: 'studio',
+    emptyTitle: 'No drafts yet',
+    description:
+      'In a later release, you’ll be able to brief a post, review captions and create visuals here.',
+  },
+  {
+    group: 'Create',
+    path: '/canvas',
+    title: 'Canvas',
+    icon: 'canvas',
+    emptyTitle: 'No design to edit yet',
+    description:
+      'In a later release, you’ll be able to edit layers, preview and save your design here.',
+  },
+  {
+    group: 'Create',
+    path: '/approved-library',
+    title: 'Approved library',
+    icon: 'library',
+    emptyTitle: 'No approved posts yet',
+    description:
+      'In a later release, finished posts will be available here to search, preview and download.',
+  },
+  {
+    group: 'Preferences',
+    path: '/settings',
+    title: 'Settings',
+    icon: 'settings',
+    emptyTitle: 'Settings are coming later',
+    description:
+      'A later release will show the content language, time zone, post format and default customer action.',
+  },
+] as const satisfies readonly Screen[];

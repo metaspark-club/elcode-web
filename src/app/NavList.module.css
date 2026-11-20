@@ -1,0 +1,151 @@
+.nav {
+  /* Leave room for the inverse focus ring inside the scrollport. */
+  margin-inline: -5px;
+  padding-inline: 5px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dark-muted) var(--ink);
+}
+
+.items {
+  position: relative;
+  display: grid;
+  gap: var(--space-4);
+}
+
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+
+.groupLabel {
+  block-size: var(--space-24);
+  padding: var(--space-8) var(--space-8) 0;
+  overflow: hidden;
+  color: var(--dark-muted);
+  font: var(--weight-bold) 10px / var(--space-16) var(--font);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.marker {
+  position: absolute;
+  inset: 0 0 auto;
+  block-size: var(--space-44);
+  background: var(--lime);
+  pointer-events: none;
+  transition: transform var(--duration-nav-marker) var(--ease-power3-in-out);
+}
+
+.item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 52px minmax(156px, 1fr);
+  align-items: center;
+  block-size: var(--space-44);
+  overflow: hidden;
+  border: 2px solid transparent;
+  color: var(--sidebar-nav-ink);
+  font: var(--weight-semibold) var(--type-body-size) / 17.5px var(--font);
+  text-decoration: none;
+  touch-action: manipulation;
+  transition: background-color var(--duration-control) var(--ease-control);
+}
+
+.item > svg {
+  justify-self: center;
+}
+
+.itemLabel {
+  padding-inline-start: var(--space-10);
+}
+
+.item:hover:not([aria-current='page']) {
+  background: var(--color-primary-hover);
+  color: var(--on-primary);
+}
+
+.item[aria-current='page'] {
+  color: var(--ink);
+}
+
+.item:focus-visible {
+  z-index: 1;
+}
+
+.tooltip {
+  position: fixed;
+  z-index: 120;
+  /* 12 px outside the collapsed 80 px rail, which always starts at the viewport's left edge. */
+  inset-inline-start: calc(80px + var(--space-12));
+  max-inline-size: 240px;
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--ink);
+  background: var(--lime);
+  box-shadow: 3px 3px 0 var(--ink);
+  color: var(--ink);
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-3px, -50%);
+  transition:
+    opacity var(--duration-sidebar-tooltip) var(--ease-power2-out),
+    transform var(--duration-sidebar-tooltip) var(--ease-power2-out),
+    visibility 0s var(--duration-sidebar-tooltip);
+}
+
+.item:is(:hover, :focus) + .tooltip {
+  visibility: visible;
+  opacity: 1;
+  transform: translateY(-50%);
+  transition-delay: 0s;
+}
+
+@supports selector(::-webkit-scrollbar) {
+  .nav {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+
+  .nav::-webkit-scrollbar {
+    inline-size: var(--space-12);
+    background: var(--ink);
+  }
+
+  .nav::-webkit-scrollbar-track {
+    margin-block: var(--space-8);
+  }
+
+  .nav::-webkit-scrollbar-thumb {
+    min-block-size: var(--space-40);
+    border: 3px solid var(--ink);
+    background: var(--dark-muted);
+    background-clip: padding-box;
+  }
+
+  .nav::-webkit-scrollbar-thumb:is(:hover, :active) {
+    background-color: var(--lime);
+  }
+
+  .nav::-webkit-scrollbar-button {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .marker {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .item[aria-current='page'] {
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .item:focus-visible {
+    outline-color: Highlight;
+  }
+}

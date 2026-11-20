@@ -130,6 +130,12 @@
   --layout-card-padding: var(--space-24);
   --layout-field-gap: var(--space-8);
   --radius: 0px;
+
+  /* Inverse sidebar surfaces (design system §4.5). */
+  --sidebar-nav-ink: #e4e4db;
+  --sidebar-tile-bg: #161616;
+  --sidebar-tile-border: #606059;
+  --sidebar-control-border: #77776e;
   --shadow-hard: 4px 4px 0 var(--ink);
   --control-height: var(--space-44);
   --focus-width: 3px;
