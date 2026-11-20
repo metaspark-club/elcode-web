@@ -18,6 +18,7 @@
   color: var(--button-ink);
   font: var(--weight-medium) var(--type-button-size) / var(--type-button-line) var(--font);
   text-align: center;
+  text-decoration: none;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
@@ -76,13 +77,13 @@
   padding: var(--space-8) var(--space-10);
 }
 
-.button:enabled:hover {
+.button:is(:enabled, :any-link):hover {
   background-color: var(--button-hover);
   color: var(--button-hover-ink);
   border-color: var(--button-hover-border);
 }
 
-.button:enabled:active {
+.button:is(:enabled, :any-link):active {
   background-color: var(--button-pressed);
   color: var(--button-pressed-ink);
   border-color: var(--button-hover-border);

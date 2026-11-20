@@ -1,0 +1,42 @@
+.drawer,
+.backdrop {
+  position: fixed;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.drawer {
+  z-index: 80;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: min(300px, 100vw - var(--space-48));
+  overscroll-behavior: contain;
+  transform: translateX(-100%);
+  transition:
+    transform var(--duration-drawer-close) var(--ease-power2-in),
+    visibility 0s var(--duration-drawer-close);
+}
+
+.drawer[data-open='true'] {
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition: transform var(--duration-drawer-open) var(--ease-power3-out);
+}
+
+.backdrop {
+  z-index: 70;
+  inset: 0;
+  background: var(--ink);
+  opacity: 0;
+  transition:
+    opacity var(--duration-drawer-backdrop-close) var(--ease-power2-in),
+    visibility 0s var(--duration-drawer-backdrop-close);
+}
+
+.backdrop[data-open='true'] {
+  visibility: visible;
+  pointer-events: auto;
+  opacity: 0.56;
+  transition: opacity var(--duration-drawer-backdrop-open) var(--ease-power3-out);
+}
