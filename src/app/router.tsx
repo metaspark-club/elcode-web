@@ -1,7 +1,8 @@
 import type { RouteObject } from 'react-router';
 import { AppShell } from './AppShell';
-import { dashboardPath, screens } from './routes';
+import { dashboardPath, screens, settingsPath } from './routes';
 import { NotFound, ScreenPlaceholder } from './ScreenPlaceholder';
+import { SettingsScreen } from './SettingsScreen';
 
 export const appRoutes: RouteObject[] = [
   {
@@ -10,7 +11,12 @@ export const appRoutes: RouteObject[] = [
       ...screens.map(({ path, title, emptyTitle, description }): RouteObject => {
         const route = {
           id: path,
-          element: <ScreenPlaceholder {...{ title, emptyTitle, description }} />,
+          element:
+            path === settingsPath ? (
+              <SettingsScreen {...{ title, emptyTitle, description }} />
+            ) : (
+              <ScreenPlaceholder {...{ title, emptyTitle, description }} />
+            ),
         };
         return path === dashboardPath ? { ...route, index: true } : { ...route, path };
       }),

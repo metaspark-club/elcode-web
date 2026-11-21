@@ -1,6 +1,6 @@
 # ELCODE Marketing Intelligence web
 
-The React and Vite single-page app currently serves a design-token sample. It shows the colour palettes, local typography, button states and empty-state component used by the workspace.
+The React and Vite app provides the workspace shell and a System check panel in Settings that follows a test request through the API, worker and AI service.
 
 ## Prerequisites
 
@@ -32,27 +32,55 @@ Open the local URL printed by Vite. On a Linux host that also needs Chromium's s
 | `pnpm install --frozen-lockfile`        | Install dependencies from the committed lockfile                 |
 | `pnpm exec playwright install chromium` | Install Playwright's Chromium for browser tests                  |
 | `pnpm dev`                              | Start Vite with hot updates                                      |
+| `pnpm api:generate`                     | Generate API types from the installed contracts                  |
 | `pnpm lint`                             | Run ESLint and Prettier checks                                   |
 | `pnpm format`                           | Apply Prettier formatting                                        |
 | `pnpm typecheck`                        | Check strict TypeScript types                                    |
 | `pnpm test`                             | Run Vitest and Testing Library tests once                        |
 | `pnpm test:e2e`                         | Build and serve the production bundle on loopback for Playwright |
+| `pnpm test:e2e:stack`                   | Run the browser checks against the real API stack                |
 | `pnpm build`                            | Type-check and write the production bundle to `dist/`            |
 | `pnpm preview`                          | Serve an existing production build locally                       |
 
 Playwright writes its local report to `playwright-report/`. The E2E command starts its own production preview server on port 4173.
 
+## API connection
+
+Vite reads these optional environment variables at dev-server startup or build time:
+
+| Variable                     | Default                                | Purpose                                 |
+| ---------------------------- | -------------------------------------- | --------------------------------------- |
+| `VITE_API_BASE_URL`          | `http://localhost:3000`                | Absolute API base URL                   |
+| `VITE_SYSTEM_CHECK_BRAND_ID` | `019a8f00-0000-7000-8000-000000000001` | Seeded EL-OS brand used by System check |
+
+The API must list the web origin in `CORS_ORIGINS`, for example `http://localhost:5173` for Vite dev or `http://127.0.0.1:4173` for Playwright preview. Origins must match exactly, without a trailing slash. Regenerate `src/api/schema.gen.ts` with `pnpm api:generate` when updating the pinned contracts; a unit test checks for drift.
+
+## Full-stack tests
+
+Start the API, worker, mock AI and their dependencies as described in the planning repository's [RUNNING.md](../RUNNING.md), then run:
+
+```sh
+pnpm test:e2e:stack
+```
+
+This suite checks readiness first and drives success and AI failure through the real stack. Its preview build defaults to `http://127.0.0.1:3000` unless `VITE_API_BASE_URL` is set. The existing `pnpm test:e2e` shell smoke suite runs independently of the API.
+
+The full-stack CI job needs the `ELCODE_API_READ_TOKEN` secret, a read-only token for checking out the private `ELCODE-org/elcode-api` repository at `main`. The API's MI-011 changes must be available there before that job can pass.
+
 ## Layout
 
-| Path                          | Purpose                                                            |
-| ----------------------------- | ------------------------------------------------------------------ |
-| `src/main.tsx`, `src/App.tsx` | App entry point and design-token sample                            |
-| `src/styles/`                 | Design tokens, global styles, font faces and stylesheet tests      |
-| `src/components/`             | Button, PageHeader and EmptyState, with CSS Modules and unit tests |
-| `src/assets/fonts/`           | Local TrueType files and their licences                            |
-| `src/test/`                   | Vitest setup                                                       |
-| `e2e/`                        | Chromium tests against the production build                        |
-| `.github/workflows/ci.yml`    | Install, lint, type-check, test and build jobs                     |
+| Path                       | Purpose                                                            |
+| -------------------------- | ------------------------------------------------------------------ |
+| `src/main.tsx`, `src/app/` | App entry point, routing and workspace shell                       |
+| `src/api/`                 | Generated API types, typed client, provider and polling hooks      |
+| `src/features/`            | Feature panels, including System check                             |
+| `src/styles/`              | Design tokens, global styles, font faces and stylesheet tests      |
+| `src/components/`          | Button, PageHeader and EmptyState, with CSS Modules and unit tests |
+| `src/assets/fonts/`        | Local TrueType files and their licences                            |
+| `src/test/`                | Vitest setup                                                       |
+| `e2e/`                     | Chromium tests against the production build                        |
+| `e2e-stack/`               | Chromium tests against the web app and real API stack              |
+| `.github/workflows/ci.yml` | Install, lint, type-check, test and build jobs                     |
 
 The look and feel follows `../Design System/DESIGN_SYSTEM.md` in the planning repository.
 

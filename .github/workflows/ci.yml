@@ -58,3 +58,105 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+
+  stack-e2e:
+    name: Full stack end to end
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DATABASE_URL: postgresql://elcode:local-only-password@127.0.0.1:5432/elcode
+      REDIS_URL: redis://127.0.0.1:6379
+      S3_ENDPOINT: http://127.0.0.1:8333
+      S3_BUCKET: elcode-local
+      AWS_ACCESS_KEY_ID: elcode-local-access
+      AWS_SECRET_ACCESS_KEY: elcode-local-secret
+      AWS_REGION: us-east-1
+      AI_SERVICE_URL: http://127.0.0.1:8000
+      AI_SHARED_SECRET: local-only-ai-secret-change-for-hosting
+      LOG_LEVEL: info
+      CORS_ORIGINS: http://127.0.0.1:4173
+      MOCK_AI_PORT: 8000
+      MOCK_AI_SUCCESS_DELAY_MS: 300
+      MOCK_AI_SLOW_DELAY_MS: 600000
+      VITE_API_BASE_URL: http://127.0.0.1:3000
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18-trixie
+        env:
+          POSTGRES_USER: elcode
+          POSTGRES_PASSWORD: local-only-password
+          POSTGRES_DB: elcode
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U elcode -d elcode"
+          --health-interval 3s --health-timeout 2s --health-retries 20
+      redis:
+        image: redis:7.4.12-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s --health-timeout 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ELCODE-org/elcode-api
+          ref: main
+          path: elcode-api
+          # Read-only token for the private API repository.
+          token: ${{ secrets.ELCODE_API_READ_TOKEN }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            elcode-api/pnpm-lock.yaml
+          registry-url: https://npm.pkg.github.com
+          scope: '@elcode-org'
+      - run: pnpm install --frozen-lockfile
+        working-directory: elcode-api
+      - name: Configure persistent Redis with no eviction
+        run: |
+          docker exec "${{ job.services.redis.id }}" redis-cli CONFIG SET appendonly yes
+          docker exec "${{ job.services.redis.id }}" redis-cli CONFIG SET maxmemory-policy noeviction
+      - name: Start authenticated SeaweedFS
+        working-directory: elcode-api
+        run: |
+          docker run -d --name elcode-s3 -p 127.0.0.1:8333:8333 -v elcode-ci-s3:/data \
+            -v "$PWD/infra/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro" \
+            chrislusf/seaweedfs:4.54 server -s3 -s3.config=/etc/seaweedfs/s3.json \
+            -dir=/data -ip=127.0.0.1 -ip.bind=0.0.0.0 -master.volumeSizeLimitMB=100 -volume.max=5
+      - name: Create local bucket and wait for signed readiness
+        working-directory: elcode-api
+        run: node infra/init-s3.mjs
+      - run: pnpm db:migrate
+        working-directory: elcode-api
+      - run: pnpm db:seed
+        working-directory: elcode-api
+      - name: Start API, worker and mock AI
+        working-directory: elcode-api
+        run: |
+          node dist/main.js > "$RUNNER_TEMP/elcode-api.log" 2>&1 &
+          node dist/worker.js > "$RUNNER_TEMP/elcode-worker.log" 2>&1 &
+          node dist/mock-ai/main.js > "$RUNNER_TEMP/elcode-mock-ai.log" 2>&1 &
+      - name: Wait for API and mock AI
+        run: |
+          curl --fail --silent --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:3000/health/ready
+          curl --silent --output /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/v1/operations/ready-check
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e:stack
+      - name: Stack diagnostics
+        if: failure()
+        run: |
+          cat "$RUNNER_TEMP/elcode-api.log" "$RUNNER_TEMP/elcode-worker.log" "$RUNNER_TEMP/elcode-mock-ai.log" || true
+          docker logs elcode-s3
+      - name: Stop SeaweedFS
+        if: always()
+        run: docker rm -f elcode-s3
