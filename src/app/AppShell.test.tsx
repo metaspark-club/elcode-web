@@ -5,6 +5,8 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { appRoutes } from './router';
 import { screens } from './routes';
+import { ApiProvider } from '../api/ApiProvider';
+import { createApiClient } from '../api/client';
 
 const expectedScreens = [
   ['Workspace', 'Dashboard', '/'],
@@ -31,7 +33,13 @@ function renderShell(path = '/') {
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   const result = render(
     <StrictMode>
-      <RouterProvider router={router} />
+      <ApiProvider
+        client={createApiClient('http://api.test', () => {
+          throw new Error('Unexpected API request');
+        })}
+      >
+        <RouterProvider router={router} />
+      </ApiProvider>
     </StrictMode>,
   );
   return { ...result, router };
@@ -57,7 +65,8 @@ it.each(expectedScreens)('renders the %s destination %s at %s', (_group, title, 
   const heading = main.getByRole('heading', { level: 1, name: title });
   expect(heading).toHaveAttribute('tabindex', '-1');
   expect(heading).not.toHaveFocus();
-  const placeholder = within(main.getByRole('region'));
+  const emptyTitle = screens.find((screen) => screen.path === path)?.emptyTitle;
+  const placeholder = within(main.getByRole('region', { name: emptyTitle }));
   expect(placeholder.getByRole('heading', { level: 2 })).toBeInTheDocument();
   expect(placeholder.getByText(/later release/i)).toBeInTheDocument();
   expect(placeholder.queryByRole('button')).not.toBeInTheDocument();

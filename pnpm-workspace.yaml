@@ -1,4 +1,4 @@
 allowBuilds:
   esbuild: false
 minimumReleaseAgeExclude:
-  - '@elcode-org/contracts@0.1.0'
+  - '@elcode-org/contracts@0.2.0'

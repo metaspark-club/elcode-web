@@ -3,6 +3,7 @@ import type { IconName } from '../components/Icon/Icon';
 export const screenGroups = ['Workspace', 'Create', 'Preferences'] as const;
 export const dashboardPath = '/';
 export const contentStudioPath = '/content-studio';
+export const settingsPath = '/settings';
 export const notFoundTitle = 'Page not found';
 
 interface Screen {
@@ -78,7 +79,7 @@ export const screens = [
   },
   {
     group: 'Preferences',
-    path: '/settings',
+    path: settingsPath,
     title: 'Settings',
     icon: 'settings',
     emptyTitle: 'Settings are coming later',

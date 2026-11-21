@@ -1,0 +1,114 @@
+.card {
+  min-inline-size: 0;
+  margin-block-start: var(--layout-gap);
+  padding: var(--layout-card-padding);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.card h2 {
+  font-size: var(--type-section-size);
+  line-height: var(--type-section-line);
+}
+
+.description {
+  margin-block-start: var(--space-10);
+  color: var(--muted);
+  line-height: var(--type-description-line);
+}
+
+.form {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-20);
+  margin-block-start: var(--space-24);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-24);
+  inline-size: 100%;
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: var(--layout-field-gap);
+  min-inline-size: 0;
+}
+
+.field label {
+  font-weight: var(--weight-semibold);
+}
+
+.field input,
+.field select {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--control-height);
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.field input:focus-visible,
+.field select:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+
+.result {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-12);
+  margin-block-start: var(--space-24);
+}
+
+.badge {
+  padding: var(--space-4) var(--space-8);
+  border: 1px solid var(--neutral-border);
+  background: var(--neutral-bg);
+  color: var(--neutral-ink);
+  font-size: var(--type-badge-size);
+  font-weight: var(--weight-semibold);
+  line-height: var(--type-badge-line);
+}
+
+.badge[data-tone='confirmed'] {
+  border-color: var(--confirmed-border);
+  background: var(--confirmed-bg);
+  color: var(--confirmed-ink);
+}
+
+.badge[data-tone='review'] {
+  border-color: var(--review-border);
+  background: var(--review-bg);
+  color: var(--review-ink);
+}
+
+.badge[data-tone='conflict'] {
+  border-color: var(--conflict-border);
+  background: var(--conflict-bg);
+  color: var(--conflict-ink);
+}
+
+.retry {
+  margin-block-start: var(--space-12);
+}
+
+.operationId {
+  color: var(--muted);
+  font-size: var(--type-helper-size);
+  line-height: var(--type-helper-line);
+}
+
+@media (min-width: 768px) {
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
