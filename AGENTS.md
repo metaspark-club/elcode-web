@@ -34,6 +34,6 @@ If the planning repo isn't next to this checkout, clone it as the parent folder 
 ## Repository-specific rules
 
 - Tokens come from `../Design System/DESIGN_SYSTEM.md`. Use the global CSS custom properties and each component's CSS Module for visual styles.
-- Consume shared definitions through the pinned `@elcode-org/contracts` package. The web app communicates with the API.
+- Consume shared definitions through the pinned `@elcode-org/contracts` package. The web app communicates with the API; its API types are generated from the API's committed description (`pnpm api:generate`, D-28), never from the contracts package.
 
 Keep task state and handoffs in the planning repo on the same `task/MI-XXX-…` branch.

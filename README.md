@@ -34,7 +34,7 @@ Open the local URL printed by Vite. On a Linux host that also needs Chromium's s
 | `pnpm install --frozen-lockfile`        | Install dependencies from the committed lockfile                 |
 | `pnpm exec playwright install chromium` | Install Playwright's Chromium for browser tests                  |
 | `pnpm dev`                              | Start Vite with hot updates                                      |
-| `pnpm api:generate`                     | Generate API types from the installed contracts                  |
+| `pnpm api:generate`                     | Generate API types from the API's committed description          |
 | `pnpm lint`                             | Run ESLint and Prettier checks                                   |
 | `pnpm format`                           | Apply Prettier formatting                                        |
 | `pnpm typecheck`                        | Check strict TypeScript types                                    |
@@ -54,7 +54,7 @@ Vite reads these optional environment variables at dev-server startup or build t
 | ------------------- | ----------------------- | --------------------- |
 | `VITE_API_BASE_URL` | `http://localhost:3000` | Absolute API base URL |
 
-The API must list the web origin in `CORS_ORIGINS`, for example `http://localhost:5173` for Vite dev or `http://127.0.0.1:4173` for Playwright preview. Origins must match exactly, without a trailing slash. Regenerate `src/api/schema.gen.ts` with `pnpm api:generate` when updating the pinned contracts; a unit test checks for drift.
+The API must list the web origin in `CORS_ORIGINS`, for example `http://localhost:5173` for Vite dev or `http://127.0.0.1:4173` for Playwright preview. Origins must match exactly, without a trailing slash. `src/api/schema.gen.ts` is generated from the API's committed description, `openapi/elcode-api.openapi.json` in `elcode-api` (D-28). `pnpm api:generate` and the unit test that checks it for drift read `../elcode-api/openapi/elcode-api.openapi.json`, so check out `elcode-api` next to this repository, or set `ELCODE_API_DESCRIPTION` to the file's path (relative to this repository). Regenerate after the API adds or changes a route, and commit the result. CI's unit job checks out the description from `elcode-api` `main` with the `ELCODE_API_READ_TOKEN` secret, so an API change must be merged before the web change that uses it. After an API route change merges, every web PR fails this test until a web PR regenerates `schema.gen.ts`; open that PR right after the API one.
 
 ## Full-stack tests
 
