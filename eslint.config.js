@@ -22,7 +22,9 @@ export default defineConfig(
     languageOptions: {
       globals: globals.node,
       parserOptions: {
-        projectService: { allowDefaultProject: ['eslint.config.js'] },
+        projectService: {
+          allowDefaultProject: ['eslint.config.js', 'scripts/generate-api-types.mjs'],
+        },
         tsconfigRootDir: import.meta.dirname,
       },
     },

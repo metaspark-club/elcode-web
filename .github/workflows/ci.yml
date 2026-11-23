@@ -35,7 +35,20 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: pnpm lint
       - run: pnpm typecheck
+      # Checked out after lint: the API's committed description, for the schema.gen.ts drift test (D-28).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ELCODE-org/elcode-api
+          ref: main
+          path: elcode-api
+          sparse-checkout: openapi/elcode-api.openapi.json
+          sparse-checkout-cone-mode: false
+          # Read-only token for the private API repository.
+          token: ${{ secrets.ELCODE_API_READ_TOKEN }}
+          persist-credentials: false
       - run: pnpm test
+        env:
+          ELCODE_API_DESCRIPTION: elcode-api/openapi/elcode-api.openapi.json
       - run: pnpm build
 
   e2e:

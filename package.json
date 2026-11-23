@@ -9,7 +9,7 @@
   },
   "packageManager": "pnpm@11.23.0",
   "scripts": {
-    "api:generate": "openapi-typescript node_modules/@elcode-org/contracts/openapi/elcode-api.openapi.json -o src/api/schema.gen.ts",
+    "api:generate": "node scripts/generate-api-types.mjs",
     "test:e2e:stack": "playwright test -c playwright.stack.config.ts",
     "dev": "vite",
     "build": "pnpm typecheck && vite build",
