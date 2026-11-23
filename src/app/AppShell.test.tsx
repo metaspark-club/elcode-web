@@ -1,11 +1,12 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { appRoutes } from './router';
-import { screens } from './routes';
-import { ApiProvider } from '../api/ApiProvider';
+import { brandPath, screens } from './routes';
+import { brandsQueryKey } from '../api/brands';
+import { ApiProvider, createQueryClient } from '../api/ApiProvider';
 import { createApiClient } from '../api/client';
 
 const expectedScreens = [
@@ -29,12 +30,24 @@ function setMobile(matches: boolean) {
   }));
 }
 
-function renderShell(path = '/') {
+const brand = {
+  id: '019a8f00-0000-7000-8000-000000000001',
+  slug: 'el-os',
+  name: 'EL-OS',
+  created_at: '2026-11-23T00:00:00Z',
+};
+
+function renderShell(path = '/b/el-os') {
+  const queryClient = createQueryClient();
+  queryClient.setQueryData(brandsQueryKey, [brand]);
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   const result = render(
     <StrictMode>
       <ApiProvider
-        client={createApiClient('http://api.test', () => {
+        queryClient={queryClient}
+        client={createApiClient('http://api.test', (input) => {
+          if (input instanceof Request && input.url === 'http://api.test/brands')
+            return Promise.resolve(Response.json({ brands: [brand] }));
           throw new Error('Unexpected API request');
         })}
       >
@@ -60,7 +73,7 @@ it('defines eight ordered destinations with unique paths', () => {
 });
 
 it.each(expectedScreens)('renders the %s destination %s at %s', (_group, title, path) => {
-  renderShell(path);
+  renderShell(brandPath('el-os', path));
   const main = within(screen.getByRole('main'));
   const heading = main.getByRole('heading', { level: 1, name: title });
   expect(heading).toHaveAttribute('tabindex', '-1');
@@ -80,11 +93,11 @@ it.each(expectedScreens)('renders the %s destination %s at %s', (_group, title, 
 
 it('renders an unknown path in the shell and focuses the dashboard after following the home link', async () => {
   const user = userEvent.setup();
-  const { router } = renderShell('/does-not-exist');
+  const { router } = renderShell('/b/el-os/does-not-exist');
   expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
   expect(screen.queryByRole('link', { current: 'page' })).not.toBeInTheDocument();
   await user.click(screen.getByRole('link', { name: 'Back to dashboard' }));
-  expect(router.state.location.pathname).toBe('/');
+  expect(router.state.location.pathname).toBe('/b/el-os');
   expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toHaveFocus();
 });
 
@@ -163,13 +176,49 @@ it('traps the drawer focus, closes on Escape and restores the opener', async () 
 });
 
 it('keeps the screen mounted and focus in place when only the query changes', async () => {
-  const { router } = renderShell('/intelligence');
+  const { router } = renderShell('/b/el-os/intelligence');
   const heading = screen.getByRole('heading', { level: 1, name: 'Intelligence' });
   const link = within(screen.getByRole('navigation', { name: 'Primary' })).getByRole('link', {
     name: 'Intelligence',
   });
   link.focus();
-  await act(() => router.navigate('/intelligence?tab=evidence'));
+  await act(() => router.navigate('/b/el-os/intelligence?tab=evidence'));
   expect(screen.getByRole('heading', { level: 1, name: 'Intelligence' })).toBe(heading);
   expect(link).toHaveFocus();
+});
+
+it("Escape in the Brands dialog doesn't close the mobile drawer", async () => {
+  setMobile(true);
+  const user = userEvent.setup();
+  renderShell();
+  await user.click(screen.getByRole('button', { name: 'Open navigation' }));
+  await user.click(screen.getByRole('button', { name: 'EL-OS Switch brand' }));
+  const brands = screen.getByRole('dialog', { name: 'Brands' });
+  fireEvent.keyDown(brands, { key: 'Escape' });
+  expect(screen.getByRole('dialog', { name: 'Navigation' })).toBeInTheDocument();
+  if (!(brands instanceof HTMLDialogElement)) throw new Error('Expected native dialog');
+  brands.close();
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: 'Brands' })).not.toBeInTheDocument(),
+  );
+  expect(screen.getByRole('dialog', { name: 'Navigation' })).toBeInTheDocument();
+});
+
+// jsdom lacks native dialog methods; real Escape and focus behavior is covered in Playwright.
+beforeAll(() => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.setAttribute('open', '');
+      },
+    },
+    close: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.removeAttribute('open');
+        this.dispatchEvent(new Event('close'));
+      },
+    },
+  });
 });

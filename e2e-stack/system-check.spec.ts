@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('succeeds and shows the echoed text', async ({ page }) => {
   const text = `Walking skeleton ${String(Date.now())}`;
-  await page.goto('/settings');
+  await page.goto('/b/el-os/settings');
   await page.getByLabel('Message').fill(text);
   await page.getByLabel('Scenario').selectOption({ label: 'Success' });
   await page.getByRole('button', { name: 'Run check' }).click();
@@ -13,7 +13,7 @@ test('succeeds and shows the echoed text', async ({ page }) => {
 });
 
 test('shows a plain failure reason', async ({ page }) => {
-  await page.goto('/settings');
+  await page.goto('/b/el-os/settings');
   await page.getByLabel('Scenario').selectOption({ label: 'AI failure' });
   await page.getByRole('button', { name: 'Run check' }).click();
   const status = page.getByRole('status');

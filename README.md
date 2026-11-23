@@ -2,6 +2,8 @@
 
 The React and Vite app provides the workspace shell and a System check panel in Settings that follows a test request through the API, worker and AI service.
 
+Every brand’s screens use `/b/<slug>/…` URLs; the sidebar switcher selects a brand, and System check uses that selected brand.
+
 ## Prerequisites
 
 - Node.js 24 LTS and pnpm 11. The repository pins the pnpm version in `package.json`.
@@ -48,10 +50,9 @@ Playwright writes its local report to `playwright-report/`. The E2E command star
 
 Vite reads these optional environment variables at dev-server startup or build time:
 
-| Variable                     | Default                                | Purpose                                 |
-| ---------------------------- | -------------------------------------- | --------------------------------------- |
-| `VITE_API_BASE_URL`          | `http://localhost:3000`                | Absolute API base URL                   |
-| `VITE_SYSTEM_CHECK_BRAND_ID` | `019a8f00-0000-7000-8000-000000000001` | Seeded EL-OS brand used by System check |
+| Variable            | Default                 | Purpose               |
+| ------------------- | ----------------------- | --------------------- |
+| `VITE_API_BASE_URL` | `http://localhost:3000` | Absolute API base URL |
 
 The API must list the web origin in `CORS_ORIGINS`, for example `http://localhost:5173` for Vite dev or `http://127.0.0.1:4173` for Playwright preview. Origins must match exactly, without a trailing slash. Regenerate `src/api/schema.gen.ts` with `pnpm api:generate` when updating the pinned contracts; a unit test checks for drift.
 

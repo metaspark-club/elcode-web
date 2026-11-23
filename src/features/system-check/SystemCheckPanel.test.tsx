@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ApiProvider, createQueryClient } from '../../api/ApiProvider';
 import { createApiClient } from '../../api/client';
 import type { ApiOperation } from '../../api/operations';
+import { CurrentBrandProvider } from '../../app/CurrentBrand';
 import { SystemCheckPanel } from './SystemCheckPanel';
 
 const id = '019a8f00-0000-7000-8000-000000000002';
@@ -39,7 +40,16 @@ function setup(read: () => Response, post?: () => Promise<Response>) {
       client={createApiClient('http://api.test', fetchImpl)}
       queryClient={createQueryClient()}
     >
-      <SystemCheckPanel />
+      <CurrentBrandProvider
+        brand={{
+          id: '019a8f00-0000-7000-8000-000000000009',
+          slug: 'other',
+          name: 'Other',
+          created_at: '2026-11-23T00:00:00Z',
+        }}
+      >
+        <SystemCheckPanel />
+      </CurrentBrandProvider>
     </ApiProvider>,
   );
   return fetchImpl;
@@ -170,4 +180,13 @@ it('sends the chosen scenario', async () => {
   expect(await sent.json()).toMatchObject({
     input: { message: 'Custom message', mock_scenario: 'fabricated_content' },
   });
+});
+
+it("creates the operation under the current brand's ID", async () => {
+  const fetchImpl = setup(() => Response.json(succeeded));
+  fireEvent.click(screen.getByRole('button', { name: 'Run check' }));
+  await screen.findByText('Succeeded');
+  const sent = fetchImpl.mock.calls[0]?.[0];
+  if (!(sent instanceof Request)) throw new Error('Expected a Request');
+  expect(sent.url).toBe('http://api.test/brands/019a8f00-0000-7000-8000-000000000009/operations');
 });

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Icon } from '../components/Icon/Icon';
+import { BrandSwitcher } from '../features/brands/BrandSwitcher';
 import { NavList } from './NavList';
 import styles from './Sidebar.module.css';
 
@@ -33,15 +34,7 @@ export function SidebarContent({ activePath, collapsed = false, children }: Side
         </div>
       </div>
       <NavList activePath={activePath} collapsed={collapsed} />
-      <div className={styles.workspace}>
-        <span className={styles.avatar} aria-hidden="true">
-          EL
-        </span>
-        <div className={[styles.label, styles.workspaceCopy].join(' ')}>
-          <strong translate="no">EL-OS</strong>
-          <small className={styles.workspaceSubtitle}>Brand workspace</small>
-        </div>
-      </div>
+      <BrandSwitcher activePath={activePath} />
       {children}
     </div>
   );

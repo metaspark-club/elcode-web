@@ -1,0 +1,66 @@
+.dialog {
+  inline-size: 800px;
+  max-inline-size: calc(100vw - var(--space-32));
+  max-block-size: min(88dvh, 860px);
+  padding: 0;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--space-8) var(--space-8) 0 var(--ink);
+  color: var(--ink);
+  --focus-color: var(--violet);
+  --focus-offset: 3px;
+}
+
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.dialog::backdrop {
+  background: color-mix(in srgb, var(--ink) 62%, transparent);
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-24);
+  padding: var(--space-24) var(--space-32);
+  border-block-end: 1px solid var(--ink);
+}
+
+.header h2 {
+  font: var(--weight-semibold) 32px / 40px var(--display);
+  overflow-wrap: anywhere;
+}
+
+.header button {
+  flex: none;
+}
+
+.content {
+  min-block-size: 0;
+  margin: var(--space-8) var(--space-12) var(--space-12) 0;
+  padding: var(--space-24) 18px var(--space-24) var(--space-32);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+@media (max-width: 700px) {
+  .header {
+    gap: var(--space-16);
+    padding: var(--space-20);
+  }
+
+  .header h2 {
+    font-size: 26px;
+    line-height: 34px;
+  }
+
+  .content {
+    padding: var(--space-20);
+  }
+}

@@ -2,6 +2,11 @@ import type { IconName } from '../components/Icon/Icon';
 
 export const screenGroups = ['Workspace', 'Create', 'Preferences'] as const;
 export const dashboardPath = '/';
+export const brandRoutePath = '/b/:brandSlug';
+
+export function brandPath(slug: string, screenPath: string = dashboardPath): string {
+  return `/b/${encodeURIComponent(slug)}${screenPath === dashboardPath ? '' : screenPath}`;
+}
 export const contentStudioPath = '/content-studio';
 export const settingsPath = '/settings';
 export const notFoundTitle = 'Page not found';

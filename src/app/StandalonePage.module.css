@@ -1,0 +1,28 @@
+.page {
+  composes: workspace from './AppShell.module.css';
+  min-block-size: 100dvh;
+  background: var(--bg);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  margin-block-end: var(--space-40);
+}
+
+.symbol {
+  display: grid;
+  place-items: center;
+  inline-size: var(--space-40);
+  block-size: var(--space-40);
+  background: var(--lime);
+  color: var(--ink);
+  font-size: 21px;
+  font-weight: var(--weight-bold);
+}
+
+.wordmark {
+  font: var(--weight-bold) 17px / 17.85px var(--display);
+  letter-spacing: -0.8px;
+}

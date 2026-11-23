@@ -1,14 +1,19 @@
 import { expect, test, type Page } from '@playwright/test';
+import { mockBrands } from './mock-api';
+
+test.beforeEach(async ({ page }) => {
+  await mockBrands(page);
+});
 
 const screens = [
-  ['Dashboard', '/'],
-  ['Brand strategy', '/brand-strategy'],
-  ['Asset library', '/asset-library'],
-  ['Intelligence', '/intelligence'],
-  ['Content studio', '/content-studio'],
-  ['Canvas', '/canvas'],
-  ['Approved library', '/approved-library'],
-  ['Settings', '/settings'],
+  ['Dashboard', '/b/el-os'],
+  ['Brand strategy', '/b/el-os/brand-strategy'],
+  ['Asset library', '/b/el-os/asset-library'],
+  ['Intelligence', '/b/el-os/intelligence'],
+  ['Content studio', '/b/el-os/content-studio'],
+  ['Canvas', '/b/el-os/canvas'],
+  ['Approved library', '/b/el-os/approved-library'],
+  ['Settings', '/b/el-os/settings'],
 ] as const;
 
 function primaryNav(page: Page) {
@@ -42,27 +47,32 @@ test.describe('1440 px viewport', () => {
   test('navigates to every screen with a current link, heading focus and page title', async ({
     page,
   }) => {
-    await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).not.toBeFocused();
+    await page.goto('/b/el-os');
+    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).not.toBeFocused();
     const nav = primaryNav(page);
     for (const [title, path] of screens) {
       const link = nav.getByRole('link', { name: title, exact: true });
       await link.click();
       const heading = await expectScreen(page, title, path);
       // Re-choosing the page already shown keeps focus on its link.
-      await expect(path === '/' ? link : heading).toBeFocused();
+      await expect(path === '/b/el-os' ? link : heading).toBeFocused();
       await expect(link).toHaveAttribute('aria-current', 'page');
       await expect(nav.locator('a[aria-current="page"]')).toHaveCount(1);
     }
 
     await page.goBack();
-    await expect(await expectScreen(page, 'Approved library', '/approved-library')).toBeFocused();
+    await expect(
+      await expectScreen(page, 'Approved library', '/b/el-os/approved-library'),
+    ).toBeFocused();
     await page.getByRole('link', { name: 'Create a post' }).click();
-    await expect(await expectScreen(page, 'Content studio', '/content-studio')).toBeFocused();
+    await expect(
+      await expectScreen(page, 'Content studio', '/b/el-os/content-studio'),
+    ).toBeFocused();
   });
 
   test('follows the design system heading, card and primary action styles', async ({ page }) => {
-    await page.goto('/asset-library');
+    await page.goto('/b/el-os/asset-library');
     const heading = page.getByRole('heading', { level: 1 });
     await expect(heading).toHaveCSS('font-size', '32px');
     await expect(heading).toHaveCSS('line-height', '40px');
@@ -75,7 +85,7 @@ test.describe('1440 px viewport', () => {
     await expect(card).toHaveCSS('border-radius', '0px');
     await expect(card).toHaveCSS('box-shadow', 'none');
 
-    await page.goto('/does-not-exist');
+    await page.goto('/b/el-os/does-not-exist');
     const back = page.getByRole('link', { name: 'Back to dashboard' });
     await expect(back).toHaveCSS('height', '44px');
     await expect(back).toHaveCSS('background-color', 'rgb(0, 0, 0)');
@@ -93,13 +103,13 @@ test.describe('1440 px viewport', () => {
     await expect(back).toHaveCSS('background-color', 'rgb(56, 56, 56)');
     expect(await back.boundingBox()).toEqual(rest);
     await page.mouse.up();
-    await expectScreen(page, 'Dashboard', '/');
+    await expectScreen(page, 'Dashboard', '/b/el-os');
   });
 
   test('keeps the page mounted and focus in place when only the query changes', async ({
     page,
   }) => {
-    await page.goto('/intelligence');
+    await page.goto('/b/el-os/intelligence');
     const heading = page.getByRole('heading', { level: 1, name: 'Intelligence' });
     await heading.evaluate((element) => {
       element.setAttribute('data-probe', 'same');
@@ -107,7 +117,7 @@ test.describe('1440 px viewport', () => {
     const link = primaryNav(page).getByRole('link', { name: 'Intelligence', exact: true });
     await link.focus();
     await page.evaluate(() => {
-      history.pushState(null, '', '/intelligence?tab=evidence');
+      history.pushState(null, '', '/b/el-os/intelligence?tab=evidence');
       dispatchEvent(new PopStateEvent('popstate'));
     });
     await expect(page).toHaveURL(/\/intelligence\?tab=evidence$/);
@@ -116,7 +126,7 @@ test.describe('1440 px viewport', () => {
   });
 
   test('places the active marker without animating it on first load', async ({ page }) => {
-    await page.goto('/settings');
+    await page.goto('/b/el-os/settings');
     const marker = primaryNav(page).locator('[class*="marker"]');
     await expect(marker).toBeVisible();
     const placement = await page.evaluate(() => {
@@ -135,7 +145,7 @@ test.describe('1440 px viewport', () => {
   test('collapses and expands the rail, keeps its preference and shows hover and focus tooltips', async ({
     page,
   }) => {
-    await page.goto('/');
+    await page.goto('/b/el-os');
     const rail = page.getByRole('complementary', { name: 'Product navigation' });
     const collapse = page.getByRole('button', { name: 'Collapse sidebar' });
     await expect(rail).toHaveCSS('width', '240px');
@@ -161,7 +171,7 @@ test.describe('1440 px viewport', () => {
     await expect(tooltip).toBeHidden();
     await expect(assetLibrary).toBeFocused();
     await assetLibrary.press('Enter');
-    await expect(await expectScreen(page, 'Asset library', '/asset-library')).toBeFocused();
+    await expect(await expectScreen(page, 'Asset library', '/b/el-os/asset-library')).toBeFocused();
     await expect(tooltip).toBeHidden();
 
     await page.reload();
@@ -172,21 +182,23 @@ test.describe('1440 px viewport', () => {
   });
 
   test('offers a working way back from a direct visit to an unknown path', async ({ page }) => {
-    await page.goto('/does-not-exist');
-    await expectScreen(page, 'Page not found', '/does-not-exist');
+    await page.goto('/b/el-os/does-not-exist');
+    await expectScreen(page, 'Page not found', '/b/el-os/does-not-exist');
     await expect(primaryNav(page).locator('a[aria-current="page"]')).toHaveCount(0);
     await page.getByRole('link', { name: 'Back to dashboard' }).click();
-    await expect(await expectScreen(page, 'Dashboard', '/')).toBeFocused();
+    await expect(await expectScreen(page, 'Dashboard', '/b/el-os')).toBeFocused();
   });
 
   test('puts the skip link first and gives all shell controls a visible keyboard focus ring', async ({
     page,
   }) => {
-    await page.goto('/');
+    await page.goto('/b/el-os');
+    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
     const skip = page.getByRole('link', { name: 'Skip to content' });
     const tabOrder = [
       skip,
       ...screens.map(([title]) => primaryNav(page).getByRole('link', { name: title, exact: true })),
+      page.getByRole('button', { name: 'EL-OS Switch brand' }),
       page.getByRole('button', { name: 'Collapse sidebar' }),
       page.getByRole('link', { name: 'Create a post' }),
     ];
@@ -203,6 +215,7 @@ test.describe('1440 px viewport', () => {
     }
 
     await page.reload();
+    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
     await page.keyboard.press('Tab');
     await expect(skip).toBeFocused();
     await expect(skip).toBeInViewport();
@@ -211,7 +224,7 @@ test.describe('1440 px viewport', () => {
   });
 
   test('captures the expanded and collapsed desktop dashboard', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/b/el-os');
     const banner = page.getByRole('banner');
     await expect(banner).toHaveCSS('height', '65px');
     await expect(banner).toHaveCSS('position', 'relative');
@@ -237,7 +250,7 @@ for (const width of [375, 999]) {
     test('opens the drawer, reaches every screen and moves focus to its heading', async ({
       page,
     }) => {
-      await page.goto('/');
+      await page.goto('/b/el-os');
       const dialog = page.getByRole('dialog', { name: 'Navigation' });
       const menu = menuButton(page);
       await expect(page.getByRole('complementary')).toHaveCount(0);
@@ -262,7 +275,7 @@ for (const width of [375, 999]) {
     test('cycles Tab and Shift+Tab in the drawer and restores the opener on Escape', async ({
       page,
     }) => {
-      await page.goto('/does-not-exist');
+      await page.goto('/b/el-os/does-not-exist');
       const menu = menuButton(page);
       const drawerId = await menu.getAttribute('aria-controls');
       expect(drawerId).toBeTruthy();
@@ -292,6 +305,10 @@ for (const width of [375, 999]) {
         await expect(link).toHaveCSS('outline-style', 'solid');
         await page.keyboard.press('Tab');
       }
+      const switcher = dialog.getByRole('button', { name: 'EL-OS Switch brand' });
+      await expect(switcher).toBeFocused();
+      await expect(switcher).toHaveCSS('outline-style', 'solid');
+      await page.keyboard.press('Tab');
       await expect(close).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
@@ -307,7 +324,7 @@ test('captures the mobile dashboard and tests closing the drawer by backdrop, bu
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto('/');
+  await page.goto('/b/el-os');
   const menu = menuButton(page);
   const dialog = page.getByRole('dialog', { name: 'Navigation' });
   const create = page.getByRole('link', { name: 'Create a post' });
@@ -362,6 +379,7 @@ test('loads all eight bundled font faces without external requests or console er
     requestUrls.push(url);
     return new URL(url).origin === baseURL ? route.continue() : route.abort();
   });
+  await mockBrands(page);
   page.on('response', (response) => {
     if (response.request().resourceType() === 'font') {
       fontResponses.push({ url: response.url(), status: response.status() });
@@ -372,8 +390,8 @@ test('loads all eight bundled font faces without external requests or console er
   });
   page.on('pageerror', (error) => errors.push(error.message));
 
-  await page.goto('/');
-  const heading = await expectScreen(page, 'Dashboard', '/');
+  await page.goto('/b/el-os');
+  const heading = await expectScreen(page, 'Dashboard', '/b/el-os');
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(233, 232, 226)');
   await expect(page.locator('body')).toHaveCSS('font-family', /^"DM Sans",/);
   await expect(heading).toHaveCSS('font-family', /^"Bricolage Grotesque",/);
@@ -430,7 +448,7 @@ test.describe('reduced motion', () => {
   test('removes shell motion while navigation and disclosure reach their final states', async ({
     page,
   }) => {
-    await page.goto('/');
+    await page.goto('/b/el-os');
     const rail = page.getByRole('complementary');
     const create = page.getByRole('link', { name: 'Create a post' });
     const route = page.getByRole('main').locator(':scope > div');
@@ -448,7 +466,9 @@ test.describe('reduced motion', () => {
     await expect(create).toHaveCSS('background-color', 'rgb(169, 195, 0)');
     expect(await create.boundingBox()).toEqual(rest);
     await page.mouse.up();
-    await expect(await expectScreen(page, 'Content studio', '/content-studio')).toBeFocused();
+    await expect(
+      await expectScreen(page, 'Content studio', '/b/el-os/content-studio'),
+    ).toBeFocused();
 
     await page.getByRole('button', { name: 'Collapse sidebar' }).click();
     await expect(rail).toHaveCSS('width', '80px');
@@ -463,4 +483,74 @@ test.describe('reduced motion', () => {
     await expect(menu).toBeFocused();
     await expect(drawer).toHaveCount(0);
   });
+});
+
+test('switches brand and keeps the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/b/el-os/settings');
+  await page.getByRole('button', { name: 'EL-OS Switch brand' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Brands' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Brands' })).toHaveCSS('font-size', '32px');
+  await expect(dialog).toHaveCSS('width', '800px');
+  await expect(dialog).toHaveCSS('box-shadow', 'rgb(0, 0, 0) 8px 8px 0px 0px');
+  await dialog.getByRole('link', { name: 'ELCODER', exact: true }).click();
+  await expect(page).toHaveURL('/b/elcoder/settings');
+  await expect(page.getByRole('button', { name: 'ELCODER Switch brand' })).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await page.getByRole('button', { name: 'ELCODER Switch brand' }).click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'ELCODER Switch brand' })).toBeFocused();
+  await page.getByRole('button', { name: 'ELCODER Switch brand' }).click();
+  await expect(dialog).toBeVisible();
+  await page.screenshot({
+    path: 'test-results/screenshots/brands-desktop.png',
+    animations: 'disabled',
+  });
+});
+
+test('the Brands dialog fits at 375 px', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/b/el-os/settings');
+  await menuButton(page).click();
+  const drawer = page.getByRole('dialog', { name: 'Navigation' });
+  await drawer.getByRole('button', { name: 'EL-OS Switch brand' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Brands' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Brands' })).toHaveCSS('font-size', '26px');
+  await expectNoHorizontalScroll(page);
+  const box = await dialog.boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) throw new Error('Missing dialog box');
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(375);
+  expect(box.y + box.height).toBeLessThanOrEqual(812);
+  await page.screenshot({
+    path: 'test-results/screenshots/brands-mobile.png',
+    animations: 'disabled',
+  });
+  const close = dialog.getByRole('button', { name: 'Close', exact: true });
+  await close.focus();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('region', { name: 'Brands' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('link', { name: 'EL-OS Current' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('link', { name: 'ELCODER', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('textbox', { name: 'Brand name' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('button', { name: 'Add brand' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('textbox', { name: 'Brand name' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole('button', { name: 'EL-OS Switch brand' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
 });

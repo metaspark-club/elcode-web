@@ -93,9 +93,23 @@
 
 .workspace {
   --glyph-column: 54px;
+  padding: 0;
   border: 1px solid var(--sidebar-tile-border);
   background: var(--sidebar-tile-bg);
   color: var(--on-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color var(--duration-control) var(--ease-control);
+}
+
+.workspace:hover {
+  background: var(--color-primary-hover);
+}
+
+.workspace:active {
+  background: var(--color-primary-pressed);
 }
 
 .avatar {
