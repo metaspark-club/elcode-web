@@ -43,7 +43,7 @@ export function useApiClient(): ApiClient {
   return value.client;
 }
 
-export function useApiConfig(): { baseUrl: string; systemCheckBrandId: string } {
+export function useApiConfig(): { baseUrl: string } {
   const value = useContext(ApiContext);
   if (!value) throw new Error('useApiConfig requires an ApiProvider');
   return value.config;

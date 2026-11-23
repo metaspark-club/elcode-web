@@ -1,7 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { Icon } from '../components/Icon/Icon';
-import { screenGroups, screens } from './routes';
+import { brandPath, screenGroups, screens } from './routes';
+import { useCurrentBrand } from './CurrentBrand';
 import styles from './NavList.module.css';
 import sidebarStyles from './Sidebar.module.css';
 
@@ -17,6 +18,7 @@ interface TooltipPosition {
 }
 
 export function NavList({ activePath, collapsed }: NavListProps) {
+  const brand = useCurrentBrand();
   const { key: locationKey } = useLocation();
   const nav = useRef<HTMLElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
@@ -95,7 +97,7 @@ export function NavList({ activePath, collapsed }: NavListProps) {
                 return (
                   <div key={path}>
                     <NavLink
-                      to={path}
+                      to={brandPath(brand.slug, path)}
                       end
                       className={styles.item}
                       aria-describedby={collapsed ? id : undefined}

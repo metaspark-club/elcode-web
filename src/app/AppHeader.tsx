@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ButtonLink } from './ButtonLink';
-import { contentStudioPath } from './routes';
+import { brandPath, contentStudioPath } from './routes';
+import { useCurrentBrand } from './CurrentBrand';
 import styles from './AppHeader.module.css';
 
 interface AppHeaderProps {
@@ -9,6 +10,7 @@ interface AppHeaderProps {
 }
 
 export function AppHeader({ title, menu }: AppHeaderProps) {
+  const brand = useCurrentBrand();
   return (
     <header className={styles.header}>
       <div className={styles.location}>
@@ -18,7 +20,12 @@ export function AppHeader({ title, menu }: AppHeaderProps) {
           <strong className={styles.current}>{title}</strong>
         </div>
       </div>
-      <ButtonLink to={contentStudioPath} variant="secondary" icon="plus" className={styles.create}>
+      <ButtonLink
+        to={brandPath(brand.slug, contentStudioPath)}
+        variant="secondary"
+        icon="plus"
+        className={styles.create}
+      >
         Create a post
       </ButtonLink>
     </header>

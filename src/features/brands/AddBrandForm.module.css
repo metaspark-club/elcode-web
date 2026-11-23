@@ -1,0 +1,38 @@
+.form {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-20);
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: var(--layout-field-gap);
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.field label {
+  font-weight: var(--weight-semibold);
+}
+
+.field input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--control-height);
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.field input:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+
+.error {
+  color: var(--conflict-ink);
+  overflow-wrap: anywhere;
+}

@@ -1,5 +1,6 @@
 import { useId, useState, type SubmitEvent } from 'react';
-import { useApiClient, useApiConfig } from '../../api/ApiProvider';
+import { useApiClient } from '../../api/ApiProvider';
+import { useCurrentBrand } from '../../app/CurrentBrand';
 import { isFinished, useOperation, useStartEcho } from '../../api/operations';
 import { Button } from '../../components/Button/Button';
 import { describeOperation, type CheckStatus } from './describeOperation';
@@ -20,10 +21,10 @@ export function SystemCheckPanel() {
   const messageId = useId();
   const scenarioId = useId();
   const client = useApiClient();
-  const { systemCheckBrandId } = useApiConfig();
+  const { id: brandId } = useCurrentBrand();
   const [operationId, setOperationId] = useState<string | null>(null);
-  const start = useStartEcho(client, systemCheckBrandId);
-  const operation = useOperation(client, systemCheckBrandId, operationId);
+  const start = useStartEcho(client, brandId);
+  const operation = useOperation(client, brandId, operationId);
   // A failed status read stops polling, so it must not keep a new run blocked.
   const checking =
     start.isPending ||

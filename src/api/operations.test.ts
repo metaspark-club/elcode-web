@@ -3,9 +3,9 @@ import { createElement, type ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiProvider, createQueryClient, useApiClient, useApiConfig } from './ApiProvider';
 import { createApiClient } from './client';
-import { elOsBrandId } from './config';
 import { startEcho, useOperation, type ApiOperation } from './operations';
 
+const elOsBrandId = '019a8f00-0000-7000-8000-000000000001';
 const id = '019a8f00-0000-7000-8000-000000000002';
 const operation: ApiOperation = {
   id,
@@ -132,7 +132,7 @@ it('provides the injected client and config without fetching before a run', () =
     { wrapper },
   );
   expect(result.current.client).toBe(client);
-  expect(result.current.config.systemCheckBrandId).toBe(elOsBrandId);
+  expect(result.current.config).toEqual({ baseUrl: 'http://localhost:3000' });
   expect(fetchImpl).not.toHaveBeenCalled();
   expect(queryClient.getDefaultOptions().queries).toMatchObject({
     retry: false,
