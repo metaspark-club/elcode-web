@@ -2,8 +2,10 @@ import type { RouteObject } from 'react-router';
 import { AppShell } from './AppShell';
 import { BrandsHome } from './BrandsHome';
 import { BrandScope } from './BrandScope';
-import { brandRoutePath, dashboardPath, screens, settingsPath } from './routes';
+import { brandRoutePath, dashboardPath, screens, settingsPath, strategyPath } from './routes';
 import { NotFound, ScreenPlaceholder, StandaloneNotFound } from './ScreenPlaceholder';
+import { StrategyHome } from '../features/strategy/StrategyHome';
+import { SectionEditor } from '../features/strategy/SectionEditor';
 import { SettingsScreen } from './SettingsScreen';
 
 export const appRoutes: RouteObject[] = [
@@ -19,7 +21,9 @@ export const appRoutes: RouteObject[] = [
             const route = {
               id: path,
               element:
-                path === settingsPath ? (
+                path === strategyPath ? (
+                  <StrategyHome />
+                ) : path === settingsPath ? (
                   <SettingsScreen {...{ title, emptyTitle, description }} />
                 ) : (
                   <ScreenPlaceholder {...{ title, emptyTitle, description }} />
@@ -29,6 +33,12 @@ export const appRoutes: RouteObject[] = [
               ? { ...route, index: true }
               : { ...route, path: path.slice(1) };
           }),
+          {
+            id: '/brand-strategy/:sectionId',
+            path: 'brand-strategy/:sectionId',
+            element: <SectionEditor />,
+            handle: { screen: strategyPath },
+          },
           { path: '*', element: <NotFound /> },
         ],
       },

@@ -1,0 +1,112 @@
+.field {
+  display: grid;
+  align-content: start;
+  gap: var(--layout-field-gap);
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+.field label,
+.field legend {
+  font-weight: var(--weight-semibold);
+}
+.required {
+  margin-inline-start: var(--space-8);
+  color: var(--muted);
+  font-size: var(--type-helper-size);
+  font-weight: var(--weight-regular);
+}
+.field input:not([type='checkbox']),
+.field textarea,
+.field select {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--control-height);
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+.field textarea {
+  resize: vertical;
+}
+.field input[type='range'] {
+  accent-color: var(--lime);
+}
+.field input:focus-visible,
+.field textarea:focus-visible,
+.field select:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+.field fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.field legend {
+  margin-block-end: var(--space-8);
+  overflow-wrap: anywhere;
+}
+.field .row {
+  border: 1px solid var(--grid-line);
+  padding: var(--space-16);
+  margin-block-end: var(--space-16);
+}
+.row > button {
+  margin-block-start: var(--space-8);
+}
+.children {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-20);
+}
+.children > :last-child:nth-child(odd),
+.children > :has(textarea) {
+  grid-column: 1 / -1;
+}
+.hint {
+  color: var(--muted);
+  font-size: var(--type-helper-size);
+  line-height: var(--type-button-line);
+  margin: 0;
+}
+.field .checkbox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-block-size: var(--control-height);
+  font-weight: var(--weight-regular);
+}
+.checkbox input {
+  accent-color: var(--lime);
+  inline-size: var(--type-h3-size);
+  block-size: var(--type-h3-size);
+}
+.colour {
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+  min-inline-size: 0;
+}
+.swatch {
+  flex: 0 0 var(--space-24);
+  block-size: var(--space-24);
+  border: 1px solid var(--border);
+}
+.item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-8);
+  margin-block-end: var(--space-8);
+}
+.itemLabel {
+  grid-column: 1 / -1;
+  font-size: var(--type-helper-size);
+}
+@media (max-width: 640px) {
+  .children {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

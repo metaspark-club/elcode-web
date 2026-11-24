@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mockBrands } from './mock-api';
+import { mockBrands, mockStrategy } from './mock-api';
 
 test.beforeEach(async ({ page }) => {
   await mockBrands(page);
+  await mockStrategy(page);
 });
 
 const screens = [

@@ -1,0 +1,37 @@
+.badge {
+  display: inline-block;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  border: 1px solid var(--neutral-border);
+  padding: 0 var(--space-8);
+  background: var(--neutral-bg);
+  color: var(--neutral-ink);
+  font-size: var(--type-helper-size);
+  line-height: var(--type-button-line);
+}
+.badge[data-state='answered'],
+.badge[data-state='ready'] {
+  background: var(--confirmed-bg);
+  color: var(--confirmed-ink);
+  border-color: var(--confirmed-border);
+}
+.badge[data-state='in_progress'] {
+  background: var(--review-bg);
+  color: var(--review-ink);
+  border-color: var(--review-border);
+}
+.badge[data-state='decide_later'] {
+  background: var(--missing-bg);
+  color: var(--missing-ink);
+  border-color: var(--missing-border);
+}
+.badge[data-state='suggested'] {
+  background: var(--proposal-bg);
+  color: var(--proposal-ink);
+  border-color: var(--proposal-border);
+}
+.badge[data-state='conflict'] {
+  background: var(--conflict-bg);
+  color: var(--conflict-ink);
+  border-color: var(--conflict-border);
+}

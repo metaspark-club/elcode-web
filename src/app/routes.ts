@@ -8,6 +8,10 @@ export function brandPath(slug: string, screenPath: string = dashboardPath): str
   return `/b/${encodeURIComponent(slug)}${screenPath === dashboardPath ? '' : screenPath}`;
 }
 export const contentStudioPath = '/content-studio';
+export const strategyPath = '/brand-strategy';
+export function strategySectionPath(slug: string, sectionId: string): string {
+  return `${brandPath(slug, strategyPath)}/${encodeURIComponent(sectionId)}`;
+}
 export const settingsPath = '/settings';
 export const notFoundTitle = 'Page not found';
 
@@ -31,7 +35,7 @@ export const screens = [
   },
   {
     group: 'Workspace',
-    path: '/brand-strategy',
+    path: strategyPath,
     title: 'Brand strategy',
     icon: 'strategy',
     emptyTitle: 'No strategy package yet',
