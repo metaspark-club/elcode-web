@@ -4,6 +4,10 @@
   border-block-end: 1px solid var(--grid-line);
   min-inline-size: 0;
 }
+.question:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
 .heading {
   display: flex;
   align-items: start;

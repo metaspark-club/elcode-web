@@ -68,6 +68,12 @@
   gap: var(--space-12);
   margin-block-start: var(--space-24);
 }
+.footerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
 @media (max-width: 1100px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);

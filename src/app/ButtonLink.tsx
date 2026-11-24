@@ -5,7 +5,7 @@ import { Icon, type IconName } from '../components/Icon/Icon';
 
 interface ButtonLinkProps {
   to: string;
-  variant: 'primary' | 'secondary';
+  variant: 'primary' | 'secondary' | 'outline';
   icon?: IconName;
   className?: string;
   children: ReactNode;

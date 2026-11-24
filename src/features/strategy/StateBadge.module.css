@@ -10,20 +10,25 @@
   line-height: var(--type-button-line);
 }
 .badge[data-state='answered'],
-.badge[data-state='ready'] {
+.badge[data-state='reviewed'] {
   background: var(--confirmed-bg);
   color: var(--confirmed-ink);
   border-color: var(--confirmed-border);
 }
-.badge[data-state='in_progress'] {
+.badge[data-state='in_progress'],
+.badge[data-state='ready'] {
   background: var(--review-bg);
   color: var(--review-ink);
   border-color: var(--review-border);
 }
-.badge[data-state='decide_later'] {
+.badge[data-state='decide_later'],
+.badge[data-state='reviewed_with_gaps'] {
   background: var(--missing-bg);
   color: var(--missing-ink);
   border-color: var(--missing-border);
+}
+.badge[data-state='reviewed_with_gaps'] {
+  border-style: dashed;
 }
 .badge[data-state='suggested'] {
   background: var(--proposal-bg);

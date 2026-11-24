@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
@@ -134,6 +134,7 @@ it('adds and removes rows while preserving ids and enforcing the maximum', async
   expect(rowId).toMatch(/^[0-9a-f-]{36}$/);
   expect(changed).toHaveBeenLastCalledWith([{ id: rowId }]);
   expect(screen.getByRole('button', { name: 'Add to Audience groups' })).toBeDisabled();
+  await waitFor(() => expect(screen.getByLabelText(/Description/)).toHaveFocus());
   await userEvent.type(screen.getByLabelText(/Name/), 'Owners');
   expect(changed).toHaveBeenLastCalledWith([{ id: rowId, name: 'Owners' }]);
   await userEvent.click(screen.getByRole('button', { name: 'Remove Audience groups 1' }));

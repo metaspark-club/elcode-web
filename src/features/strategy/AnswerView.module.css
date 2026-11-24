@@ -1,0 +1,38 @@
+.fields {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.fields dt {
+  font-weight: var(--weight-semibold);
+  margin-block-start: var(--space-16);
+}
+.fields dd {
+  margin: var(--space-8) 0 0;
+}
+.fields :is(ul, ol) {
+  margin: 0;
+  padding-inline-start: var(--space-24);
+}
+.fields li + li {
+  margin-block-start: var(--space-8);
+}
+.fields dd > .fields {
+  padding-inline-start: var(--space-16);
+  border-inline-start: 1px solid var(--grid-line);
+}
+.multiline {
+  white-space: pre-wrap;
+  margin: 0;
+}
+.colour {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.swatch {
+  display: inline-block;
+  flex: none;
+  inline-size: var(--space-20);
+  block-size: var(--space-20);
+  border: 1px solid var(--ink);
+}

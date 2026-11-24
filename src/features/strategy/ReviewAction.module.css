@@ -1,0 +1,14 @@
+.message,
+.error {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+.message:empty {
+  display: none;
+}
+.error {
+  padding: var(--space-16);
+  border: 1px solid var(--conflict-border);
+  background: var(--conflict-bg);
+  color: var(--conflict-ink);
+}

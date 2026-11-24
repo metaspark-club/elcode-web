@@ -1,6 +1,11 @@
 import type { Page } from '@playwright/test';
 import catalog from './strategy-catalog.json' with { type: 'json' };
-import type { StrategyAnswer } from '../src/api/strategy';
+import type {
+  SectionReview,
+  StrategyAnswer,
+  StrategyPackage,
+  StrategyVersion,
+} from '../src/api/strategy';
 
 const brands = [
   {
@@ -23,18 +28,95 @@ export async function mockBrands(page: Page, items = brands) {
   );
 }
 
-export async function mockStrategy(page: Page) {
+export async function mockStrategy(page: Page, options?: { answers?: 'empty' | 'deferred' }) {
+  const deferred = options?.answers === 'deferred';
   const answers = new Map<string, StrategyAnswer>(
     catalog.sections.flatMap((section) =>
       section.questions.map(
         (question) =>
           [
             question.id,
-            { question_id: question.id, state: 'empty', revision: 0, value: {}, updated_at: null },
+            {
+              question_id: question.id,
+              state: deferred ? 'decide_later' : 'empty',
+              revision: deferred ? 1 : 0,
+              value: {},
+              updated_at: deferred ? '2026-11-24T00:00:00Z' : null,
+            },
           ] as const,
       ),
     ),
   );
+  const sectionIds = ['s1', 's2', 's3', 's4', 's5', 's6', 's7'] as const;
+  const reviews = new Map<string, SectionReview>();
+  const versions: StrategyVersion[] = [];
+  const timestamp = '2026-11-24T00:00:00Z';
+  function questionsFor(sectionId: string) {
+    const section = catalog.sections.find((section) => section.id === sectionId);
+    if (!section) throw new Error(`Unknown mock section ${sectionId}`);
+    return section.questions;
+  }
+  function ready(sectionId: string) {
+    return questionsFor(sectionId).every((question) =>
+      ['answered', 'decide_later'].includes(answers.get(question.id)?.state ?? 'empty'),
+    );
+  }
+  function revisions(sectionId: string) {
+    return Object.fromEntries(
+      questionsFor(sectionId).map((question) => [
+        question.id,
+        answers.get(question.id)?.revision ?? 0,
+      ]),
+    );
+  }
+  function packageStatus(): StrategyPackage {
+    const sections: StrategyPackage['sections'] = sectionIds.map((section_id) => {
+      const review = reviews.get(section_id);
+      if (!ready(section_id)) return { section_id, status: 'not_ready' };
+      if (
+        review &&
+        Object.entries(revisions(section_id)).every(
+          ([id, revision]) => review.answer_revisions[id] === revision,
+        )
+      )
+        return {
+          section_id,
+          status: review.status,
+          review_id: review.review_id,
+          reviewed_at: review.reviewed_at,
+        };
+      return { section_id, status: 'ready' };
+    });
+    const latest = versions.at(-1);
+    const draftChanged =
+      !latest ||
+      latest.sections.some((section) =>
+        section.questions.some(
+          (question) => answers.get(question.question_id)?.revision !== question.revision,
+        ),
+      );
+    const blockers: StrategyPackage['blockers'] = questionsFor('basics')
+      .filter(
+        (question) =>
+          !['answered', 'decide_later'].includes(answers.get(question.id)?.state ?? 'empty'),
+      )
+      .map((question) => ({ code: 'BASICS_INCOMPLETE', question_id: question.id }));
+    const basicsComplete = blockers.length === 0;
+    for (const section of sections)
+      if (section.status !== 'reviewed' && section.status !== 'reviewed_with_gaps')
+        blockers.push({ code: 'SECTION_NOT_REVIEWED', section_id: section.section_id });
+    if (!draftChanged) blockers.push({ code: 'NO_CHANGES' });
+    return {
+      sections,
+      basics_complete: basicsComplete,
+      latest_version: latest
+        ? { id: latest.id, number: latest.number, published_at: latest.published_at }
+        : null,
+      draft_changed: draftChanged,
+      blockers,
+      can_publish: blockers.length === 0,
+    };
+  }
   await page.route('http://localhost:3000/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -44,7 +126,7 @@ export async function mockStrategy(page: Page) {
     }
     const headers = {
       'access-control-allow-origin': '*',
-      'access-control-allow-methods': 'GET, PUT',
+      'access-control-allow-methods': 'GET, PUT, POST',
       'access-control-allow-headers': 'content-type',
     };
     if (request.method() === 'OPTIONS') {
@@ -53,6 +135,147 @@ export async function mockStrategy(page: Page) {
     }
     if (url.pathname === '/strategy/questions') {
       await route.fulfill({ json: catalog, headers });
+      return;
+    }
+    if (url.pathname.endsWith('/strategy/package')) {
+      await route.fulfill({ json: packageStatus(), headers });
+      return;
+    }
+    const sectionId = sectionIds.find((id) => url.pathname.endsWith(`/sections/${id}/review`));
+    if (request.method() === 'POST' && sectionId) {
+      if (!ready(sectionId)) {
+        await route.fulfill({
+          status: 409,
+          json: {
+            error: {
+              code: 'SECTION_NOT_READY',
+              message: 'Answer or defer every question first.',
+              request_id: 'mock-review',
+            },
+          },
+          headers,
+        });
+        return;
+      }
+      const body: unknown = request.postDataJSON();
+      if (
+        typeof body !== 'object' ||
+        body === null ||
+        !('answer_revisions' in body) ||
+        typeof body.answer_revisions !== 'object' ||
+        body.answer_revisions === null
+      )
+        throw new Error('Invalid review');
+      const pinned = Object.fromEntries(
+        Object.entries(body.answer_revisions).map(([id, revision]) => {
+          if (typeof revision !== 'number') throw new Error('Invalid revision');
+          return [id, revision];
+        }),
+      );
+      const review: SectionReview = {
+        section_id: sectionId,
+        review_id: `019a8f00-0000-7000-8000-${sectionId.slice(1).padStart(12, '0')}`,
+        reviewed_at: timestamp,
+        answer_revisions: pinned,
+        status: questionsFor(sectionId).some(
+          (question) => answers.get(question.id)?.state === 'decide_later',
+        )
+          ? 'reviewed_with_gaps'
+          : 'reviewed',
+      };
+      reviews.set(sectionId, review);
+      await route.fulfill({ json: review, headers });
+      return;
+    }
+    if (url.pathname.endsWith('/strategy/versions')) {
+      if (request.method() === 'POST') {
+        if (!packageStatus().can_publish) {
+          await route.fulfill({
+            status: 409,
+            json: {
+              error: {
+                code: 'PUBLISH_BLOCKED',
+                message: 'Publishing is blocked.',
+                request_id: 'mock-publish',
+              },
+            },
+            headers,
+          });
+          return;
+        }
+        const number = versions.length + 1;
+        const sections: StrategyVersion['sections'] = (['basics', ...sectionIds] as const).map(
+          (section_id) => {
+            const review = reviews.get(section_id);
+            return {
+              section_id,
+              review: review
+                ? {
+                    review_id: review.review_id,
+                    reviewed_at: review.reviewed_at,
+                    with_gaps: review.status === 'reviewed_with_gaps',
+                  }
+                : null,
+              questions: questionsFor(section_id).map((question) => {
+                const saved = answers.get(question.id);
+                if (!saved) throw new Error('Missing mock answer');
+                return {
+                  question_id: question.id,
+                  revision: saved.revision,
+                  state: saved.state,
+                  value: structuredClone(saved.value),
+                };
+              }),
+            };
+          },
+        );
+        const version: StrategyVersion = {
+          id: `019a8f01-0000-7000-8000-${String(number).padStart(12, '0')}`,
+          number,
+          published_at: timestamp,
+          sections,
+          gaps: sections.flatMap((section) =>
+            section.questions
+              .filter((question) => question.state === 'decide_later')
+              .map((question) => question.question_id),
+          ),
+        };
+        versions.push(version);
+        await route.fulfill({ status: 201, json: version, headers });
+        return;
+      }
+      await route.fulfill({
+        json: {
+          versions: [...versions].reverse().map((version) => ({
+            id: version.id,
+            number: version.number,
+            published_at: version.published_at,
+            gap_count: version.gaps.length,
+          })),
+        },
+        headers,
+      });
+      return;
+    }
+    if (url.pathname.includes('/strategy/versions/')) {
+      const version = versions.find(
+        (version) => String(version.number) === url.pathname.split('/').at(-1),
+      );
+      await route.fulfill(
+        version
+          ? { json: version, headers }
+          : {
+              status: 404,
+              json: {
+                error: {
+                  code: 'NOT_FOUND',
+                  message: 'Version not found.',
+                  request_id: 'mock-version',
+                },
+              },
+              headers,
+            },
+      );
       return;
     }
     if (request.method() === 'PUT') {

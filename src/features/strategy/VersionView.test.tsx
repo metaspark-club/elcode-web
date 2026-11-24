@@ -1,0 +1,148 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { afterEach, expect, it, vi } from 'vitest';
+import { ApiProvider, createQueryClient } from '../../api/ApiProvider';
+import { createApiClient } from '../../api/client';
+import type { StrategyVersion } from '../../api/strategy';
+import { appRoutes } from '../../app/router';
+import { testBrand, testCatalog, testQuestion } from './testCatalog';
+
+const frozen: StrategyVersion = {
+  id: testBrand.id,
+  number: 1,
+  published_at: '2026-11-24T00:00:00Z',
+  gaps: ['B1', '3.2'],
+  sections: [
+    {
+      section_id: 'basics',
+      review: null,
+      questions: [{ question_id: 'B1', revision: 1, state: 'decide_later', value: {} }],
+    },
+    {
+      section_id: 's3',
+      review: { review_id: testBrand.id, reviewed_at: '2026-11-24T00:00:00Z', with_gaps: true },
+      questions: [
+        {
+          question_id: '3.1',
+          revision: 1,
+          state: 'answered',
+          value: { 's3.segments': [{ id: 'owner', name: 'Frozen owners' }] },
+        },
+        { question_id: '3.2', revision: 1, state: 'decide_later', value: {} },
+        {
+          question_id: 'X1',
+          revision: 1,
+          state: 'empty',
+          value: { single: 'owner', multiple: ['missing'] },
+        },
+        { question_id: 'old', revision: 1, state: 'answered', value: {} },
+      ],
+    },
+    {
+      section_id: 's7',
+      review: { review_id: testBrand.id, reviewed_at: '2026-11-24T00:00:00Z', with_gaps: false },
+      questions: [],
+    },
+  ],
+};
+function setup(mode: 'success' | 'missing' | 'error' | 'loading' = 'success', number = '1') {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  let failing = mode === 'error';
+  const calls: string[] = [];
+  const client = createApiClient('http://api.test', (input) => {
+    if (!(input instanceof Request)) throw new Error('Expected Request');
+    calls.push(input.url);
+    if (input.url.endsWith('/brands'))
+      return Promise.resolve(Response.json({ brands: [testBrand] }));
+    if (input.url.endsWith('/questions')) return Promise.resolve(Response.json(testCatalog));
+    if (mode === 'loading') return new Promise<Response>(() => undefined);
+    if (mode === 'missing' || failing)
+      return Promise.resolve(
+        Response.json(
+          { error: { code: 'ERROR', message: 'Version unavailable', request_id: 'version' } },
+          { status: mode === 'missing' ? 404 : 500 },
+        ),
+      );
+    return Promise.resolve(Response.json(frozen));
+  });
+  render(
+    <ApiProvider client={client} queryClient={createQueryClient()}>
+      <RouterProvider
+        router={createMemoryRouter(appRoutes, {
+          initialEntries: [`/b/el-os/brand-strategy/versions/${number}`],
+        })}
+      />
+    </ApiProvider>,
+  );
+  return {
+    calls,
+    recover: () => {
+      failing = false;
+    },
+  };
+}
+afterEach(() => vi.unstubAllGlobals());
+it('renders the frozen sections, review badges and gaps', async () => {
+  setup();
+  expect(await screen.findByRole('heading', { name: 'Strategy v1' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Brand basics', level: 2 })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '3. Target audience' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 's7' })).toBeInTheDocument();
+  expect(screen.getByText('Reviewed')).toBeInTheDocument();
+  expect(screen.getByText('Reviewed with gaps')).toBeInTheDocument();
+  expect(screen.getAllByText('Left for later')).toHaveLength(2);
+  expect(screen.getAllByText('Frozen owners')).toHaveLength(2);
+  expect(screen.getByText('Removed entry')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Question old' })).toBeInTheDocument();
+  expect(screen.getByText('This question is no longer in the question list.')).toBeInTheDocument();
+  const question = screen.getByRole('heading', { name: testQuestion('X1').prompt }).parentElement
+    ?.parentElement;
+  expect(question && within(question).getByText('Not started')).toBeInTheDocument();
+  expect(screen.getByRole('main').querySelector('input, textarea, select')).toBeNull();
+  expect(screen.getByRole('link', { name: 'Back to Brand strategy' })).toHaveAttribute(
+    'href',
+    '/b/el-os/brand-strategy',
+  );
+});
+it('shows Page not found for an unknown version', async () => {
+  setup('missing');
+  expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+});
+it('shows Page not found for a malformed number without a request', async () => {
+  const { calls } = setup('success', '01');
+  expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+  expect(calls.some((url) => url.includes('/versions/'))).toBe(false);
+});
+it('shows an error with Try again', async () => {
+  const { recover } = setup('error');
+  expect(
+    await screen.findByRole('heading', { name: 'Couldn’t load the version' }),
+  ).toBeInTheDocument();
+  expect(screen.getByText('Version unavailable')).toBeInTheDocument();
+  recover();
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByRole('heading', { name: 'Strategy v1' })).toBeInTheDocument();
+});
+it('shows loading', async () => {
+  setup('loading');
+  expect(await screen.findByText('Loading version…')).toBeInTheDocument();
+});
+it('sets the document title', async () => {
+  setup();
+  await screen.findByRole('heading', { name: 'Strategy v1' });
+  await waitFor(() => {
+    expect(document.title).toBe('Strategy v1 · Brand strategy · Brandloom');
+  });
+});
+it('uses the not-found title for a malformed version number', async () => {
+  setup('success', 'abc');
+  await screen.findByRole('heading', { name: 'Page not found' });
+  await waitFor(() => {
+    expect(document.title).toBe('Page not found · Brandloom');
+  });
+});

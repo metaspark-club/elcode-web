@@ -1,6 +1,11 @@
 import { Link } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
-import { useStrategyAnswers, useStrategyQuestions } from '../../api/strategy';
+import {
+  useStrategyAnswers,
+  useStrategyPackage,
+  useStrategyQuestions,
+  type PackageSectionStatus,
+} from '../../api/strategy';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { ButtonLink } from '../../app/ButtonLink';
 import { strategySectionPath } from '../../app/routes';
@@ -8,7 +13,9 @@ import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
 import { PageHeader } from '../../components/PageHeader/PageHeader';
 import { categoryLabels, copyFor } from './sectionCopy';
-import { sectionProgress, sectionStateLabels } from './progress';
+import { sectionProgress } from './progress';
+import { cardState, cardStateLabels, formatTimestamp } from './review';
+import { ReviewPublishCard } from './ReviewPublishCard';
 import { StateBadge } from './StateBadge';
 import styles from './StrategyHome.module.css';
 
@@ -17,6 +24,7 @@ export function StrategyHome() {
   const brand = useCurrentBrand();
   const catalog = useStrategyQuestions(client);
   const answers = useStrategyAnswers(client, brand.id);
+  const pkg = useStrategyPackage(client, brand.id);
   const error = catalog.error ?? answers.error;
   if (error)
     return (
@@ -50,6 +58,10 @@ export function StrategyHome() {
   const total = progress.reduce((sum, section) => sum + section.total, 0);
   const basics = catalog.data.sections.find((section) => section.id === 'basics');
   const basicProgress = basics ? sectionProgress(basics, saved) : null;
+  const sections = catalog.data.sections.filter((section) => section.id !== 'basics');
+  const statusById = new Map<string, PackageSectionStatus>(
+    pkg.isSuccess ? pkg.data.sections.map((section) => [section.section_id, section.status]) : [],
+  );
   return (
     <div className={styles.home}>
       <PageHeader
@@ -62,6 +74,22 @@ export function StrategyHome() {
           {answered} of {total} questions answered
         </span>
         <span>{deferred} left for later</span>
+        {pkg.isSuccess ? (
+          pkg.data.latest_version ? (
+            <>
+              <span>
+                Latest: v{pkg.data.latest_version.number}, published{' '}
+                {formatTimestamp(pkg.data.latest_version.published_at)}
+              </span>
+              <span>
+                {pkg.data.draft_changed ? 'Changes' : 'No changes'} since v
+                {pkg.data.latest_version.number}
+              </span>
+            </>
+          ) : (
+            <span>Not published yet</span>
+          )
+        ) : null}
       </div>
       {basics && basicProgress ? (
         <section className={styles.basics} aria-labelledby="brand-basics-title">
@@ -92,33 +120,39 @@ export function StrategyHome() {
         ))}
       </div>
       <ol className={styles.sections}>
-        {catalog.data.sections
-          .filter((section) => section.id !== 'basics')
-          .map((section) => {
-            const copy = copyFor(section.id);
-            const state = sectionProgress(section, saved);
-            return (
-              <li key={section.id}>
-                <Link to={strategySectionPath(brand.slug, section.id)} className={styles.card}>
-                  <span className={styles.number} data-category={copy.category}>
-                    {copy.number}
+        {sections.map((section) => {
+          const copy = copyFor(section.id);
+          const state = sectionProgress(section, saved);
+          const badgeState = cardState(state.state, statusById.get(section.id));
+          return (
+            <li key={section.id}>
+              <Link to={strategySectionPath(brand.slug, section.id)} className={styles.card}>
+                <span className={styles.number} data-category={copy.category}>
+                  {copy.number}
+                </span>
+                <h3>{section.title}</h3>
+                <StateBadge state={badgeState} label={cardStateLabels[badgeState]} />
+                <div className={styles.progress}>
+                  <span>
+                    {state.answered} of {state.total} answered
                   </span>
-                  <h3>{section.title}</h3>
-                  <StateBadge state={state.state} label={sectionStateLabels[state.state]} />
-                  <div className={styles.progress}>
-                    <span>
-                      {state.answered} of {state.total} answered
-                    </span>
-                    {state.deferred ? <span>{state.deferred} left for later</span> : null}
-                  </div>
-                  <span className={styles.arrow}>
-                    <Icon name="chevron" />
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
+                  {state.deferred ? <span>{state.deferred} left for later</span> : null}
+                </div>
+                <span className={styles.arrow}>
+                  <Icon name="chevron" />
+                </span>
+              </Link>
+            </li>
+          );
+        })}
       </ol>
+      <ReviewPublishCard
+        brandSlug={brand.slug}
+        brandId={brand.id}
+        sections={sections}
+        basics={basics}
+        pkg={pkg}
+      />
     </div>
   );
 }
