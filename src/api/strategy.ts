@@ -84,6 +84,141 @@ export function useSaveStrategyAnswer(
       cache.setQueryData<StrategyAnswer[]>(strategyAnswersQueryKey(brandId), (previous) =>
         previous?.map((current) => (current.question_id === answer.question_id ? answer : current)),
       );
+      void cache.invalidateQueries({ queryKey: strategyPackageQueryKey(brandId) });
     },
+  });
+}
+
+export type StrategyPackage = Awaited<ReturnType<typeof getStrategyPackage>>;
+export type PackageSectionStatus = StrategyPackage['sections'][number]['status'];
+export type PublishBlocker = StrategyPackage['blockers'][number];
+export type SectionReview =
+  operations['reviewStrategySection']['responses'][200]['content']['application/json'];
+export type StrategyVersion =
+  operations['getStrategyVersion']['responses'][200]['content']['application/json'];
+export type StrategyVersionSummary =
+  operations['listStrategyVersions']['responses'][200]['content']['application/json']['versions'][number];
+export interface ReviewSectionInput {
+  sectionId: string;
+  answer_revisions: Record<string, number>;
+}
+export function strategyPackageQueryKey(
+  brandId: string,
+): readonly ['brands', string, 'strategy', 'package'] {
+  return ['brands', brandId, 'strategy', 'package'];
+}
+export function strategyVersionsQueryKey(
+  brandId: string,
+): readonly ['brands', string, 'strategy', 'versions'] {
+  return ['brands', brandId, 'strategy', 'versions'];
+}
+export function strategyVersionQueryKey(
+  brandId: string,
+  versionNumber: number,
+): readonly ['brands', string, 'strategy', 'versions', number] {
+  return ['brands', brandId, 'strategy', 'versions', versionNumber];
+}
+export function getStrategyPackage(client: ApiClient, brandId: string) {
+  return unwrap(
+    client.GET('/brands/{brandId}/strategy/package', { params: { path: { brandId } } }),
+  );
+}
+export function reviewStrategySection(
+  client: ApiClient,
+  brandId: string,
+  { sectionId, ...body }: ReviewSectionInput,
+): Promise<SectionReview> {
+  return unwrap(
+    client.POST('/brands/{brandId}/strategy/sections/{sectionId}/review', {
+      params: { path: { brandId, sectionId } },
+      body,
+    }),
+  );
+}
+export function publishStrategyVersion(
+  client: ApiClient,
+  brandId: string,
+  expectedVersion: number,
+): Promise<StrategyVersion> {
+  return unwrap(
+    client.POST('/brands/{brandId}/strategy/versions', {
+      params: { path: { brandId } },
+      body: { expected_version: expectedVersion },
+    }),
+  );
+}
+export async function listStrategyVersions(
+  client: ApiClient,
+  brandId: string,
+): Promise<StrategyVersionSummary[]> {
+  return (
+    await unwrap(
+      client.GET('/brands/{brandId}/strategy/versions', { params: { path: { brandId } } }),
+    )
+  ).versions;
+}
+export function getStrategyVersion(
+  client: ApiClient,
+  brandId: string,
+  versionNumber: number,
+): Promise<StrategyVersion> {
+  return unwrap(
+    client.GET('/brands/{brandId}/strategy/versions/{versionNumber}', {
+      params: { path: { brandId, versionNumber: String(versionNumber) } },
+    }),
+  );
+}
+export function useStrategyPackage(
+  client: ApiClient,
+  brandId: string,
+): UseQueryResult<StrategyPackage, ApiRequestError> {
+  return useQuery({
+    queryKey: strategyPackageQueryKey(brandId),
+    queryFn: () => getStrategyPackage(client, brandId),
+  });
+}
+export function useStrategyVersions(
+  client: ApiClient,
+  brandId: string,
+): UseQueryResult<StrategyVersionSummary[], ApiRequestError> {
+  return useQuery({
+    queryKey: strategyVersionsQueryKey(brandId),
+    queryFn: () => listStrategyVersions(client, brandId),
+  });
+}
+export function useStrategyVersion(
+  client: ApiClient,
+  brandId: string,
+  versionNumber: number | null,
+): UseQueryResult<StrategyVersion, ApiRequestError> {
+  return useQuery({
+    queryKey: strategyVersionQueryKey(brandId, versionNumber ?? 0),
+    queryFn: () => getStrategyVersion(client, brandId, versionNumber ?? 0),
+    enabled: versionNumber !== null,
+    staleTime: Infinity,
+  });
+}
+export function useReviewStrategySection(
+  client: ApiClient,
+  brandId: string,
+): UseMutationResult<SectionReview, ApiRequestError, ReviewSectionInput> {
+  const cache = useQueryClient();
+  return useMutation({
+    mutationFn: (input) => reviewStrategySection(client, brandId, input),
+    onSuccess: () => cache.invalidateQueries({ queryKey: strategyPackageQueryKey(brandId) }),
+  });
+}
+export function usePublishStrategyVersion(
+  client: ApiClient,
+  brandId: string,
+): UseMutationResult<StrategyVersion, ApiRequestError, number> {
+  const cache = useQueryClient();
+  return useMutation({
+    mutationFn: (expected) => publishStrategyVersion(client, brandId, expected),
+    onSettled: () =>
+      Promise.all([
+        cache.invalidateQueries({ queryKey: strategyPackageQueryKey(brandId) }),
+        cache.invalidateQueries({ queryKey: strategyVersionsQueryKey(brandId) }),
+      ]).then(() => undefined),
   });
 }

@@ -6,6 +6,7 @@ import { brandRoutePath, dashboardPath, screens, settingsPath, strategyPath } fr
 import { NotFound, ScreenPlaceholder, StandaloneNotFound } from './ScreenPlaceholder';
 import { StrategyHome } from '../features/strategy/StrategyHome';
 import { SectionEditor } from '../features/strategy/SectionEditor';
+import { VersionView } from '../features/strategy/VersionView';
 import { SettingsScreen } from './SettingsScreen';
 
 export const appRoutes: RouteObject[] = [
@@ -37,6 +38,12 @@ export const appRoutes: RouteObject[] = [
             id: '/brand-strategy/:sectionId',
             path: 'brand-strategy/:sectionId',
             element: <SectionEditor />,
+            handle: { screen: strategyPath },
+          },
+          {
+            id: '/brand-strategy/versions/:versionNumber',
+            path: 'brand-strategy/versions/:versionNumber',
+            element: <VersionView />,
             handle: { screen: strategyPath },
           },
           { path: '*', element: <NotFound /> },

@@ -1,0 +1,96 @@
+import { render, screen } from '@testing-library/react';
+import { expect, it } from 'vitest';
+import type { StrategyQuestion } from '../../api/strategy';
+import { AnswerView } from './AnswerView';
+import { testQuestion } from './testCatalog';
+
+const question: StrategyQuestion = {
+  ...testQuestion('X1'),
+  fields: [
+    ...testQuestion('X1').fields,
+    ...testQuestion('B1').fields,
+    {
+      key: 'writing.notes',
+      label: 'Writing notes',
+      required: false,
+      kind: 'text',
+      max_length: 2000,
+      multiline: true,
+      format: 'plain',
+    },
+  ],
+};
+it('renders every field kind read-only', () => {
+  const { container } = render(
+    <AnswerView
+      question={question}
+      value={{
+        colour: '#123456',
+        choice: 'yes',
+        multi: ['a', 'b'],
+        tone: { humor: 70 },
+        number: 2.5,
+        date: '2026-11-24',
+        words: ['Calm', ' ', 'Clear'],
+        single: 'a',
+        multiple: ['a', 'b'],
+        'p.name.display': 'EL-OS',
+        'p.name.variants': [{ id: 'r', spelling: 'Elos', allowed: 'no' }],
+        'writing.notes': 'First line\nSecond line',
+        fact: 'secret-fact',
+        asset: 'secret-asset',
+      }}
+      resolveReference={(_, id) => (id === 'a' ? 'Owners' : 'Teams')}
+    />,
+  );
+  for (const text of [
+    'Colour',
+    'Policy',
+    'Styles',
+    'Tone',
+    'Serious to funny',
+    'Target',
+    'By',
+    'Mood words',
+    'Audience',
+    'Audiences',
+    'Brand name',
+    'Other spellings',
+    'Spelling',
+    'Allowed',
+    'Writing notes',
+    '#123456',
+    'Yes',
+    'No',
+    'Alpha',
+    'Beta',
+    '70 / 100',
+    '2.5',
+    '24 Nov 2026',
+    'Calm',
+    'Clear',
+    'EL-OS',
+    'Elos',
+  ])
+    expect(screen.getByText(text)).toBeInTheDocument();
+  expect(screen.getByText(/First line/).textContent).toBe('First line\nSecond line');
+  expect(container.querySelector('input, textarea, select, button')).toBeNull();
+  expect(container.textContent).not.toMatch(/p\.name\.|writing\.notes|secret-fact|secret-asset/);
+  expect([...container.querySelectorAll('dt')].map((dt) => dt.textContent)).not.toContain('choice');
+  expect(container.querySelector('ol')).toBeInTheDocument();
+});
+it('shows No answer saved for an empty value', () => {
+  render(<AnswerView question={question} value={{}} resolveReference={() => 'Removed entry'} />);
+  expect(screen.getByText('No answer saved.')).toBeInTheDocument();
+});
+it('resolves references by row name and marks removed rows', () => {
+  render(
+    <AnswerView
+      question={question}
+      value={{ single: 'owner', multiple: ['owner', 'gone'] }}
+      resolveReference={(_, id) => (id === 'owner' ? 'Business owners' : 'Removed entry')}
+    />,
+  );
+  expect(screen.getAllByText('Business owners')).toHaveLength(2);
+  expect(screen.getByText('Removed entry')).toBeInTheDocument();
+});

@@ -37,6 +37,18 @@ function setup(mode: 'success' | 'loading' | 'error' = 'success') {
           { status: 500 },
         ),
       );
+    if (input.url.endsWith('/package'))
+      return Promise.resolve(
+        Response.json({
+          sections: [],
+          basics_complete: false,
+          latest_version: null,
+          draft_changed: true,
+          can_publish: false,
+          blockers: [],
+        }),
+      );
+    if (input.url.endsWith('/versions')) return Promise.resolve(Response.json({ versions: [] }));
     return Promise.resolve(
       Response.json(
         input.url.endsWith('/questions')

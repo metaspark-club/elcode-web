@@ -124,7 +124,7 @@ it('closes after adding and opens the new brand dashboard before a refetch finis
     expect(router.state.location.pathname).toBe('/b/acme');
   });
   expect(screen.queryByRole('dialog', { name: 'Brands' })).not.toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Acme Switch brand' })).toBeInTheDocument();
   const sent = fetchImpl.mock.calls.find(
     ([input]) => input instanceof Request && input.method === 'POST',

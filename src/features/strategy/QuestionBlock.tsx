@@ -129,6 +129,7 @@ export function QuestionBlock({
   return (
     <section
       ref={section}
+      tabIndex={-1}
       id={`question-${question.id}`}
       aria-labelledby={headingId}
       aria-describedby={error ? errorId : undefined}

@@ -1,0 +1,81 @@
+.card {
+  border: 1px solid var(--ink);
+  background: var(--surface);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  min-block-size: var(--control-height);
+  padding: var(--space-16) var(--layout-card-padding);
+  cursor: pointer;
+  font-weight: var(--weight-semibold);
+}
+.summary:focus-visible,
+.card a:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+.body {
+  display: grid;
+  gap: var(--space-24);
+  padding: var(--layout-card-padding);
+  border-block-start: 1px solid var(--grid-line);
+}
+.card:not([open]) > .body {
+  display: none;
+}
+.body > button {
+  justify-self: start;
+}
+.body h3 {
+  font-size: var(--type-h3-size);
+  line-height: var(--type-h3-line);
+  margin-block-end: var(--space-12);
+}
+.body > [role='status']:empty {
+  display: none;
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  padding-block: var(--space-12);
+  border-block-end: 1px solid var(--grid-line);
+}
+.list a {
+  min-block-size: var(--control-height);
+  display: inline-flex;
+  align-items: center;
+}
+.blockers {
+  margin: 0;
+  padding-inline-start: var(--space-24);
+}
+.blockers li {
+  padding-block: var(--space-8);
+  border-block-end: 1px solid var(--grid-line);
+}
+.error {
+  padding: var(--space-16);
+  border: 1px solid var(--conflict-border);
+  background: var(--conflict-bg);
+  color: var(--conflict-ink);
+}
+.dialogActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  margin-block-start: var(--space-24);
+}

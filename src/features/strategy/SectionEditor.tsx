@@ -12,6 +12,7 @@ import { Icon } from '../../components/Icon/Icon';
 import { PageHeader } from '../../components/PageHeader/PageHeader';
 import { isRow, rowLabel } from './answerValue';
 import { QuestionBlock } from './QuestionBlock';
+import { ReviewAction } from './ReviewAction';
 import { sectionProgress } from './progress';
 import { copyFor } from './sectionCopy';
 import styles from './SectionEditor.module.css';
@@ -135,9 +136,19 @@ export function SectionEditor() {
           ))}
           <footer className={styles.footer}>
             <p>Press Save on each question to keep your changes.</p>
-            <ButtonLink to={home} variant="primary">
-              Done editing
-            </ButtonLink>
+            <div className={styles.footerActions}>
+              {section.id !== 'basics' ? (
+                <ReviewAction
+                  brandId={brand.id}
+                  section={section}
+                  saved={saved}
+                  dirty={dirtyQuestions.size > 0}
+                />
+              ) : null}
+              <ButtonLink to={home} variant={section.id === 'basics' ? 'primary' : 'outline'}>
+                Done editing
+              </ButtonLink>
+            </div>
           </footer>
         </div>
         <aside className={styles.aside}>

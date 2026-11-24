@@ -68,6 +68,16 @@ function setup(section = 'basics', failure: 400 | 409 | null = null, held = fals
     }
     if (input.url.endsWith('/brands')) return Response.json({ brands: [testBrand] });
     if (input.url.endsWith('/questions')) return Response.json(testCatalog);
+    if (input.url.endsWith('/package'))
+      return Response.json({
+        sections: [],
+        basics_complete: false,
+        latest_version: null,
+        draft_changed: true,
+        can_publish: false,
+        blockers: [],
+      });
+    if (input.url.endsWith('/versions')) return Response.json({ versions: [] });
     return Response.json({
       answers: [saved, ...testSection('s3').questions.map((q) => untouched(q.id))],
     });
@@ -115,6 +125,11 @@ beforeAll(() =>
 async function basics() {
   return within(await screen.findByRole('region', { name: testQuestion('B1').prompt }));
 }
+it('brand basics has no review button', async () => {
+  setup();
+  await basics();
+  expect(screen.queryByRole('button', { name: 'Mark section reviewed' })).not.toBeInTheDocument();
+});
 it('renders section questions and keeps Brand strategy current in navigation', async () => {
   setup();
   await basics();
