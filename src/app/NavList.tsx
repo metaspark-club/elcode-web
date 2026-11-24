@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { Icon } from '../components/Icon/Icon';
-import { brandPath, screenGroups, screens } from './routes';
+import { brandPath, dashboardPath, screenGroups, screens } from './routes';
 import { useCurrentBrand } from './CurrentBrand';
 import styles from './NavList.module.css';
 import sidebarStyles from './Sidebar.module.css';
@@ -98,7 +98,7 @@ export function NavList({ activePath, collapsed }: NavListProps) {
                   <div key={path}>
                     <NavLink
                       to={brandPath(brand.slug, path)}
-                      end
+                      end={path === dashboardPath}
                       className={styles.item}
                       aria-describedby={collapsed ? id : undefined}
                       onFocus={(event) => {

@@ -1,0 +1,668 @@
+{
+  "sections": [
+    {
+      "id": "basics",
+      "title": "Brand basics",
+      "questions": [
+        {
+          "id": "B1",
+          "prompt": "What is your brand called, and how is it written?",
+          "help": "Add other spellings people use, and say whether each is correct. Add named products, programmes or terms we should write a certain way.",
+          "per_group": false,
+          "fields": [
+            {
+              "key": "p.name.display",
+              "label": "Brand name",
+              "required": true,
+              "kind": "text",
+              "max_length": 200,
+              "multiline": false,
+              "format": "plain"
+            },
+            {
+              "key": "p.name.variants",
+              "label": "Other spellings",
+              "required": false,
+              "kind": "list",
+              "min_items": 0,
+              "max_items": 10,
+              "count": "complete_rows",
+              "fields": [
+                {
+                  "key": "spelling",
+                  "label": "Spelling",
+                  "required": false,
+                  "kind": "text",
+                  "max_length": 200,
+                  "multiline": false,
+                  "format": "plain"
+                },
+                {
+                  "key": "allowed",
+                  "label": "Allowed",
+                  "required": false,
+                  "kind": "choice",
+                  "options": [
+                    {
+                      "value": "yes",
+                      "label": "Yes"
+                    },
+                    {
+                      "value": "no",
+                      "label": "No"
+                    }
+                  ],
+                  "default": null
+                }
+              ]
+            },
+            {
+              "key": "p.name.glossary",
+              "label": "Named products, programmes or terms",
+              "required": false,
+              "kind": "list",
+              "min_items": 0,
+              "max_items": 20,
+              "count": "complete_rows",
+              "fields": [
+                {
+                  "key": "name",
+                  "label": "Name",
+                  "required": false,
+                  "kind": "text",
+                  "max_length": 200,
+                  "multiline": false,
+                  "format": "plain"
+                },
+                {
+                  "key": "definition",
+                  "label": "What it is",
+                  "required": false,
+                  "kind": "text",
+                  "max_length": 200,
+                  "multiline": false,
+                  "format": "plain"
+                },
+                {
+                  "key": "write_as",
+                  "label": "How to write it",
+                  "required": false,
+                  "kind": "text",
+                  "max_length": 200,
+                  "multiline": false,
+                  "format": "plain"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "B2",
+          "prompt": "In one sentence, what do you do and for whom? And where do you serve customers?",
+          "help": "One plain sentence, no slogan.",
+          "per_group": false,
+          "fields": [
+            {
+              "key": "p.offer.oneliner",
+              "label": "What you do and for whom",
+              "required": true,
+              "kind": "text",
+              "max_length": 200,
+              "multiline": false,
+              "format": "plain"
+            },
+            {
+              "key": "p.geo",
+              "label": "Places",
+              "required": false,
+              "kind": "text_list",
+              "min_items": 0,
+              "max_items": 10,
+              "item_max_length": 200
+            }
+          ]
+        },
+        {
+          "id": "B3",
+          "prompt": "What do you offer?",
+          "help": "Up to 10 products or services. Prices belong to each post, not here.",
+          "per_group": false,
+          "fields": [
+            {
+              "key": "p.offer.items",
+              "label": "Products or services",
+              "required": true,
+              "kind": "list",
+              "min_items": 0,
+              "max_items": 10,
+              "count": "complete_rows",
+              "fields": [
+                {
+                  "key": "name",
+                  "label": "Name",
+                  "required": true,
+                  "kind": "text",
+                  "max_length": 200,
+                  "multiline": false,
+                  "format": "plain"
+                },
+                {
+                  "key": "description",
+                  "label": "Short description",
+                  "required": true,
+                  "kind": "text",
+                  "max_length": 200,
+                  "multiline": false,
+                  "format": "plain"
+                },
+                {
+                  "key": "status",
+                  "label": "Status",
+                  "required": true,
+                  "kind": "choice",
+                  "options": [
+                    {
+                      "value": "live",
+                      "label": "Live"
+                    },
+                    {
+                      "value": "beta",
+                      "label": "Beta"
+                    },
+                    {
+                      "value": "planned",
+                      "label": "Planned"
+                    }
+                  ],
+                  "default": null
+                },
+                {
+                  "key": "link",
+                  "label": "Link",
+                  "required": false,
+                  "kind": "text",
+                  "max_length": 200,
+                  "multiline": false,
+                  "format": "plain"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "title": "Tone of voice and messaging",
+      "questions": [
+        {
+          "id": "5.1",
+          "prompt": "How should your brand sound to a customer?",
+          "help": "If your brand were a person, how would they speak? Then three to five traits.",
+          "per_group": false,
+          "fields": [
+            {
+              "key": "s5.voice.summary",
+              "label": "How the brand sounds",
+              "required": true,
+              "kind": "text",
+              "max_length": 2000,
+              "multiline": true,
+              "format": "plain"
+            },
+            {
+              "key": "s5.voice.traits",
+              "label": "Traits",
+              "required": false,
+              "kind": "list",
+              "min_items": 0,
+              "max_items": 5,
+              "count": "complete_rows",
+              "fields": [
+                {
+                  "key": "trait",
+                  "label": "Trait",
+                  "required": true,
+                  "kind": "text",
+                  "max_length": 200,
+                  "multiline": false,
+                  "format": "plain"
+                },
+                {
+                  "key": "meaning",
+                  "label": "What it means",
+                  "required": true,
+                  "kind": "text",
+                  "max_length": 200,
+                  "multiline": false,
+                  "format": "plain"
+                },
+                {
+                  "key": "sounds_like",
+                  "label": "Sounds like",
+                  "required": false,
+                  "kind": "text",
+                  "max_length": 200,
+                  "multiline": false,
+                  "format": "plain"
+                },
+                {
+                  "key": "never_like",
+                  "label": "Never sounds like",
+                  "required": false,
+                  "kind": "text",
+                  "max_length": 200,
+                  "multiline": false,
+                  "format": "plain"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "5.2",
+          "prompt": "Where does your tone sit on these four scales?",
+          "help": "Serious ↔ funny, formal ↔ casual, irreverent ↔ respectful, matter-of-fact ↔ enthusiastic.",
+          "per_group": false,
+          "fields": [
+            {
+              "key": "s5.tone.dials",
+              "label": "Tone scales",
+              "required": true,
+              "kind": "group",
+              "fields": [
+                {
+                  "key": "humor",
+                  "label": "Serious ↔ funny",
+                  "required": true,
+                  "kind": "number",
+                  "min": 0,
+                  "max": 100,
+                  "integer": true
+                },
+                {
+                  "key": "formality",
+                  "label": "Formal ↔ casual",
+                  "required": true,
+                  "kind": "number",
+                  "min": 0,
+                  "max": 100,
+                  "integer": true
+                },
+                {
+                  "key": "respect",
+                  "label": "Irreverent ↔ respectful",
+                  "required": true,
+                  "kind": "number",
+                  "min": 0,
+                  "max": 100,
+                  "integer": true
+                },
+                {
+                  "key": "enthusiasm",
+                  "label": "Matter-of-fact ↔ enthusiastic",
+                  "required": true,
+                  "kind": "number",
+                  "min": 0,
+                  "max": 100,
+                  "integer": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "5.3",
+          "prompt": "Which pieces of writing sound most like you?",
+          "help": "Paste 3 to 10 posts you love and say why. Optionally, up to 3 that feel wrong.",
+          "per_group": false,
+          "fields": [
+            {
+              "key": "s5.samples.golden",
+              "label": "Posts you love",
+              "required": true,
+              "kind": "list",
+              "min_items": 3,
+              "max_items": 10,
+              "count": "complete_rows",
+              "fields": [
+                {
+                  "key": "platform",
+                  "label": "Channel",
+                  "required": true,
+                  "kind": "choice",
+                  "options": [
+                    {
+                      "value": "linkedin",
+                      "label": "LinkedIn"
+                    },
+                    {
+                      "value": "instagram",
+                      "label": "Instagram"
+                    }
+                  ],
+                  "default": null
+                },
+                {
+                  "key": "text",
+                  "label": "Text",
+                  "required": true,
+                  "kind": "text",
+                  "max_length": 2000,
+                  "multiline": true,
+                  "format": "plain"
+                },
+                {
+                  "key": "reason",
+                  "label": "Why",
+                  "required": true,
+                  "kind": "text",
+                  "max_length": 200,
+                  "multiline": false,
+                  "format": "plain"
+                }
+              ]
+            },
+            {
+              "key": "s5.samples.offbrand",
+              "label": "Posts that feel wrong",
+              "required": false,
+              "kind": "list",
+              "min_items": 0,
+              "max_items": 3,
+              "count": "complete_rows",
+              "fields": [
+                {
+                  "key": "platform",
+                  "label": "Channel",
+                  "required": true,
+                  "kind": "choice",
+                  "options": [
+                    {
+                      "value": "linkedin",
+                      "label": "LinkedIn"
+                    },
+                    {
+                      "value": "instagram",
+                      "label": "Instagram"
+                    }
+                  ],
+                  "default": null
+                },
+                {
+                  "key": "text",
+                  "label": "Text",
+                  "required": true,
+                  "kind": "text",
+                  "max_length": 2000,
+                  "multiline": true,
+                  "format": "plain"
+                },
+                {
+                  "key": "reason",
+                  "label": "Why",
+                  "required": true,
+                  "kind": "text",
+                  "max_length": 200,
+                  "multiline": false,
+                  "format": "plain"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "5.4",
+          "prompt": "Which words belong to your brand, and which do you never use?",
+          "help": "Recurring phrases and slogans; words and clichés to avoid; US or UK spelling.",
+          "per_group": false,
+          "fields": [
+            {
+              "key": "s5.vocab.signature",
+              "label": "Recurring phrases and slogans",
+              "required": false,
+              "kind": "text_list",
+              "min_items": 0,
+              "max_items": 20,
+              "item_max_length": 200
+            },
+            {
+              "key": "s5.vocab.banned",
+              "label": "Words and clichés to avoid",
+              "required": false,
+              "kind": "text_list",
+              "min_items": 0,
+              "max_items": 20,
+              "item_max_length": 200
+            },
+            {
+              "key": "s5.language.variety",
+              "label": "Spelling",
+              "required": true,
+              "kind": "choice",
+              "options": [
+                {
+                  "value": "en-US",
+                  "label": "US English"
+                },
+                {
+                  "value": "en-GB",
+                  "label": "UK English"
+                }
+              ],
+              "default": null
+            }
+          ]
+        },
+        {
+          "id": "5.5",
+          "prompt": "What must we never say or promise?",
+          "help": "Claims you can't make, disclaimers you must include, topics to stay away from, and whether competitors may be named.",
+          "per_group": false,
+          "fields": [
+            {
+              "key": "s5.claims.forbidden",
+              "label": "Claims you can't make",
+              "required": false,
+              "kind": "text_list",
+              "min_items": 0,
+              "max_items": 20,
+              "item_max_length": 200
+            },
+            {
+              "key": "p.constraints.legal.disclaimers",
+              "label": "Disclaimers you must include",
+              "required": false,
+              "kind": "text_list",
+              "min_items": 0,
+              "max_items": 10,
+              "item_max_length": 200
+            },
+            {
+              "key": "s5.topics.avoid",
+              "label": "Topics to stay away from",
+              "required": false,
+              "kind": "text_list",
+              "min_items": 0,
+              "max_items": 20,
+              "item_max_length": 200
+            },
+            {
+              "key": "p.constraints.competitor_policy",
+              "label": "Whether competitors may be named",
+              "required": true,
+              "kind": "choice",
+              "options": [
+                {
+                  "value": "never_name",
+                  "label": "Never name them"
+                },
+                {
+                  "value": "name_factually",
+                  "label": "Name them factually"
+                },
+                {
+                  "value": "not_decided",
+                  "label": "Not decided"
+                }
+              ],
+              "default": null
+            }
+          ]
+        },
+        {
+          "id": "5.6",
+          "prompt": "How should posts be written on each channel?",
+          "help": "Length, emoji, hashtags, and who is speaking to whom.",
+          "per_group": false,
+          "fields": [
+            {
+              "key": "s5.length.per_channel",
+              "label": "Length per channel",
+              "required": false,
+              "kind": "list",
+              "min_items": 0,
+              "max_items": 2,
+              "count": "complete_rows",
+              "fields": [
+                {
+                  "key": "platform",
+                  "label": "Channel",
+                  "required": true,
+                  "kind": "choice",
+                  "options": [
+                    {
+                      "value": "linkedin",
+                      "label": "LinkedIn"
+                    },
+                    {
+                      "value": "instagram",
+                      "label": "Instagram"
+                    }
+                  ],
+                  "default": null
+                },
+                {
+                  "key": "max_chars",
+                  "label": "Max characters",
+                  "required": true,
+                  "kind": "number",
+                  "min": 1,
+                  "max": 10000,
+                  "integer": true
+                }
+              ]
+            },
+            {
+              "key": "s5.style.emoji",
+              "label": "Emoji",
+              "required": false,
+              "kind": "group",
+              "fields": [
+                {
+                  "key": "allowed",
+                  "label": "Allowed emoji",
+                  "required": false,
+                  "kind": "text_list",
+                  "min_items": 0,
+                  "max_items": 20,
+                  "item_max_length": 200
+                },
+                {
+                  "key": "max_per_post",
+                  "label": "Max per post",
+                  "required": false,
+                  "kind": "number",
+                  "min": 0,
+                  "max": 50,
+                  "integer": true
+                }
+              ]
+            },
+            {
+              "key": "s5.hashtags",
+              "label": "Hashtags",
+              "required": true,
+              "kind": "group",
+              "fields": [
+                {
+                  "key": "max",
+                  "label": "Max",
+                  "required": true,
+                  "kind": "number",
+                  "min": 0,
+                  "max": 30,
+                  "integer": true
+                },
+                {
+                  "key": "branded",
+                  "label": "Branded tags",
+                  "required": false,
+                  "kind": "text_list",
+                  "min_items": 0,
+                  "max_items": 20,
+                  "item_max_length": 200
+                },
+                {
+                  "key": "placement",
+                  "label": "Placement",
+                  "required": false,
+                  "kind": "text",
+                  "max_length": 200,
+                  "multiline": false,
+                  "format": "plain"
+                }
+              ]
+            },
+            {
+              "key": "s5.pov",
+              "label": "Who is speaking to whom",
+              "required": true,
+              "kind": "group",
+              "fields": [
+                {
+                  "key": "speaker",
+                  "label": "Speaker",
+                  "required": true,
+                  "kind": "choice",
+                  "options": [
+                    {
+                      "value": "we",
+                      "label": "We"
+                    },
+                    {
+                      "value": "I",
+                      "label": "I"
+                    },
+                    {
+                      "value": "they",
+                      "label": "They"
+                    }
+                  ],
+                  "default": null
+                },
+                {
+                  "key": "reader",
+                  "label": "Reader",
+                  "required": true,
+                  "kind": "choice",
+                  "options": [
+                    {
+                      "value": "you",
+                      "label": "You"
+                    },
+                    {
+                      "value": "third_person",
+                      "label": "Third person"
+                    }
+                  ],
+                  "default": null
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

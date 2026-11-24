@@ -68,6 +68,8 @@ This suite checks readiness first and drives success and AI failure through the 
 
 The full-stack CI job needs the `ELCODE_API_READ_TOKEN` secret, a read-only token for checking out the private `ELCODE-org/elcode-api` repository at `main`. The API's MI-011 changes must be available there before that job can pass.
 
+Strategy screens: `/b/<slug>/brand-strategy` shows the package home; `/b/<slug>/brand-strategy/<sectionId>` edits a section with an explicit Save per question.
+
 ## Layout
 
 | Path                       | Purpose                                                            |

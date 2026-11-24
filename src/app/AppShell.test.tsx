@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { testCatalog } from '../features/strategy/testCatalog';
 import { appRoutes } from './router';
 import { brandPath, screens } from './routes';
 import { brandsQueryKey } from '../api/brands';
@@ -48,6 +49,10 @@ function renderShell(path = '/b/el-os') {
         client={createApiClient('http://api.test', (input) => {
           if (input instanceof Request && input.url === 'http://api.test/brands')
             return Promise.resolve(Response.json({ brands: [brand] }));
+          if (input instanceof Request && input.url.endsWith('/strategy/questions'))
+            return Promise.resolve(Response.json(testCatalog));
+          if (input instanceof Request && input.url.endsWith('/strategy/answers'))
+            return Promise.resolve(Response.json({ answers: [] }));
           throw new Error('Unexpected API request');
         })}
       >
@@ -72,17 +77,21 @@ it('defines eight ordered destinations with unique paths', () => {
   expect(new Set(screens.map(({ path }) => path)).size).toBe(8);
 });
 
-it.each(expectedScreens)('renders the %s destination %s at %s', (_group, title, path) => {
+it.each(expectedScreens)('renders the %s destination %s at %s', async (_group, title, path) => {
   renderShell(brandPath('el-os', path));
   const main = within(screen.getByRole('main'));
   const heading = main.getByRole('heading', { level: 1, name: title });
   expect(heading).toHaveAttribute('tabindex', '-1');
   expect(heading).not.toHaveFocus();
   const emptyTitle = screens.find((screen) => screen.path === path)?.emptyTitle;
-  const placeholder = within(main.getByRole('region', { name: emptyTitle }));
-  expect(placeholder.getByRole('heading', { level: 2 })).toBeInTheDocument();
-  expect(placeholder.getByText(/later release/i)).toBeInTheDocument();
-  expect(placeholder.queryByRole('button')).not.toBeInTheDocument();
+  if (path === '/brand-strategy') {
+    expect(await main.findByRole('heading', { name: 'Your seven sections' })).toBeInTheDocument();
+  } else {
+    const placeholder = within(main.getByRole('region', { name: emptyTitle }));
+    expect(placeholder.getByRole('heading', { level: 2 })).toBeInTheDocument();
+    expect(placeholder.getByText(/later release/i)).toBeInTheDocument();
+    expect(placeholder.queryByRole('button')).not.toBeInTheDocument();
+  }
   expect(document.title).toBe(`${title} · Brandloom`);
 
   const nav = within(screen.getByRole('navigation', { name: 'Primary' }));
