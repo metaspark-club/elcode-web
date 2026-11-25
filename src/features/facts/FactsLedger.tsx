@@ -100,15 +100,17 @@ function LedgerRow({
       </td>
       <td>
         <div className={styles.rowActions}>
-          <Button
-            aria-describedby={statementId}
-            onClick={(event) => {
-              open({ kind: 'edit', fact }, event.currentTarget);
-            }}
-          >
-            Edit
-          </Button>
-          {fact.status === 'draft' || fact.needs_recheck ? (
+          {fact.status === 'retired' ? null : (
+            <Button
+              aria-describedby={statementId}
+              onClick={(event) => {
+                open({ kind: 'edit', fact }, event.currentTarget);
+              }}
+            >
+              Edit
+            </Button>
+          )}
+          {fact.status === 'unconfirmed' || (fact.status === 'confirmed' && fact.needs_recheck) ? (
             <Button
               variant="primary"
               aria-describedby={statementId}

@@ -12,8 +12,8 @@ const frozen: StrategyVersion = {
   id: testBrand.id,
   number: 1,
   published_at: '2026-11-24T00:00:00Z',
-  facts: [],
   gaps: ['B1', '3.2'],
+  facts: [],
   sections: [
     {
       section_id: 'basics',

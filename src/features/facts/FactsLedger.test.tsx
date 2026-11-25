@@ -18,7 +18,7 @@ const draft: Fact = {
   source: 'user_statement',
   evidence_id: null,
   needs_recheck: false,
-  status: 'draft',
+  status: 'unconfirmed',
   public_use: 'internal',
   condition: null,
   valid_from: null,
@@ -28,6 +28,8 @@ const draft: Fact = {
   revision: 1,
   created_at: '2026-11-24T00:00:00Z',
   updated_at: '2026-11-24T00:00:00Z',
+  eligible_now: false,
+  in_conflict: false,
 };
 
 function list(...facts: Fact[]) {
@@ -74,11 +76,8 @@ it('shows why an evidence-backed fact needs re-checking and excludes it until re
   const { user } = renderLedger(async (request) => {
     if (request.method === 'GET') return list(fact);
     expect(request.url).toMatch(/\/confirm$/);
-    expect(await request.json()).toEqual({
-      expected_revision: 4,
-      public_use: 'yes',
-      condition: null,
-    });
+    // The public use is unchanged, so only the confirmation is sent.
+    expect(await request.json()).toEqual({ expected_revision: 4 });
     fact = { ...fact, revision: 5, needs_recheck: false };
     return Response.json(fact);
   });
@@ -204,7 +203,7 @@ it('shows provenance and inclusive UTC validity, and keeps the public count bran
   expect(screen.getByRole('row', { name: /current fact/i })).toHaveTextContent('User statement');
   const count = screen.getByText('publicly usable fact');
   expect(count).toHaveTextContent('1 publicly usable fact');
-  await user.selectOptions(screen.getByLabelText('Filter by status'), 'draft');
+  await user.selectOptions(screen.getByLabelText('Filter by status'), 'unconfirmed');
   expect(screen.queryByText('Current fact')).not.toBeInTheDocument();
   expect(screen.getByText(draft.statement)).toBeInTheDocument();
   expect(count).toHaveTextContent('1 publicly usable fact');
@@ -240,10 +239,10 @@ it('adds an internal draft, validates dates and uses aspirational support for a 
   await screen.findByText('No facts yet');
   await user.click(screen.getByRole('button', { name: 'Add fact' }));
   const form = dialog('Add fact');
-  expect(form.getByText('New facts start as internal-only drafts.')).toBeInTheDocument();
+  expect(form.getByText('New facts start unconfirmed and internal only.')).toBeInTheDocument();
   expect(form.queryByLabelText('Public use')).not.toBeInTheDocument();
   expect(form.queryByRole('option', { name: 'Price' })).not.toBeInTheDocument();
-  await user.click(form.getByRole('button', { name: 'Save draft' }));
+  await user.click(form.getByRole('button', { name: 'Add fact' }));
   expect(form.getByRole('alert')).toHaveTextContent('Enter a fact statement.');
   await user.type(form.getByLabelText('Statement'), draft.statement);
   await user.selectOptions(form.getByLabelText('Support level'), 'documented');
@@ -255,14 +254,14 @@ it('adds an internal draft, validates dates and uses aspirational support for a 
   });
   const until = form.getByLabelText('Valid until (optional)');
   fireEvent.change(until, { target: { value: '2026-11-23' } });
-  await user.click(form.getByRole('button', { name: 'Save draft' }));
+  await user.click(form.getByRole('button', { name: 'Add fact' }));
   expect(form.getByRole('alert')).toHaveTextContent('Valid until must be on or after valid from.');
   expect(until).toHaveFocus();
   expect(write).not.toHaveBeenCalled();
   fireEvent.change(until, { target: { value: '2026-11-24' } });
-  await user.click(form.getByRole('button', { name: 'Save draft' }));
+  await user.click(form.getByRole('button', { name: 'Add fact' }));
   const row = await screen.findByRole('row', { name: /front desk/ });
-  expect(row).toHaveTextContent('Draft');
+  expect(row).toHaveTextContent('Unconfirmed');
   expect(row).toHaveTextContent('Internal only');
   expect(write).toHaveBeenCalledExactlyOnceWith({
     statement: draft.statement,
@@ -279,15 +278,19 @@ it.each([
   ['internal', 'Internal only'],
   ['conditional', 'Only with a condition'],
 ] as const)('confirms using the explicitly selected public-use value %s', async (choice, label) => {
-  const write = vi.fn<(body: unknown) => void>();
-  let fact = draft;
+  const write = vi.fn<(method: string, body: unknown) => void>();
+  let fact: Fact = draft;
   const condition = choice === 'conditional' ? 'Use only for open-day posts.' : null;
   const { user } = renderLedger(async (request) => {
     if (request.method === 'GET') return list(fact);
-    expect(request.method).toBe('POST');
+    write(request.method, await request.json());
+    if (request.method === 'PUT') {
+      expect(new URL(request.url).pathname).toBe(`${listPath}/${draft.id}`);
+      fact = { ...fact, public_use: choice, condition, revision: fact.revision + 1 };
+      return Response.json(fact);
+    }
     expect(new URL(request.url).pathname).toBe(`${listPath}/${draft.id}/confirm`);
-    write(await request.json());
-    fact = { ...draft, status: 'confirmed', public_use: choice, condition, revision: 2 };
+    fact = { ...fact, status: 'confirmed', revision: fact.revision + 1 };
     return Response.json(fact);
   });
   await user.click(await screen.findByRole('button', { name: 'Confirm' }));
@@ -314,11 +317,25 @@ it.each([
   expect(row).toHaveTextContent(label);
   expect(row).toHaveTextContent('Confirmed');
   expect(within(row).queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument();
-  expect(write).toHaveBeenCalledExactlyOnceWith({
-    expected_revision: 1,
-    public_use: choice,
-    condition,
-  });
+  // A changed public use is saved first, then that revision is confirmed.
+  if (choice === draft.public_use)
+    expect(write.mock.calls).toEqual([['POST', { expected_revision: 1 }]]);
+  else
+    expect(write.mock.calls).toEqual([
+      [
+        'PUT',
+        {
+          expected_revision: 1,
+          statement: draft.statement,
+          type: draft.type,
+          valid_from: null,
+          valid_to: null,
+          public_use: choice,
+          condition,
+        },
+      ],
+      ['POST', { expected_revision: 2 }],
+    ]);
 });
 
 it('keeps edits on a revision conflict and reloads before saving with the latest revision', async () => {
@@ -327,7 +344,7 @@ it('keeps edits on a revision conflict and reloads before saving with the latest
   let fact = draft;
   const { user } = renderLedger(async (request) => {
     if (request.method === 'GET') return list(fact);
-    expect(request.method).toBe('PATCH');
+    expect(request.method).toBe('PUT');
     expect(new URL(request.url).pathname).toBe(`${listPath}/${draft.id}`);
     write(await request.json());
     if (write.mock.calls.length === 1) {

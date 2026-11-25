@@ -142,6 +142,23 @@ export function ReviewPublishCard({
                           </Link>
                         </li>
                       );
+                    if (blocker.code === 'UNSUPPORTED_CLAIM') {
+                      const section = sections.find((s) =>
+                        s.questions.some((q) => q.id === blocker.question_id),
+                      );
+                      const question = section?.questions.find((q) => q.id === blocker.question_id);
+                      return (
+                        <li key={index}>
+                          {section && question ? (
+                            <Link to={strategySectionPath(brandSlug, section.id)}>
+                              {`${String(copyFor(section.id).number)}. ${section.title}: “${question.prompt}” uses a fact that isn’t confirmed.`}
+                            </Link>
+                          ) : (
+                            `Question ${blocker.question_id} uses a fact that isn’t confirmed.`
+                          )}
+                        </li>
+                      );
+                    }
                     return <li key={index}>Nothing has changed since v{latest}.</li>;
                   })}
                 </ul>

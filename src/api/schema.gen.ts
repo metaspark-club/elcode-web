@@ -360,7 +360,7 @@ export interface paths {
         /** List brand facts with optional status and eligibility filters */
         get: operations["listFacts"];
         put?: never;
-        /** Create a draft fact from a user statement */
+        /** Add a fact as a user statement, unconfirmed and internal by default */
         post: operations["createFact"];
         delete?: never;
         options?: never;
@@ -445,26 +445,9 @@ export interface paths {
         };
         /** Read a brand fact */
         get: operations["getFact"];
-        put?: never;
+        /** Save a new revision of a fact */
+        put: operations["updateFact"];
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Edit a brand fact at an expected revision */
-        patch: operations["patchFact"];
-        trace?: never;
-    };
-    "/brands/{brandId}/facts/{factId}/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Confirm a draft or re-check a flagged fact with an explicit public-use choice */
-        post: operations["confirmFact"];
         delete?: never;
         options?: never;
         head?: never;
@@ -637,6 +620,57 @@ export interface paths {
         put?: never;
         /** Store pasted text as a source file and revision */
         post: operations["createSourceNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/facts/{factId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm a fact, or clear its re-check flag */
+        post: operations["confirmFact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/facts/{factId}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retire a fact */
+        post: operations["retireFact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/facts/{factId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore a retired fact as unconfirmed */
+        post: operations["restoreFact"];
         delete?: never;
         options?: never;
         head?: never;
@@ -982,7 +1016,7 @@ export interface components {
          */
         "api-error": {
             error: {
-                /** @description Known public codes include NOT_FOUND, BAD_REQUEST, PRICE_NOT_A_FACT, NOT_APPLICABLE_FOR_PHOTOS, UPLOAD_ABANDONED, PEOPLE_CONSENT_REQUIRED, EVIDENCE_STATE_CONFLICT, CONDITION_DECISION_REQUIRED, SOURCE_ARCHIVED, FACT_ALREADY_CONFIRMED, ANSWER_EXISTS, FOLLOW_UP_CLOSED, FOLLOW_UP_LIMIT, NO_FOLLOW_UP_GAPS, REVISION_CONFLICT, SECTION_NOT_READY, PUBLISH_BLOCKED, NOTHING_TO_PUBLISH, NOTHING_TO_EXPORT, NO_EVIDENCE, EDIT_REQUIRED, REVIEW_EVIDENCE_FIRST, SUGGESTION_CLOSED, SUGGESTION_STALE, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, OPERATION_FINISHED, BRAND_EXISTS, DEPENDENCIES_UNAVAILABLE, INTERNAL_SERVER_ERROR, PAYLOAD_TOO_LARGE, HTTP_ERROR. Framework HTTP status names may also be returned. New codes may be added in a minor release. */
+                /** @description Known public codes include NOT_FOUND, BAD_REQUEST, PRICE_NOT_A_FACT, NOT_APPLICABLE_FOR_PHOTOS, UPLOAD_ABANDONED, PEOPLE_CONSENT_REQUIRED, EVIDENCE_STATE_CONFLICT, CONDITION_DECISION_REQUIRED, SOURCE_ARCHIVED, FACT_RETIRED, ANSWER_EXISTS, FOLLOW_UP_CLOSED, FOLLOW_UP_LIMIT, NO_FOLLOW_UP_GAPS, REVISION_CONFLICT, SECTION_NOT_READY, PUBLISH_BLOCKED, NOTHING_TO_PUBLISH, NOTHING_TO_EXPORT, NO_EVIDENCE, EDIT_REQUIRED, REVIEW_EVIDENCE_FIRST, SUGGESTION_CLOSED, SUGGESTION_STALE, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, OPERATION_FINISHED, BRAND_EXISTS, DEPENDENCIES_UNAVAILABLE, INTERNAL_SERVER_ERROR, PAYLOAD_TOO_LARGE, HTTP_ERROR. Framework HTTP status names may also be returned. New codes may be added in a minor release. */
                 code: string;
                 message: string;
                 /** @description The accepted X-Request-Id header or a generated UUID. */
@@ -1053,11 +1087,14 @@ export interface components {
         };
         /**
          * ApiFact
-         * @description A brand fact and its public-use rules.
+         * @description A brand fact at its current revision, with public-use rules (D-13), its source (spec 13) and UTC eligibility.
          */
         "api-fact": {
             id: components["schemas"]["uuid"];
             brand_id: components["schemas"]["uuid"];
+            revision: number;
+            /** @enum {unknown} */
+            status: "unconfirmed" | "confirmed" | "retired";
             statement: string;
             /** @enum {unknown} */
             type: "offer" | "number" | "proof" | "policy" | "credential" | "partnership" | "testimonial" | "claim_of_belief" | "date";
@@ -1069,25 +1106,27 @@ export interface components {
                 quote: string;
             };
             /** @enum {unknown} */
-            status: "draft" | "confirmed";
-            /** @enum {unknown} */
             public_use: "yes" | "internal" | "conditional";
             condition: string | null;
-            valid_from: components["schemas"]["content-date"] | null;
-            valid_to: components["schemas"]["content-date"] | null;
+            valid_from: string | null;
+            valid_to: string | null;
             /** @enum {unknown} */
             support_level: "documented" | "stated" | "aspirational";
             linked_fields: string[];
-            revision: number;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
             evidence_id: components["schemas"]["uuid"] | null;
             /** @description A source change invalidated the fact for public use until someone re-confirms it. */
             needs_recheck: boolean;
-            /** @description Present on live fact responses. True when the fact belongs to an open conflict. This flag leaves content eligibility unchanged. */
-            in_conflict?: boolean;
+            /** @description Usable in posts today: confirmed, not internal, within its inclusive UTC dates, not waiting for a re-check and, when source-backed, from the current revision of an unarchived file marked use_in_posts. Any condition is for the content flow to evaluate. */
+            eligible_now: boolean;
+            /** @description True when the fact belongs to an open conflict. This flag leaves eligibility unchanged. */
+            in_conflict: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When the current revision was saved.
+             */
+            updated_at: string;
         } & (unknown & unknown);
         /**
          * ApiFactList
@@ -1537,6 +1576,11 @@ export interface components {
                 section_id: "s1" | "s2" | "s3" | "s4" | "s5" | "s6" | "s7";
             } | {
                 /** @constant */
+                code: "UNSUPPORTED_CLAIM";
+                question_id: string;
+                fact_id: components["schemas"]["uuid"];
+            } | {
+                /** @constant */
                 code: "NO_CHANGES";
             })[];
         };
@@ -1646,7 +1690,21 @@ export interface components {
                     };
                 }[];
             }[];
-            facts: components["schemas"]["api-fact"][];
+            facts: {
+                fact_id: components["schemas"]["uuid"];
+                revision: number;
+                statement: string;
+                type: components["schemas"]["api-fact"]["type"];
+                source: components["schemas"]["api-fact"]["source"];
+                public_use: components["schemas"]["api-fact"]["public_use"];
+                condition: components["schemas"]["api-fact"]["condition"];
+                valid_from: components["schemas"]["api-fact"]["valid_from"];
+                valid_to: components["schemas"]["api-fact"]["valid_to"];
+                support_level: components["schemas"]["api-fact"]["support_level"];
+                evidence_id: components["schemas"]["api-fact"]["evidence_id"];
+                /** @description The fact was waiting for a re-check when the version was published. */
+                needs_recheck: boolean;
+            }[];
             gaps: string[];
         };
         /**
@@ -3256,21 +3314,21 @@ export interface operations {
                     statement: string;
                     /** @enum {string} */
                     type: "offer" | "number" | "proof" | "policy" | "credential" | "partnership" | "testimonial" | "claim_of_belief" | "date";
-                    /** @enum {string} */
-                    support_level: "documented" | "stated" | "aspirational";
-                    condition?: string | null;
-                    valid_from?: (string & (unknown & unknown)) | null;
-                    valid_to?: (string & (unknown & unknown)) | null;
-                    /**
-                     * @description Required for a detected condition when public use is yes or no condition is supplied.
-                     * @enum {string}
-                     */
-                    condition_decision?: "keep" | "dismiss";
                     /**
                      * @description Choose explicitly. The suggested default is internal.
                      * @enum {string}
                      */
                     public_use: "yes" | "internal" | "conditional";
+                    condition?: string | null;
+                    valid_from?: (string & (unknown & unknown)) | null;
+                    valid_to?: (string & (unknown & unknown)) | null;
+                    /** @enum {string} */
+                    support_level: "documented" | "stated" | "aspirational";
+                    /**
+                     * @description Required for a detected condition when public use is yes or no condition is supplied.
+                     * @enum {string}
+                     */
+                    condition_decision?: "keep" | "dismiss";
                 };
             };
         };
@@ -3855,8 +3913,8 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Filter by fact status. */
-                status?: "draft" | "confirmed";
-                /** @description Return date-valid candidates that do not need re-checking. Source-backed facts require the current revision of an unarchived file marked use_in_posts. Dates are inclusive and compared in UTC. The response includes any condition for the content flow to evaluate. */
+                status?: "unconfirmed" | "confirmed" | "retired";
+                /** @description Return only facts usable in posts today (`eligible_now`): confirmed, not internal, within their inclusive UTC dates, not waiting for a re-check, and, when source-backed, from the current revision of an unarchived file marked use_in_posts. Any condition is returned for the content flow to evaluate. */
                 eligible?: "true";
             };
             header?: {
@@ -3959,11 +4017,13 @@ export interface operations {
                     /** @enum {string} */
                     type: "offer" | "number" | "proof" | "policy" | "credential" | "partnership" | "testimonial" | "claim_of_belief" | "date";
                     /** @enum {string} */
-                    support_level?: "documented" | "stated" | "aspirational";
-                    linked_fields?: string[];
+                    public_use?: "yes" | "internal" | "conditional";
                     condition?: string | null;
                     valid_from?: (string & (unknown & unknown)) | null;
                     valid_to?: (string & (unknown & unknown)) | null;
+                    /** @enum {string} */
+                    support_level?: "documented" | "stated" | "aspirational";
+                    linked_fields?: string[];
                 };
             };
         };
@@ -4494,7 +4554,7 @@ export interface operations {
             };
         };
     };
-    patchFact: {
+    updateFact: {
         parameters: {
             query?: never;
             header?: {
@@ -4512,125 +4572,18 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    statement?: string;
+                    expected_revision: number;
+                    statement: string;
                     /** @enum {string} */
-                    type?: "offer" | "number" | "proof" | "policy" | "credential" | "partnership" | "testimonial" | "claim_of_belief" | "date";
+                    type: "offer" | "number" | "proof" | "policy" | "credential" | "partnership" | "testimonial" | "claim_of_belief" | "date";
+                    /** @enum {string} */
+                    public_use: "yes" | "internal" | "conditional";
+                    condition: string | null;
+                    valid_from: (string & (unknown & unknown)) | null;
+                    valid_to: (string & (unknown & unknown)) | null;
                     /** @enum {string} */
                     support_level?: "documented" | "stated" | "aspirational";
                     linked_fields?: string[];
-                    condition?: string | null;
-                    valid_from?: (string & (unknown & unknown)) | null;
-                    valid_to?: (string & (unknown & unknown)) | null;
-                    expected_revision: number;
-                    /** @enum {string} */
-                    public_use?: "yes" | "internal" | "conditional";
-                };
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
-                    "X-Request-Id"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["api-fact"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
-                    "X-Request-Id"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["api-error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
-                    "X-Request-Id"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["api-error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
-                    "X-Request-Id"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["api-error"];
-                };
-            };
-            /** @description Payload Too Large */
-            413: {
-                headers: {
-                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
-                    "X-Request-Id"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["api-error"];
-                };
-            };
-            /** @description Unsupported Media Type */
-            415: {
-                headers: {
-                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
-                    "X-Request-Id"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["api-error"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
-                    "X-Request-Id"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["api-error"];
-                };
-            };
-        };
-    };
-    confirmFact: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
-                "X-Request-Id"?: string;
-            };
-            path: {
-                /** @description Brand workspace UUID. */
-                brandId: string;
-                /** @description Fact UUID. */
-                factId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    expected_revision: number;
-                    /** @enum {string} */
-                    public_use: "yes" | "internal" | "conditional";
-                    condition?: string | null;
-                    valid_from?: (string & (unknown & unknown)) | null;
-                    valid_to?: (string & (unknown & unknown)) | null;
                 };
             };
         };
@@ -5796,6 +5749,312 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+        };
+    };
+    confirmFact: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                "X-Request-Id"?: string;
+            };
+            path: {
+                /** @description Brand workspace UUID. */
+                brandId: string;
+                /** @description Fact UUID. */
+                factId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expected_revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-fact"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+        };
+    };
+    retireFact: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                "X-Request-Id"?: string;
+            };
+            path: {
+                /** @description Brand workspace UUID. */
+                brandId: string;
+                /** @description Fact UUID. */
+                factId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expected_revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-fact"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+        };
+    };
+    restoreFact: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                "X-Request-Id"?: string;
+            };
+            path: {
+                /** @description Brand workspace UUID. */
+                brandId: string;
+                /** @description Fact UUID. */
+                factId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expected_revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-fact"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
                     "X-Request-Id"?: string;

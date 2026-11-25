@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
-import type { ConfirmFact, CreateFact, EditFact, Fact } from '../src/api/facts';
+import type { CreateFact, EditFact, Fact } from '../src/api/facts';
 import { mockBrands } from './mock-api';
 
 const brandId = '019a8f00-0000-7000-8000-000000000001';
@@ -8,7 +8,7 @@ const brandFacts = `http://localhost:3000/brands/${brandId}/facts`;
 const screenPath = '/b/el-os/intelligence?tab=evidence';
 const headers = {
   'access-control-allow-origin': '*',
-  'access-control-allow-methods': 'GET, POST, PATCH, OPTIONS',
+  'access-control-allow-methods': 'GET, POST, PUT, OPTIONS',
   'access-control-allow-headers': 'content-type',
 };
 const timestamp = '2026-11-24T00:00:00Z';
@@ -20,7 +20,7 @@ const draft: Fact = {
   source: 'user_statement',
   evidence_id: null,
   needs_recheck: false,
-  status: 'draft',
+  status: 'unconfirmed',
   public_use: 'internal',
   condition: null,
   valid_from: null,
@@ -30,6 +30,8 @@ const draft: Fact = {
   revision: 1,
   created_at: timestamp,
   updated_at: timestamp,
+  eligible_now: false,
+  in_conflict: false,
 };
 
 test.beforeEach(async ({ page }) => {
@@ -46,18 +48,21 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('adds, confirms and edits a fact through Evidence & facts', async ({ page }) => {
-  const confirmed = {
+  // Confirming with a public use saves that use as revision 2, then confirms it.
+  const withUse = {
     ...draft,
     revision: 2,
-    status: 'confirmed',
     public_use: 'conditional',
     condition: 'On weekdays only.',
   } satisfies Fact;
+  const confirmed = { ...withUse, revision: 3, status: 'confirmed' } satisfies Fact;
+  // A new statement needs confirming again.
   const edited = {
     ...confirmed,
-    revision: 3,
+    revision: 4,
+    status: 'unconfirmed',
     statement: 'The front desk opens at 7 am on weekdays.',
-  };
+  } satisfies Fact;
   let fact: Fact | undefined;
   await page.route(`${brandFacts}**`, async (route) => {
     const request = route.request();
@@ -84,19 +89,29 @@ test('adds, confirms and edits a fact through Evidence & facts', async ({ page }
       return;
     }
     if (request.method() === 'POST' && request.url() === `${brandFacts}/${draft.id}/confirm`) {
-      const expected: ConfirmFact = {
-        expected_revision: 1,
-        public_use: 'conditional',
-        condition: confirmed.condition,
-      };
-      expect(body).toEqual(expected);
+      expect(body).toEqual({ expected_revision: 2 });
       fact = confirmed;
       await route.fulfill({ json: fact, headers });
       return;
     }
-    if (request.method() === 'PATCH' && request.url() === `${brandFacts}/${draft.id}`) {
+    if (request.method() === 'PUT' && fact?.revision === 1) {
       const expected: EditFact = {
-        expected_revision: 2,
+        expected_revision: 1,
+        statement: draft.statement,
+        type: draft.type,
+        public_use: 'conditional',
+        condition: withUse.condition,
+        valid_from: null,
+        valid_to: null,
+      };
+      expect(body).toEqual(expected);
+      fact = withUse;
+      await route.fulfill({ json: fact, headers });
+      return;
+    }
+    if (request.method() === 'PUT' && request.url() === `${brandFacts}/${draft.id}`) {
+      const expected: EditFact = {
+        expected_revision: 3,
         statement: edited.statement,
         type: edited.type,
         public_use: edited.public_use,
@@ -129,7 +144,7 @@ test('adds, confirms and edits a fact through Evidence & facts', async ({ page }
     .click();
   await expect(statement).toHaveValue(draft.statement);
   await addDialog.getByLabel('Type').selectOption(draft.type);
-  await addDialog.getByRole('button', { name: 'Save draft' }).click();
+  await addDialog.getByRole('button', { name: 'Add fact' }).click();
   const row = page.getByRole('row', { name: /opens at 6 am/ });
   await expect(row).toContainText('Internal only');
   await expect(page.getByRole('heading', { name: 'Intelligence', level: 1 })).toBeFocused();
@@ -146,7 +161,7 @@ test('adds, confirms and edits a fact through Evidence & facts', async ({ page }
   await expect(edit.getByLabel('Condition for public use')).toHaveValue('On weekdays only.');
   await edit.getByLabel('Statement').fill(edited.statement);
   await edit.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByRole('row', { name: /opens at 7 am/ })).toContainText('Confirmed');
+  await expect(page.getByRole('row', { name: /opens at 7 am/ })).toContainText('Unconfirmed');
   await page.reload();
   await expect(page.getByText(edited.statement)).toBeVisible();
 });

@@ -87,6 +87,8 @@ export const evidenceFact: Fact = {
   revision: 1,
   created_at: timestamp,
   updated_at: timestamp,
+  eligible_now: true,
+  in_conflict: false,
 };
 
 export const processingFile: ProcessingFile = {

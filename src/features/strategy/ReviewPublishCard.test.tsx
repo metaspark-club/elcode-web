@@ -35,7 +35,7 @@ function setup(
       ...Array.from({ length: 7 }, (_, i) => ({
         id: `s${String(i + 1)}`,
         title: `Section ${String(i + 1)}`,
-        questions: [],
+        questions: i === 2 ? testSection('s3').questions : [],
       })),
     ],
   };
@@ -80,7 +80,7 @@ function setup(
         const next = { ...v1, number: 2 };
         versions = [next, ...versions];
         pkg.latest_version = next;
-        return Response.json({ ...next, sections: [], gaps: [] }, { status: 201 });
+        return Response.json({ ...next, sections: [], gaps: [], facts: [] }, { status: 201 });
       }
       calls.versions++;
       return Response.json({ versions });
@@ -135,6 +135,8 @@ it('lists every blocker kind in plain words with links', async () => {
     blockers: [
       { code: 'BASICS_INCOMPLETE', question_id: 'B1' },
       { code: 'SECTION_NOT_REVIEWED', section_id: 's3' },
+      { code: 'UNSUPPORTED_CLAIM', question_id: '3.1', fact_id: testBrand.id },
+      { code: 'UNSUPPORTED_CLAIM', question_id: 'missing', fact_id: testBrand.id },
       { code: 'NO_CHANGES' },
     ],
   });
@@ -148,6 +150,12 @@ it('lists every blocker kind in plain words with links', async () => {
     '/b/el-os/brand-strategy/s3',
   );
   expect(card.getByText('Nothing has changed since v1.')).toBeInTheDocument();
+  expect(
+    card.getByRole('link', {
+      name: `3. Section 3: “${testQuestion('3.1').prompt}” uses a fact that isn’t confirmed.`,
+    }),
+  ).toHaveAttribute('href', '/b/el-os/brand-strategy/s3');
+  expect(card.getByText('Question missing uses a fact that isn’t confirmed.')).toBeInTheDocument();
   expect(card.getByRole('button', { name: 'Publish v2' })).toBeDisabled();
   expect(card.getByRole('button', { name: 'Publish v2' })).toHaveAttribute(
     'aria-describedby',

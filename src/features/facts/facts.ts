@@ -13,8 +13,9 @@ export const factTypes = {
 } satisfies Record<Fact['type'], string>;
 
 export const factStatuses = {
-  draft: 'Draft',
+  unconfirmed: 'Unconfirmed',
   confirmed: 'Confirmed',
+  retired: 'Retired',
 } satisfies Record<Fact['status'], string>;
 
 export const supportLevels = {

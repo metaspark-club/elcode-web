@@ -177,7 +177,7 @@ export function FactDialog({
               ? 'Fact re-confirmed.'
               : 'Fact confirmed.'
             : action.kind === 'add'
-              ? 'Draft fact added.'
+              ? 'Fact added.'
               : 'Fact saved.',
         );
       },
@@ -195,7 +195,11 @@ export function FactDialog({
       };
       mutation.mutate(
         action.kind === 'confirm'
-          ? { kind: 'confirm', factId: action.fact.id, body: use }
+          ? {
+              kind: 'confirm',
+              fact: action.fact,
+              use: { public_use: values.publicUse, condition },
+            }
           : { kind: 'edit', factId: action.fact.id, body: { ...content, ...use } },
         callbacks,
       );
@@ -274,8 +278,8 @@ export function FactDialog({
         <form ref={form} onSubmit={submit} noValidate>
           <fieldset className={styles.fields} disabled={busy}>
             <legend className="visually-hidden">{title} details</legend>
-            {action.kind === 'add' ? <p>New facts start as internal-only drafts.</p> : null}
-            {action.kind === 'edit' && action.fact.status === 'draft' ? (
+            {action.kind === 'add' ? <p>New facts start unconfirmed and internal only.</p> : null}
+            {action.kind === 'edit' && action.fact.status === 'unconfirmed' ? (
               <p>Public use takes effect after confirmation.</p>
             ) : null}
             {action.kind === 'confirm' ? (
@@ -437,7 +441,7 @@ export function FactDialog({
                     ? 'Re-confirm'
                     : 'Confirm'
                   : action.kind === 'add'
-                    ? 'Save draft'
+                    ? 'Add fact'
                     : 'Save changes'}
             </Button>
           </div>
