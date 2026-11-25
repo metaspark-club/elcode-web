@@ -234,6 +234,7 @@ export async function mockStrategy(page: Page, options?: { answers?: 'empty' | '
           number,
           published_at: timestamp,
           sections,
+          facts: [],
           gaps: sections.flatMap((section) =>
             section.questions
               .filter((question) => question.state === 'decide_later')
