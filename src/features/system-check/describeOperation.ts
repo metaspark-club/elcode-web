@@ -23,9 +23,10 @@ export function describeOperation(operation: ApiOperation): CheckStatus {
       return {
         label: 'Succeeded',
         tone: 'confirmed',
-        detail: operation.proposal
-          ? `Echoed: “${operation.proposal.output.message}”`
-          : 'No result was returned.',
+        detail:
+          operation.proposal && 'message' in operation.proposal.output
+            ? `Echoed: “${operation.proposal.output.message}”`
+            : 'No result was returned.',
       };
     case 'failed':
       return {
