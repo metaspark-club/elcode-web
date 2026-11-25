@@ -4,7 +4,26 @@ import { mockBrands, mockStrategy } from './mock-api';
 test.beforeEach(async ({ page }) => {
   await mockBrands(page);
   await mockStrategy(page);
+  await mockEmptyDashboard(page);
+  await page.route('http://localhost:3000/brands/*/files?archived=false', (route) =>
+    route.fulfill({ json: { files: [] }, headers: { 'access-control-allow-origin': '*' } }),
+  );
+  await page.route('http://localhost:3000/brands/*/facts', (route) =>
+    route.fulfill({ json: { facts: [] }, headers: { 'access-control-allow-origin': '*' } }),
+  );
+  await page.route('http://localhost:3000/brands/*/review-queue/files', (route) =>
+    route.fulfill({ json: { files: [] }, headers: { 'access-control-allow-origin': '*' } }),
+  );
 });
+
+async function mockEmptyDashboard(page: Page) {
+  await page.route('http://localhost:3000/brands/*/dashboard/next-action', (route) =>
+    route.fulfill({ json: null, headers: { 'access-control-allow-origin': '*' } }),
+  );
+  await page.route('http://localhost:3000/brands/*/follow-up-questions', (route) =>
+    route.fulfill({ json: { questions: [] }, headers: { 'access-control-allow-origin': '*' } }),
+  );
+}
 
 const screens = [
   ['Dashboard', '/b/el-os'],
@@ -381,6 +400,7 @@ test('loads all eight bundled font faces without external requests or console er
     return new URL(url).origin === baseURL ? route.continue() : route.abort();
   });
   await mockBrands(page);
+  await mockEmptyDashboard(page);
   page.on('response', (response) => {
     if (response.request().resourceType() === 'font') {
       fontResponses.push({ url: response.url(), status: response.status() });

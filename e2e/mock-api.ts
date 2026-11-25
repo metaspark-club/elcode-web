@@ -28,7 +28,12 @@ export async function mockBrands(page: Page, items = brands) {
   );
 }
 
-export async function mockStrategy(page: Page, options?: { answers?: 'empty' | 'deferred' }) {
+export const strategyMarkdown = '# Brand strategy\n\nEL-OS Sport — Montréal\n';
+
+export async function mockStrategy(
+  page: Page,
+  options?: { answers?: 'empty' | 'deferred'; brandName?: string; exportErrorOnce?: boolean },
+) {
   const deferred = options?.answers === 'deferred';
   const answers = new Map<string, StrategyAnswer>(
     catalog.sections.flatMap((section) =>
@@ -51,6 +56,16 @@ export async function mockStrategy(page: Page, options?: { answers?: 'empty' | '
   const reviews = new Map<string, SectionReview>();
   const versions: StrategyVersion[] = [];
   const timestamp = '2026-11-24T00:00:00Z';
+  if (options?.brandName) {
+    answers.set('B1', {
+      question_id: 'B1',
+      state: 'answered',
+      revision: 1,
+      value: { 'p.name.display': options.brandName },
+      updated_at: timestamp,
+    });
+  }
+  let exportError = options?.exportErrorOnce;
   function questionsFor(sectionId: string) {
     const section = catalog.sections.find((section) => section.id === sectionId);
     if (!section) throw new Error(`Unknown mock section ${sectionId}`);
@@ -135,6 +150,53 @@ export async function mockStrategy(page: Page, options?: { answers?: 'empty' | '
     }
     if (url.pathname === '/strategy/questions') {
       await route.fulfill({ json: catalog, headers });
+      return;
+    }
+    if (url.pathname.endsWith('/strategy/suggestions')) {
+      await route.fulfill({ json: { suggestions: [] }, headers });
+      return;
+    }
+    const analysisQuestion = /\/strategy\/answers\/([^/]+)\/analysis$/.exec(url.pathname)?.[1];
+    if (analysisQuestion) {
+      await route.fulfill({
+        json: {
+          question_id: analysisQuestion,
+          answer_revision: answers.get(analysisQuestion)?.revision ?? 0,
+          analysis: null,
+        },
+        headers,
+      });
+      return;
+    }
+    if (request.method() === 'GET' && url.pathname.endsWith('/strategy/export.md')) {
+      const hasContent =
+        versions.length > 0 || [...answers.values()].some((answer) => answer.state === 'answered');
+      if (exportError || !hasContent) {
+        await route.fulfill({
+          status: exportError ? 500 : 409,
+          json: {
+            error: {
+              code: exportError ? 'INTERNAL_SERVER_ERROR' : 'NOTHING_TO_EXPORT',
+              message: exportError
+                ? 'Export unavailable.'
+                : 'Add a strategy answer before exporting.',
+              request_id: 'export',
+            },
+          },
+          headers,
+        });
+        exportError = false;
+      } else {
+        await route.fulfill({
+          body: strategyMarkdown,
+          contentType: 'text/markdown; charset=utf-8',
+          headers: {
+            ...headers,
+            'access-control-expose-headers': 'Content-Disposition',
+            'content-disposition': 'attachment; filename="brand-strategy.md"',
+          },
+        });
+      }
       return;
     }
     if (url.pathname.endsWith('/strategy/package')) {
@@ -234,6 +296,7 @@ export async function mockStrategy(page: Page, options?: { answers?: 'empty' | '
           number,
           published_at: timestamp,
           sections,
+          facts: [],
           gaps: sections.flatMap((section) =>
             section.questions
               .filter((question) => question.state === 'decide_later')
@@ -305,4 +368,5 @@ export async function mockStrategy(page: Page, options?: { answers?: 'empty' | '
     }
     await route.fulfill({ json: { answers: [...answers.values()] }, headers });
   });
+  return answers;
 }
