@@ -68,6 +68,13 @@ function setup(section = 'basics', failure: 400 | 409 | null = null, held = fals
     }
     if (input.url.endsWith('/brands')) return Response.json({ brands: [testBrand] });
     if (input.url.endsWith('/questions')) return Response.json(testCatalog);
+    if (input.url.endsWith('/suggestions')) return Response.json({ suggestions: [] });
+    if (input.url.endsWith('/analysis'))
+      return Response.json({
+        question_id: saved.question_id,
+        answer_revision: saved.revision,
+        analysis: null,
+      });
     if (input.url.endsWith('/package'))
       return Response.json({
         sections: [],

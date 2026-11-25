@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useBlocker, useParams } from 'react-router';
+import { Link, useBlocker, useLocation, useParams } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { useStrategyAnswers, useStrategyQuestions } from '../../api/strategy';
+import { useStrategySuggestions, type StrategySuggestion } from '../../api/strategyAi';
 import { ButtonLink } from '../../app/ButtonLink';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { NotFound } from '../../app/ScreenPlaceholder';
@@ -10,9 +11,10 @@ import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
 import { Icon } from '../../components/Icon/Icon';
 import { PageHeader } from '../../components/PageHeader/PageHeader';
-import { isRow, rowLabel } from './answerValue';
+import { referenceOptions } from './referenceOptions';
 import { QuestionBlock } from './QuestionBlock';
 import { ReviewAction } from './ReviewAction';
+import { SuggestAnswers } from './SuggestAnswers';
 import { sectionProgress } from './progress';
 import { copyFor } from './sectionCopy';
 import styles from './SectionEditor.module.css';
@@ -21,8 +23,10 @@ export function SectionEditor() {
   const client = useApiClient();
   const brand = useCurrentBrand();
   const { sectionId } = useParams();
+  const { hash } = useLocation();
   const catalog = useStrategyQuestions(client);
   const answers = useStrategyAnswers(client, brand.id);
+  const suggestions = useStrategySuggestions(client, brand.id, Boolean(sectionId));
   const [dirtyQuestions, setDirtyQuestions] = useState(() => new Set<string>());
   const onDirtyChange = useCallback((questionId: string, dirty: boolean) => {
     setDirtyQuestions((previous) => {
@@ -48,6 +52,13 @@ export function SectionEditor() {
       window.removeEventListener('beforeunload', leaving);
     };
   }, [dirty]);
+  const ready = Boolean(catalog.data && answers.data && !catalog.error && !answers.error);
+  useEffect(() => {
+    if (!ready || !hash.startsWith('#question-')) return;
+    const question = document.getElementById(hash.slice(1));
+    question?.focus({ preventScroll: true });
+    question?.scrollIntoView({ block: 'start' });
+  }, [hash, ready]);
   const error = catalog.error ?? answers.error;
   if (error)
     return (
@@ -77,6 +88,24 @@ export function SectionEditor() {
   const section = catalog.data.sections.find((section) => section.id === sectionId);
   if (!section) return <NotFound />;
   const saved = new Map(answers.data.map((answer) => [answer.question_id, answer]));
+  const openByQuestion = new Map<string, Map<string, StrategySuggestion>>();
+  for (const suggestion of suggestions.data ?? []) {
+    if (suggestion.status !== 'open') continue;
+    let fields = openByQuestion.get(suggestion.question_id);
+    if (!fields) {
+      fields = new Map();
+      openByQuestion.set(suggestion.question_id, fields);
+    }
+    const current = fields.get(suggestion.field_key);
+    if (
+      !current ||
+      (current.stale && !suggestion.stale) ||
+      (current.stale === suggestion.stale &&
+        Date.parse(suggestion.created_at) > Date.parse(current.created_at))
+    ) {
+      fields.set(suggestion.field_key, suggestion);
+    }
+  }
   const progress = sectionProgress(section, saved);
   const copy = copyFor(section.id);
   const home = brandPath(brand.slug, strategyPath);
@@ -86,7 +115,19 @@ export function SectionEditor() {
         <Icon name="chevron" />
         Back to Brand strategy
       </Link>
-      <PageHeader title={section.title} description={copy.description} />
+      <PageHeader
+        title={section.title}
+        description={copy.description}
+        actions={<SuggestAnswers key={`${brand.id}:${section.id}`} sectionId={section.id} />}
+      />
+      {suggestions.isError ? (
+        <div className={styles.suggestionsError}>
+          <p role="alert">Couldn’t load AI proposals.</p>
+          <Button disabled={suggestions.isFetching} onClick={() => void suggestions.refetch()}>
+            Retry proposals
+          </Button>
+        </div>
+      ) : null}
       <div className={styles.layout}>
         <div className={styles.card}>
           <header className={styles.cardHeader}>
@@ -99,7 +140,9 @@ export function SectionEditor() {
             <QuestionBlock
               key={`${brand.id}:${question.id}`}
               brandId={brand.id}
+              brandSlug={brand.slug}
               question={question}
+              suggestions={Array.from(openByQuestion.get(question.id)?.values() ?? [])}
               answer={
                 saved.get(question.id) ?? {
                   question_id: question.id,
@@ -117,20 +160,8 @@ export function SectionEditor() {
               }
               context={{
                 questionId: question.id,
-                referenceOptions: (target) => {
-                  const targetQuestion = catalog.data.sections
-                    .flatMap((section) => section.questions)
-                    .find((question) => question.id === target.question_id);
-                  const field = targetQuestion?.fields.find(
-                    (field) => field.key === target.field_key,
-                  );
-                  const value = saved.get(target.question_id)?.value[target.field_key];
-                  return field?.kind === 'list' && Array.isArray(value)
-                    ? value
-                        .filter(isRow)
-                        .map((row, index) => ({ id: row.id, label: rowLabel(field, row, index) }))
-                    : [];
-                },
+                referenceOptions: (target) =>
+                  referenceOptions(catalog.data, saved.get(target.question_id), target),
               }}
             />
           ))}

@@ -1,6 +1,6 @@
-import { useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import type { ApiRequestError } from '../../api/client';
 import {
@@ -29,14 +29,25 @@ export function ReviewPublishCard({
   sections,
   basics,
   pkg,
+  exportLink,
 }: {
   brandSlug: string;
   brandId: string;
   sections: StrategySection[];
   basics: StrategySection | undefined;
   pkg: UseQueryResult<StrategyPackage, ApiRequestError>;
+  exportLink: ReactNode;
 }): JSX.Element {
   const client = useApiClient();
+  const { hash } = useLocation();
+  const details = useRef<HTMLDetailsElement>(null);
+  const summary = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (hash !== '#review-publish' || !details.current) return;
+    details.current.open = true;
+    summary.current?.focus({ preventScroll: true });
+    details.current.scrollIntoView({ block: 'start' });
+  }, [hash]);
   const versions = useStrategyVersions(client, brandId);
   const publish = usePublishStrategyVersion(client, brandId);
   const [expected, setExpected] = useState<number | null>(null);
@@ -64,8 +75,8 @@ export function ReviewPublishCard({
     });
   }
   return (
-    <details className={styles.card}>
-      <summary className={styles.summary}>
+    <details id="review-publish" ref={details} className={styles.card}>
+      <summary ref={summary} className={styles.summary}>
         <span>Review &amp; publish</span>
         {pkg.isSuccess ? <span>{reviewedCount(pkg.data)} of 7 sections reviewed</span> : null}
       </summary>
@@ -74,6 +85,7 @@ export function ReviewPublishCard({
           Publishing saves a fixed version. Later edits never change it; they go into the working
           draft.
         </p>
+        {exportLink}
         {pkg.isPending ? (
           <p role="status">Loading review status…</p>
         ) : pkg.isError ? (

@@ -23,10 +23,44 @@
   color: var(--muted);
   margin-block: var(--space-12) var(--space-24);
 }
-.fields {
+.editorRow {
+  margin-block-start: var(--space-20);
+}
+.fields,
+.proposals {
   display: grid;
   gap: var(--space-24);
-  margin-block-start: var(--space-20);
+  align-content: start;
+  min-inline-size: 0;
+}
+.fields > div {
+  min-inline-size: 0;
+}
+.guidance {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-16);
+  border: 1px solid var(--proposal-border);
+  background: var(--proposal-bg);
+  color: var(--proposal-ink);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.guidance p {
+  margin: 0;
+}
+.proposals {
+  margin-block-start: var(--space-24);
+}
+@container (min-width: 700px) {
+  .editorRow[data-has-proposals='true'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: var(--space-24);
+  }
+  .proposals {
+    margin-block-start: 0;
+  }
 }
 .actions {
   display: flex;
