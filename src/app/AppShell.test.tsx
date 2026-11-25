@@ -53,6 +53,20 @@ function renderShell(path = '/b/el-os') {
             return Promise.resolve(Response.json(testCatalog));
           if (input instanceof Request && input.url.endsWith('/strategy/answers'))
             return Promise.resolve(Response.json({ answers: [] }));
+          if (input instanceof Request && input.url.endsWith('/strategy/suggestions'))
+            return Promise.resolve(Response.json({ suggestions: [] }));
+          if (input instanceof Request && input.url.endsWith('/dashboard/next-action'))
+            return Promise.resolve(Response.json(null));
+          if (input instanceof Request && input.url.endsWith('/follow-up-questions'))
+            return Promise.resolve(Response.json({ questions: [] }));
+          if (input instanceof Request && input.url.endsWith('/facts'))
+            return Promise.resolve(Response.json({ facts: [] }));
+          if (input instanceof Request && /\/files\?archived=(true|false)$/.test(input.url))
+            return Promise.resolve(Response.json({ files: [] }));
+          if (input instanceof Request && input.url.endsWith('/evidence?status=proposed'))
+            return Promise.resolve(Response.json({ items: [], next_cursor: null }));
+          if (input instanceof Request && input.url.endsWith('/review-queue/files'))
+            return Promise.resolve(Response.json({ files: [] }));
           throw new Error('Unexpected API request');
         })}
       >
@@ -84,8 +98,21 @@ it.each(expectedScreens)('renders the %s destination %s at %s', async (_group, t
   expect(heading).toHaveAttribute('tabindex', '-1');
   expect(heading).not.toHaveFocus();
   const emptyTitle = screens.find((screen) => screen.path === path)?.emptyTitle;
-  if (path === '/brand-strategy') {
+  if (path === '/') {
+    expect(
+      within(main.getByRole('region', { name: 'Next action' })).getByRole('heading', { level: 2 }),
+    ).toBeInTheDocument();
+    expect(await main.findByText('No open follow-up questions.')).toBeInTheDocument();
+  } else if (path === '/brand-strategy') {
     expect(await main.findByRole('heading', { name: 'Your seven sections' })).toBeInTheDocument();
+  } else if (path === '/intelligence') {
+    expect(main.getByRole('button', { name: 'Review queue', pressed: true })).toBeInTheDocument();
+    expect(
+      await main.findByRole('heading', { name: 'No files need usage review' }),
+    ).toBeInTheDocument();
+  } else if (path === '/asset-library') {
+    const empty = within(await main.findByRole('region', { name: 'No files yet' }));
+    expect(empty.getByRole('button', { name: 'Add files or notes' })).toBeInTheDocument();
   } else {
     const placeholder = within(main.getByRole('region', { name: emptyTitle }));
     expect(placeholder.getByRole('heading', { level: 2 })).toBeInTheDocument();

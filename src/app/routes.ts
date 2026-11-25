@@ -16,6 +16,21 @@ export function strategyVersionPath(slug: string, versionNumber: number): string
   return `${brandPath(slug, strategyPath)}/versions/${String(versionNumber)}`;
 }
 export const settingsPath = '/settings';
+export const assetLibraryPath = '/asset-library';
+export const intelligencePath = '/intelligence';
+
+export function evidencePath(slug: string, fileId: string, version: number) {
+  return {
+    pathname: brandPath(slug, intelligencePath),
+    search: new URLSearchParams({
+      tab: 'evidence',
+      asset: fileId,
+      version: String(version),
+    }).toString(),
+    hash: '#evidence-review',
+  };
+}
+
 export const notFoundTitle = 'Page not found';
 
 interface Screen {
@@ -47,15 +62,15 @@ export const screens = [
   },
   {
     group: 'Workspace',
-    path: '/asset-library',
+    path: assetLibraryPath,
     title: 'Asset library',
     icon: 'assets',
     emptyTitle: 'No files yet',
-    description: 'In a later release, you’ll be able to upload, version and archive files here.',
+    description: 'Organize your brand’s files and notes, and keep track of earlier versions.',
   },
   {
     group: 'Workspace',
-    path: '/intelligence',
+    path: intelligencePath,
     title: 'Intelligence',
     icon: 'spark',
     emptyTitle: 'No evidence to review yet',
