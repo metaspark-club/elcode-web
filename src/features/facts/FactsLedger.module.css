@@ -1,0 +1,222 @@
+.ledger {
+  container-type: inline-size;
+  min-inline-size: 0;
+  border: 1px solid var(--ink);
+  background: var(--surface);
+}
+
+.header,
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-16);
+  padding: var(--layout-card-padding);
+}
+
+.header p {
+  margin-block-start: var(--space-8);
+  color: var(--muted);
+}
+
+.controls {
+  align-items: end;
+  padding-block-start: 0;
+}
+
+.count {
+  flex: 1 1 230px;
+}
+
+.filter {
+  display: grid;
+  gap: var(--layout-field-gap);
+  inline-size: 176px;
+  max-inline-size: 100%;
+}
+
+.filter label {
+  font-weight: var(--weight-semibold);
+}
+
+.filter select {
+  min-block-size: var(--control-height);
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.filter select:disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.scrollHint {
+  display: none;
+}
+
+@container (inline-size < 780px) {
+  .scrollHint {
+    display: block;
+    padding: 0 var(--layout-card-padding) var(--space-12);
+    color: var(--muted);
+    font-size: var(--type-helper-size);
+    line-height: var(--type-helper-line);
+  }
+}
+
+.scroll:focus-visible {
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+.table {
+  inline-size: 100%;
+  min-inline-size: 780px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--type-button-size);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.table th,
+.table td {
+  padding: var(--space-12) var(--space-10);
+  border: 1px solid var(--grid-line);
+  text-align: start;
+  vertical-align: top;
+}
+
+.table :is(th, td):first-child {
+  border-inline-start: 0;
+}
+
+.table :is(th, td):last-child {
+  border-inline-end: 0;
+}
+
+.table tbody tr:last-child > * {
+  border-block-end: 0;
+}
+
+.table thead th {
+  background: var(--bg);
+  font-size: 11px;
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.table thead th:first-child {
+  inline-size: 34%;
+}
+
+.table thead th:nth-child(2) {
+  inline-size: 15%;
+}
+
+.table thead th:last-child {
+  inline-size: 136px;
+}
+
+.table tbody tr:hover {
+  background: var(--table-row-hover);
+}
+
+.statement {
+  font-size: var(--type-body-size);
+  font-weight: var(--weight-semibold);
+  white-space: pre-wrap;
+}
+
+.detail {
+  display: block;
+  margin-block-start: var(--space-4);
+  color: var(--muted);
+  font-size: var(--type-helper-size);
+  font-weight: var(--weight-regular);
+  line-height: var(--type-helper-line);
+}
+
+.badge {
+  display: inline-block;
+  padding: 0 var(--space-8);
+  border: 1px solid var(--review-border);
+  background: var(--review-bg);
+  color: var(--review-ink);
+  font-size: var(--type-badge-size);
+  line-height: var(--type-button-line);
+}
+
+.badge[data-status='confirmed'] {
+  border-color: var(--confirmed-border);
+  background: var(--confirmed-bg);
+  color: var(--confirmed-ink);
+}
+
+.badge[data-status='conflict'] {
+  border-color: var(--conflict-border);
+  background: var(--conflict-bg);
+  color: var(--conflict-ink);
+}
+
+.badge[data-status='date'] {
+  margin-block-start: var(--space-8);
+  border-color: var(--missing-border);
+  background: var(--missing-bg);
+  color: var(--missing-ink);
+}
+
+.rowActions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.rowActions button {
+  min-inline-size: 112px;
+}
+
+.loading,
+.error,
+.empty {
+  padding: var(--layout-card-padding);
+  border-block-start: 1px solid var(--grid-line);
+}
+
+.error {
+  background: var(--conflict-bg);
+  color: var(--conflict-ink);
+  overflow-wrap: anywhere;
+}
+
+.error button {
+  margin-block-start: var(--space-12);
+}
+
+.empty section {
+  border-color: var(--grid-line);
+}
+
+@media (max-width: 640px) {
+  .controls {
+    display: grid;
+  }
+
+  .table th,
+  .table td {
+    padding: var(--space-10) 7px;
+    font-size: var(--type-helper-size);
+  }
+
+  .table thead th {
+    font-size: 11px;
+  }
+}
