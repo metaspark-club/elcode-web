@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -7,7 +7,10 @@ import { createApiClient } from '../../api/client';
 import { appRoutes } from '../../app/router';
 import { testBrand, untouched, testQuestion, testSection } from './testCatalog';
 
-function setup(mode: 'success' | 'loading' | 'error' = 'success') {
+function setup(
+  mode: 'success' | 'loading' | 'error' = 'success',
+  exportStrategy?: (request: Request) => Promise<Response>,
+) {
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
     addEventListener: vi.fn(),
@@ -29,6 +32,7 @@ function setup(mode: 'success' | 'loading' | 'error' = 'success') {
     if (!(input instanceof Request)) throw new Error('Expected Request');
     if (input.url.endsWith('/brands'))
       return Promise.resolve(Response.json({ brands: [testBrand] }));
+    if (input.url.endsWith('/export.md') && exportStrategy) return exportStrategy(input);
     if (mode === 'loading') return new Promise<Response>(() => undefined);
     if (failing)
       return Promise.resolve(
@@ -74,7 +78,10 @@ function setup(mode: 'success' | 'loading' | 'error' = 'success') {
     failing = false;
   };
 }
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 it('shows loading strategy', async () => {
   setup('loading');
   expect(await screen.findByText('Loading strategy…')).toBeInTheDocument();
@@ -105,4 +112,110 @@ it('shows totals, brand basics and seven cards with states and counts', async ()
     'href',
     '/b/el-os/brand-strategy/s3',
   );
+});
+
+const downloadName = 'Download brand-strategy.md';
+
+async function openExportControls() {
+  const home = await screen.findByRole('button', { name: downloadName });
+  await userEvent.click(screen.getByText('Review & publish'));
+  const card = screen.getByRole('link', { name: downloadName });
+  return { home, card };
+}
+
+function exportFailure(status: number, code: string) {
+  return Response.json(
+    { error: { code, message: 'API detail', request_id: 'export' } },
+    { status },
+  );
+}
+
+function mockFileDownload() {
+  const createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:test');
+  const downloads: string[] = [];
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = createObjectURL;
+      static revokeObjectURL = vi.fn();
+    },
+  );
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    downloads.push(this.download);
+  });
+  return { createObjectURL, downloads };
+}
+
+it('downloads Markdown for the active brand and disables both controls while waiting', async () => {
+  const file = mockFileDownload();
+  let finishExport: (response: Response) => void = () => undefined;
+  const pending = new Promise<Response>((resolve) => {
+    finishExport = resolve;
+  });
+  const exportStrategy = vi.fn<(request: Request) => Promise<Response>>(() => pending);
+  setup('success', exportStrategy);
+  const { home, card } = await openExportControls();
+  expect(home).toHaveAccessibleDescription('A readable export of your brand strategy.');
+  await userEvent.click(home);
+  expect(home).toHaveAttribute('aria-disabled', 'true');
+  expect(home).toHaveTextContent('Downloading…');
+  expect(card).toHaveAttribute('aria-disabled', 'true');
+  await userEvent.click(home);
+  await userEvent.click(card);
+  expect(exportStrategy).toHaveBeenCalledTimes(1);
+  const request = exportStrategy.mock.calls[0]?.[0];
+  expect(request?.url).toBe(`http://api.test/brands/${testBrand.id}/strategy/export.md`);
+  expect(request?.method).toBe('GET');
+  finishExport(
+    new Response('# Brand strategy\n', { headers: { 'content-type': 'text/markdown' } }),
+  );
+  await waitFor(() => expect(home).not.toHaveAttribute('aria-disabled'));
+  expect(card).not.toHaveAttribute('aria-disabled', 'true');
+  expect(file.downloads).toEqual(['brand-strategy.md']);
+  const blob = file.createObjectURL.mock.calls[0]?.[0];
+  expect(blob?.type).toBe('text/markdown;charset=utf-8');
+  expect(blob?.size).toBe('# Brand strategy\n'.length);
+  expect(document.querySelector('a[download="brand-strategy.md"][href="blob:test"]')).toBeNull();
+});
+
+it('explains an empty export and disables both controls after the API reports it', async () => {
+  const exportStrategy = vi.fn(() => Promise.resolve(exportFailure(409, 'NOTHING_TO_EXPORT')));
+  setup('success', exportStrategy);
+  const { home, card } = await openExportControls();
+  await userEvent.click(card);
+  await waitFor(() => expect(home).toBeDisabled());
+  expect(home).toHaveAccessibleDescription('Add a strategy answer before exporting.');
+  expect(card).toHaveAccessibleDescription('Add a strategy answer before exporting.');
+  expect(card).toHaveAttribute('aria-disabled', 'true');
+  expect(card).not.toHaveAttribute('href');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  await userEvent.click(home);
+  await userEvent.click(card);
+  expect(exportStrategy).toHaveBeenCalledTimes(1);
+});
+
+it('shows unexpected errors by the initiating control and lets the user retry', async () => {
+  const file = mockFileDownload();
+  const exportStrategy = vi
+    .fn()
+    .mockResolvedValueOnce(exportFailure(409, 'VERSION_CONFLICT'))
+    .mockResolvedValueOnce(
+      new Response('# Brand strategy', { headers: { 'content-type': 'text/markdown' } }),
+    );
+  setup('success', exportStrategy);
+  const { home, card } = await openExportControls();
+  await userEvent.click(card);
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Couldn’t download the strategy. Try again.');
+  expect(card.closest('details')).toContainElement(alert);
+  expect(home).toBeEnabled();
+  expect(card).not.toHaveAttribute('aria-disabled', 'true');
+  expect(file.downloads).toEqual([]);
+  await userEvent.click(card);
+  await waitFor(() => {
+    expect(file.downloads).toEqual(['brand-strategy.md']);
+  });
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });

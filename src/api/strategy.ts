@@ -2,10 +2,11 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import { unwrap, type ApiClient, type ApiRequestError } from './client';
+import { ApiRequestError, unwrap, type ApiClient } from './client';
 import type { operations } from './schema.gen';
 
 export type StrategyCatalog =
@@ -16,17 +17,26 @@ export type StrategyField = StrategyQuestion['fields'][number];
 export type StrategyAnswer =
   operations['saveStrategyAnswer']['responses'][200]['content']['application/json'];
 export type AnswerValue = StrategyAnswer['value'];
-export interface SaveAnswerInput {
+export type SaveAnswerInput = {
   questionId: string;
-  expected_revision: number;
-  decide_later: boolean;
-  value: AnswerValue;
-}
+} & operations['saveStrategyAnswer']['requestBody']['content']['application/json'];
 export const strategyQuestionsQueryKey = ['strategy', 'questions'] as const;
 export function strategyAnswersQueryKey(
   brandId: string,
 ): readonly ['brands', string, 'strategy', 'answers'] {
   return ['brands', brandId, 'strategy', 'answers'];
+}
+export function strategySuggestionsQueryKey(brandId: string) {
+  return ['brands', brandId, 'strategy', 'suggestions'] as const;
+}
+export function updateCachedAnswer(cache: QueryClient, brandId: string, answer: StrategyAnswer) {
+  cache.setQueryData<StrategyAnswer[]>(strategyAnswersQueryKey(brandId), (previous) => {
+    if (!previous) return;
+    const current = previous.find((candidate) => candidate.question_id === answer.question_id);
+    if (!current) return [...previous, answer];
+    if (current.revision > answer.revision) return previous;
+    return previous.map((candidate) => (candidate === current ? answer : candidate));
+  });
 }
 export function getStrategyQuestions(client: ApiClient): Promise<StrategyCatalog> {
   return unwrap(client.GET('/strategy/questions'));
@@ -67,9 +77,11 @@ export function useStrategyQuestions(
 export function useStrategyAnswers(
   client: ApiClient,
   brandId: string,
+  enabled = true,
 ): UseQueryResult<StrategyAnswer[], ApiRequestError> {
   return useQuery({
     queryKey: strategyAnswersQueryKey(brandId),
+    enabled,
     queryFn: () => listStrategyAnswers(client, brandId),
   });
 }
@@ -80,11 +92,16 @@ export function useSaveStrategyAnswer(
   const cache = useQueryClient();
   return useMutation({
     mutationFn: (input) => saveStrategyAnswer(client, brandId, input),
-    onSuccess: (answer) => {
-      cache.setQueryData<StrategyAnswer[]>(strategyAnswersQueryKey(brandId), (previous) =>
-        previous?.map((current) => (current.question_id === answer.question_id ? answer : current)),
-      );
+    onSuccess: async (answer) => {
+      await cache.cancelQueries({ queryKey: strategyAnswersQueryKey(brandId), exact: true });
+      updateCachedAnswer(cache, brandId, answer);
       void cache.invalidateQueries({ queryKey: strategyPackageQueryKey(brandId) });
+      void cache.invalidateQueries({ queryKey: strategySuggestionsQueryKey(brandId) });
+    },
+    onError: (error, input) => {
+      if (input.suggestion_id && (error.status === 409 || error.status === 404)) {
+        void cache.invalidateQueries({ queryKey: strategySuggestionsQueryKey(brandId) });
+      }
     },
   });
 }
@@ -122,6 +139,26 @@ export function getStrategyPackage(client: ApiClient, brandId: string) {
   return unwrap(
     client.GET('/brands/{brandId}/strategy/package', { params: { path: { brandId } } }),
   );
+}
+export const strategyExportRoute = '/brands/{brandId}/strategy/export.md';
+
+export async function getStrategyExport(
+  client: ApiClient,
+  brandId: string,
+  signal: AbortSignal,
+): Promise<string> {
+  const request = client.GET(strategyExportRoute, {
+    params: { path: { brandId } },
+    headers: { Accept: 'text/markdown' },
+    parseAs: 'text',
+    signal,
+  });
+  const markdown = await unwrap(request);
+  const { response } = await request;
+  const contentType = response.headers.get('content-type')?.split(';')[0]?.trim();
+  if (contentType?.toLowerCase() !== 'text/markdown')
+    throw new ApiRequestError('Expected a Markdown export.', response.status, null, null);
+  return markdown;
 }
 export function reviewStrategySection(
   client: ApiClient,

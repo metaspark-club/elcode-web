@@ -1,0 +1,155 @@
+.panel,
+.source {
+  border: 1px solid var(--ink);
+  background: var(--surface);
+}
+
+.panelHeader,
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-24);
+}
+
+.panelHeader {
+  padding: var(--layout-card-padding);
+}
+
+.panelHeader p,
+.meta {
+  color: var(--muted);
+}
+
+.panelHeader p {
+  margin-block-start: var(--space-4);
+}
+
+.count,
+.badge {
+  inline-size: fit-content;
+  padding: var(--space-4) var(--space-8);
+  border: 1px solid var(--border);
+  font-size: var(--type-badge-size);
+  font-weight: var(--weight-semibold);
+  line-height: var(--type-badge-line);
+  white-space: nowrap;
+}
+
+.list {
+  margin: 0;
+  padding: 0 var(--layout-card-padding);
+  list-style: none;
+}
+
+.row {
+  padding-block: var(--space-20);
+  border-block-start: 1px solid var(--grid-line);
+}
+
+.row h3 {
+  font: var(--weight-semibold) 16px / 24px var(--font);
+  overflow-wrap: anywhere;
+  text-wrap: wrap;
+}
+
+.meta {
+  margin-block-start: var(--space-8);
+  font-size: var(--type-helper-size);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.rowActions,
+.sourceActions,
+.failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.rowActions {
+  flex: none;
+}
+
+.badge {
+  border-color: var(--review-border);
+  background: var(--review-bg);
+  color: var(--review-ink);
+}
+
+.badge[data-recorded='true'] {
+  border-color: var(--confirmed-border);
+  background: var(--confirmed-bg);
+  color: var(--confirmed-ink);
+}
+
+.source {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--space-24);
+  margin-block-end: var(--space-24);
+  padding: var(--layout-card-padding);
+}
+
+.sourceDetails {
+  align-self: center;
+  overflow-wrap: anywhere;
+}
+
+.sourceNote,
+.sourceActions {
+  margin-block-start: var(--space-16);
+}
+
+.downloadError {
+  flex-basis: 100%;
+  color: var(--conflict-ink);
+}
+
+.empty,
+.message,
+.failure,
+.notice {
+  margin: 0 var(--layout-card-padding) var(--layout-card-padding);
+}
+
+.failure,
+.notice {
+  padding: var(--space-12) var(--space-16);
+  border: 1px solid var(--conflict-border);
+  background: var(--conflict-bg);
+  color: var(--conflict-ink);
+}
+
+.notice {
+  border-color: var(--border);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+@media (max-width: 1100px) {
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-12);
+  }
+}
+
+@media (max-width: 640px) {
+  .source,
+  .panelHeader,
+  .rowActions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .source {
+    gap: var(--space-20);
+  }
+
+  .panelHeader {
+    gap: var(--space-12);
+  }
+}

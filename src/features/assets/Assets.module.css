@@ -1,0 +1,365 @@
+.stack {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--space-20);
+}
+
+.toolbar,
+.formFields,
+.metadata {
+  display: grid;
+  align-items: start;
+  gap: var(--space-20);
+}
+
+.toolbar {
+  grid-template-columns: minmax(240px, 1.4fr) minmax(200px, 1fr) minmax(160px, 0.7fr);
+}
+
+.formFields,
+.metadata {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.field {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--layout-field-gap);
+  font-weight: var(--weight-semibold);
+}
+
+.field :is(input, select, textarea) {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--control-height);
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-weight: var(--weight-regular);
+}
+
+.field :is(input, textarea)::placeholder {
+  color: var(--placeholder-ink);
+  opacity: var(--placeholder-opacity);
+}
+
+.field :is(input, select, textarea):disabled {
+  color: var(--disabled-ink);
+  border-color: var(--disabled-border);
+  background: var(--disabled-bg);
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.field textarea:read-only {
+  color: var(--readonly-ink);
+  background: var(--readonly-bg);
+}
+
+.field input[type='file'] {
+  padding: 0 var(--space-8) 0 0;
+}
+
+.field input::file-selector-button {
+  min-block-size: var(--space-44);
+  margin-inline-end: var(--space-8);
+  padding-inline: var(--space-12);
+  border: 0;
+  border-inline-end: 1px solid var(--ink);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.field input:disabled::file-selector-button {
+  color: var(--disabled-ink);
+  border-color: var(--disabled-border);
+  background: var(--disabled-bg);
+  cursor: default;
+}
+
+.storage {
+  max-inline-size: none;
+  padding: var(--space-16);
+  border: 1px solid var(--ink);
+  border-inline-start-width: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--type-button-size);
+}
+
+.resultBar,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.resultBar {
+  justify-content: space-between;
+  font-size: var(--type-helper-size);
+  line-height: var(--type-button-line);
+}
+
+.grid,
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--layout-gap);
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  border: 1px solid var(--ink);
+  background: var(--surface);
+}
+
+.card[data-selected='true'] {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.tile,
+.largeTile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-inline-size: 0;
+  block-size: 176px;
+  border-block-end: 1px solid var(--ink);
+  background: var(--surface-hover);
+  color: var(--muted);
+  font-size: var(--type-helper-size);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+}
+
+.tileFallback {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-8);
+}
+
+.preview {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.largeTile .preview {
+  object-fit: contain;
+}
+
+.largeTile {
+  block-size: 280px;
+  border: 1px solid var(--ink);
+}
+
+.tile svg,
+.largeTile svg {
+  inline-size: var(--space-40);
+  block-size: var(--space-40);
+}
+
+.selection {
+  position: absolute;
+  inset-block-start: var(--space-12);
+  inset-inline-start: var(--space-12);
+  display: grid;
+  place-items: center;
+  inline-size: var(--space-44);
+  block-size: var(--space-44);
+  border: 1px solid var(--grid-line);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.selection:focus-within {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+
+.selection input {
+  inline-size: 18px;
+  block-size: 18px;
+  margin: 0;
+  accent-color: var(--ink);
+  cursor: inherit;
+}
+
+.selection input:disabled {
+  cursor: default;
+}
+
+.card[data-selected='true'] .selection {
+  border-color: var(--ink);
+  background: var(--selection-bg);
+}
+
+.cardCopy {
+  display: grid;
+  flex: 1;
+  grid-template-rows: auto minmax(52px, auto) 1fr auto;
+  align-items: start;
+  justify-items: start;
+  gap: var(--space-12);
+  padding: var(--space-20);
+}
+
+.cardCopy h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: var(--type-h3-size);
+  line-height: var(--type-h3-line);
+  overflow-wrap: anywhere;
+  text-wrap: wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.category,
+.version {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: var(--type-badge-line);
+}
+
+.category {
+  font-weight: var(--weight-bold);
+}
+
+.version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  line-height: var(--type-button-line);
+  font-variant-numeric: tabular-nums;
+}
+
+.badge {
+  padding-inline: var(--space-8);
+  border: 1px solid var(--neutral-border);
+  color: var(--neutral-ink);
+}
+
+.help,
+.metadata dt {
+  color: var(--muted);
+  font-size: var(--type-helper-size);
+  line-height: var(--type-helper-line);
+}
+
+.error {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-12);
+  overflow-wrap: anywhere;
+  padding: var(--space-16);
+  border: 1px solid var(--conflict-border);
+  background: var(--conflict-bg);
+  color: var(--conflict-ink);
+}
+
+.errorText {
+  color: var(--conflict-ink);
+}
+
+.metadata {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.metadata dd {
+  margin: var(--space-4) 0 0;
+  font-weight: var(--weight-semibold);
+}
+
+.disclosure,
+.history {
+  display: grid;
+  gap: var(--space-16);
+  padding-block-start: var(--space-16);
+  border-block-start: 1px solid var(--grid-line);
+}
+
+.disclosure summary {
+  padding-block: var(--space-12);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.disclosure[open] summary {
+  margin-block-end: var(--space-8);
+}
+
+.rows {
+  border-block-start: 1px solid var(--grid-line);
+}
+
+.uploadRow,
+.historyRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-20);
+  padding-block: var(--space-12);
+  border-block-end: 1px solid var(--grid-line);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1200px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .toolbar > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 500px) {
+  .toolbar,
+  .formFields,
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-16);
+  }
+
+  .resultBar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .cardCopy {
+    padding: var(--space-16);
+  }
+
+  .largeTile {
+    block-size: 220px;
+  }
+}

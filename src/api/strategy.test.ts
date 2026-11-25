@@ -9,6 +9,7 @@ import {
   saveStrategyAnswer,
   strategyAnswersQueryKey,
   strategyPackageQueryKey,
+  strategySuggestionsQueryKey,
   useSaveStrategyAnswer,
 } from './strategy';
 import { testBrand, testCatalog, untouched } from '../features/strategy/testCatalog';
@@ -68,7 +69,7 @@ it('rejects a stale save with REVISION_CONFLICT', async () => {
     }),
   ).rejects.toMatchObject({ status: 409, code: 'REVISION_CONFLICT' });
 });
-it('replaces the saved answer in the cache, refreshes only this brand’s package and leaves other brands alone', async () => {
+it('updates the saved answer and refreshes this brand’s package and proposals', async () => {
   const cache = createQueryClient();
   const answer = { ...untouched('B1'), revision: 1 };
   cache.setQueryData(strategyAnswersQueryKey(testBrand.id), [untouched('B1'), untouched('B2')]);
@@ -95,7 +96,8 @@ it('replaces the saved answer in the cache, refreshes only this brand’s packag
     untouched('B2'),
   ]);
   expect(cache.getQueryData(strategyAnswersQueryKey('other'))).toEqual([untouched('B1')]);
-  expect(invalidate).toHaveBeenCalledExactlyOnceWith({
-    queryKey: strategyPackageQueryKey(testBrand.id),
-  });
+  expect(invalidate.mock.calls.map(([filter]) => filter?.queryKey)).toEqual([
+    strategyPackageQueryKey(testBrand.id),
+    strategySuggestionsQueryKey(testBrand.id),
+  ]);
 });

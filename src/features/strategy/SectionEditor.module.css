@@ -27,6 +27,13 @@
   border: 1px solid var(--ink);
   background: var(--surface);
   min-inline-size: 0;
+  container-type: inline-size;
+}
+.suggestionsError {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-12);
 }
 .cardHeader,
 .footer {

@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
-import { useApiClient } from '../../api/ApiProvider';
+import { useApiClient, useApiConfig } from '../../api/ApiProvider';
 import {
+  strategyExportRoute,
   useStrategyAnswers,
   useStrategyPackage,
   useStrategyQuestions,
@@ -17,14 +18,20 @@ import { sectionProgress } from './progress';
 import { cardState, cardStateLabels, formatTimestamp } from './review';
 import { ReviewPublishCard } from './ReviewPublishCard';
 import { StateBadge } from './StateBadge';
+import { StrategyExport, useStrategyExport } from './StrategyExport';
+import { SuggestAnswers } from './SuggestAnswers';
 import styles from './StrategyHome.module.css';
 
 export function StrategyHome() {
   const client = useApiClient();
+  const { baseUrl } = useApiConfig();
   const brand = useCurrentBrand();
   const catalog = useStrategyQuestions(client);
   const answers = useStrategyAnswers(client, brand.id);
   const pkg = useStrategyPackage(client, brand.id);
+  const exportAction = useStrategyExport(brand.id, pkg.data?.latest_version?.number);
+  const exportHref =
+    baseUrl + strategyExportRoute.replace('{brandId}', encodeURIComponent(brand.id));
   const error = catalog.error ?? answers.error;
   if (error)
     return (
@@ -67,6 +74,12 @@ export function StrategyHome() {
       <PageHeader
         title="Brand strategy"
         description="Research, decisions and brand materials in one place."
+        actions={
+          <>
+            <StrategyExport action={exportAction} />
+            <SuggestAnswers key={brand.id} />
+          </>
+        }
       />
       <div className={styles.status}>
         <span>Working draft</span>
@@ -152,6 +165,7 @@ export function StrategyHome() {
         sections={sections}
         basics={basics}
         pkg={pkg}
+        exportLink={<StrategyExport action={exportAction} href={exportHref} />}
       />
     </div>
   );

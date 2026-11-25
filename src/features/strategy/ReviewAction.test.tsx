@@ -80,6 +80,15 @@ function setup(
       return Response.json(pkg);
     }
     if (input.url.endsWith('/versions')) return Response.json({ versions: [] });
+    if (input.url.endsWith('/suggestions')) return Response.json({ suggestions: [] });
+    if (input.url.endsWith('/analysis')) {
+      const questionId = input.url.split('/').at(-2);
+      return Response.json({
+        question_id: questionId,
+        answer_revision: answers.find((answer) => answer.question_id === questionId)?.revision ?? 0,
+        analysis: null,
+      });
+    }
     calls.answers++;
     return Response.json({ answers });
   });

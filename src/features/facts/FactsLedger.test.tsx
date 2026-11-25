@@ -1,0 +1,421 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { beforeAll, expect, it, vi } from 'vitest';
+import { ApiProvider } from '../../api/ApiProvider';
+import { createApiClient } from '../../api/client';
+import type { Fact } from '../../api/facts';
+import { evidenceFact } from '../../test/ingestionFixtures';
+import { FactsLedger } from './FactsLedger';
+
+const brandId = '019a8f00-0000-7000-8000-000000000001';
+const listPath = `/brands/${brandId}/facts`;
+const draft: Fact = {
+  id: '019a8f00-0000-7000-8000-000000000002',
+  brand_id: brandId,
+  statement: 'The front desk opens at 6 am.',
+  type: 'policy',
+  source: 'user_statement',
+  evidence_id: null,
+  needs_recheck: false,
+  status: 'unconfirmed',
+  public_use: 'internal',
+  condition: null,
+  valid_from: null,
+  valid_to: null,
+  support_level: 'stated',
+  linked_fields: [],
+  revision: 1,
+  created_at: '2026-11-24T00:00:00Z',
+  updated_at: '2026-11-24T00:00:00Z',
+  eligible_now: false,
+  in_conflict: false,
+};
+
+function list(...facts: Fact[]) {
+  return Response.json({ facts });
+}
+
+function apiError(status: number, code: string, message: string) {
+  return Response.json({ error: { code, message, request_id: 'request-1' } }, { status });
+}
+
+function renderLedger(handle: (request: Request) => Response | Promise<Response>) {
+  const fetcher = vi.fn<typeof fetch>(async (input) => {
+    if (!(input instanceof Request)) throw new Error('Expected a Request');
+    expect(new URL(input.url).pathname).toMatch(new RegExp(`^${listPath}(/|$)`));
+    return handle(input);
+  });
+  const router = createMemoryRouter([
+    {
+      path: '/',
+      element: (
+        <main>
+          <h1 tabIndex={-1}>Intelligence</h1>
+          <FactsLedger brandId={brandId} />
+        </main>
+      ),
+    },
+    { path: '/elsewhere', element: <h1>Other screen</h1> },
+  ]);
+  const user = userEvent.setup();
+  render(
+    <ApiProvider client={createApiClient('http://api.test', fetcher)}>
+      <RouterProvider router={router} />
+    </ApiProvider>,
+  );
+  return { user, router };
+}
+
+function dialog(title: string) {
+  return within(screen.getByRole('dialog', { name: title }));
+}
+
+it('shows why an evidence-backed fact needs re-checking and excludes it until re-confirmed', async () => {
+  let fact: Fact = { ...evidenceFact, revision: 4, needs_recheck: true };
+  const { user } = renderLedger(async (request) => {
+    if (request.method === 'GET') return list(fact);
+    expect(request.url).toMatch(/\/confirm$/);
+    // The public use is unchanged, so only the confirmation is sent.
+    expect(await request.json()).toEqual({ expected_revision: 4 });
+    fact = { ...fact, revision: 5, needs_recheck: false };
+    return Response.json(fact);
+  });
+  const row = within(await screen.findByRole('row', { name: new RegExp(fact.statement) }));
+  expect(row.getByText('Needs re-check')).toBeInTheDocument();
+  expect(row.getByText('Extracted evidence')).toBeInTheDocument();
+  expect(row.getByText('P2 · Page 3 · Membership / Guest visits')).toBeInTheDocument();
+  expect(screen.getByText('publicly usable facts')).toHaveTextContent('0 publicly usable facts');
+  await user.click(row.getByRole('button', { name: 'Re-confirm' }));
+  const review = dialog('Re-confirm fact');
+  expect(review.getByLabelText('Public use')).toHaveValue('');
+  await user.selectOptions(review.getByLabelText('Public use'), 'yes');
+  await user.click(review.getByRole('button', { name: 'Re-confirm' }));
+  expect(await screen.findByText('Fact re-confirmed.')).toBeInTheDocument();
+  expect(row.queryByText('Needs re-check')).not.toBeInTheDocument();
+  expect(screen.getByText('publicly usable fact')).toHaveTextContent('1 publicly usable fact');
+});
+
+it('flags an open conflict while preserving public-use eligibility', async () => {
+  renderLedger(() => list({ ...evidenceFact, in_conflict: true }));
+  const row = within(await screen.findByRole('row', { name: new RegExp(evidenceFact.statement) }));
+  expect(row.getByText('In conflict')).toBeVisible();
+  expect(screen.getByText('publicly usable fact')).toHaveTextContent('1 publicly usable fact');
+});
+
+it('labels restricted file sources and excludes them from the public count', async () => {
+  const restricted = { ...evidenceFact, source_restricted: true };
+  const manual: Fact = {
+    ...draft,
+    status: 'confirmed',
+    public_use: 'yes',
+  };
+  renderLedger(() => list(restricted, manual));
+  const row = within(await screen.findByRole('row', { name: new RegExp(restricted.statement) }));
+  expect(row.getByText('Source restricted')).toBeVisible();
+  const manualRow = within(screen.getByRole('row', { name: new RegExp(manual.statement) }));
+  expect(manualRow.queryByText('Source restricted')).not.toBeInTheDocument();
+  expect(screen.getByText('publicly usable fact')).toHaveTextContent('1 publicly usable fact');
+});
+
+// Chromium covers real Escape, modal focus and the top layer in e2e/facts.spec.ts.
+beforeAll(() => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = true;
+      },
+    },
+    close: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = false;
+        this.dispatchEvent(new Event('close'));
+      },
+    },
+  });
+});
+
+it('shows loading then the empty ledger and its Add fact action', async () => {
+  let finish: (response: Response) => void = () => {
+    throw new Error('The facts request did not start');
+  };
+  const pending = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  renderLedger(() => pending);
+  expect(screen.getByText('Loading facts…')).toHaveAttribute('role', 'status');
+  finish(list());
+  expect(await screen.findByRole('heading', { name: 'No facts yet' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Add fact' })).toBeEnabled();
+  expect(screen.getByText('publicly usable facts')).toHaveTextContent('0 publicly usable facts');
+});
+
+it('shows a load error and recovers on retry', async () => {
+  let calls = 0;
+  const { user } = renderLedger(() =>
+    ++calls === 1 ? apiError(500, 'SERVER_ERROR', 'Try again later.') : list(draft),
+  );
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load facts.');
+  await user.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText(draft.statement)).toBeInTheDocument();
+});
+
+it('shows provenance and inclusive UTC validity, and keeps the public count brand-wide when filtering', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const publicFact = { ...draft, status: 'confirmed', public_use: 'yes' } satisfies Fact;
+  const { user } = renderLedger(() =>
+    list(
+      draft,
+      { ...publicFact, id: '2', statement: 'Current fact', valid_from: today, valid_to: today },
+      { ...publicFact, id: '3', statement: 'Expired fact', valid_to: '2000-01-01' },
+      { ...publicFact, id: '4', statement: 'Future fact', valid_from: '9999-01-01' },
+      {
+        ...publicFact,
+        id: '5',
+        statement: 'Belief',
+        type: 'claim_of_belief',
+        support_level: 'documented',
+      },
+      {
+        ...publicFact,
+        id: '6',
+        statement: 'Conditional fact',
+        public_use: 'conditional',
+        condition: 'During open days',
+      },
+      { ...publicFact, id: '7', statement: 'Private fact', public_use: 'internal' },
+      { ...publicFact, id: '8', statement: 'Aspirational fact', support_level: 'aspirational' },
+    ),
+  );
+  const region = await screen.findByRole('region', { name: 'Facts ledger' });
+  expect(region).toHaveAttribute('tabindex', '0');
+  expect(within(region).getAllByRole('columnheader')).toHaveLength(5);
+  expect(screen.getByRole('row', { name: /expired fact/i })).toHaveTextContent('Expired');
+  expect(screen.getByRole('row', { name: /future fact/i })).toHaveTextContent('Not yet valid');
+  const belief = screen.getByRole('row', { name: /belief/i });
+  expect(belief).toHaveTextContent('Aspirational');
+  expect(belief).not.toHaveTextContent('Documented');
+  expect(screen.getByRole('row', { name: /conditional fact/i })).toHaveTextContent(
+    'During open days',
+  );
+  expect(screen.getByRole('row', { name: /current fact/i })).toHaveTextContent('User statement');
+  const count = screen.getByText('publicly usable fact');
+  expect(count).toHaveTextContent('1 publicly usable fact');
+  await user.selectOptions(screen.getByLabelText('Filter by status'), 'unconfirmed');
+  expect(screen.queryByText('Current fact')).not.toBeInTheDocument();
+  expect(screen.getByText(draft.statement)).toBeInTheDocument();
+  expect(count).toHaveTextContent('1 publicly usable fact');
+});
+
+it('clears a status filter with no matches', async () => {
+  const { user } = renderLedger(() => list(draft));
+  await screen.findByText(draft.statement);
+  await user.selectOptions(screen.getByLabelText('Filter by status'), 'confirmed');
+  expect(screen.getByRole('heading', { name: 'No matching facts' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Clear filter' }));
+  expect(screen.getByText(draft.statement)).toBeInTheDocument();
+});
+
+it('adds an internal draft, validates dates and uses aspirational support for a belief', async () => {
+  const write = vi.fn<(body: unknown) => void>();
+  let exists = false;
+  const created = {
+    ...draft,
+    type: 'claim_of_belief',
+    support_level: 'aspirational',
+    valid_from: '2026-11-24',
+    valid_to: '2026-11-24',
+  } satisfies Fact;
+  const { user } = renderLedger(async (request) => {
+    if (request.method === 'GET') return exists ? list(created) : list();
+    expect(request.method).toBe('POST');
+    expect(new URL(request.url).pathname).toBe(listPath);
+    write(await request.json());
+    exists = true;
+    return Response.json(created, { status: 201 });
+  });
+  await screen.findByText('No facts yet');
+  await user.click(screen.getByRole('button', { name: 'Add fact' }));
+  const form = dialog('Add fact');
+  expect(form.getByText('New facts start unconfirmed and internal only.')).toBeInTheDocument();
+  expect(form.queryByLabelText('Public use')).not.toBeInTheDocument();
+  expect(form.queryByRole('option', { name: 'Price' })).not.toBeInTheDocument();
+  await user.click(form.getByRole('button', { name: 'Add fact' }));
+  expect(form.getByRole('alert')).toHaveTextContent('Enter a fact statement.');
+  await user.type(form.getByLabelText('Statement'), draft.statement);
+  await user.selectOptions(form.getByLabelText('Support level'), 'documented');
+  await user.selectOptions(form.getByLabelText('Type'), 'claim_of_belief');
+  expect(form.getByLabelText('Support level')).toBeDisabled();
+  expect(form.getByLabelText('Support level')).toHaveValue('aspirational');
+  fireEvent.change(form.getByLabelText('Valid from (optional)'), {
+    target: { value: '2026-11-24' },
+  });
+  const until = form.getByLabelText('Valid until (optional)');
+  fireEvent.change(until, { target: { value: '2026-11-23' } });
+  await user.click(form.getByRole('button', { name: 'Add fact' }));
+  expect(form.getByRole('alert')).toHaveTextContent('Valid until must be on or after valid from.');
+  expect(until).toHaveFocus();
+  expect(write).not.toHaveBeenCalled();
+  fireEvent.change(until, { target: { value: '2026-11-24' } });
+  await user.click(form.getByRole('button', { name: 'Add fact' }));
+  const row = await screen.findByRole('row', { name: /front desk/ });
+  expect(row).toHaveTextContent('Unconfirmed');
+  expect(row).toHaveTextContent('Internal only');
+  expect(write).toHaveBeenCalledExactlyOnceWith({
+    statement: draft.statement,
+    type: 'claim_of_belief',
+    support_level: 'aspirational',
+    valid_from: '2026-11-24',
+    valid_to: '2026-11-24',
+  });
+  await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+});
+
+it.each([
+  ['yes', 'Yes, publicly'],
+  ['internal', 'Internal only'],
+  ['conditional', 'Only with a condition'],
+] as const)('confirms using the explicitly selected public-use value %s', async (choice, label) => {
+  const write = vi.fn<(method: string, body: unknown) => void>();
+  let fact: Fact = draft;
+  const condition = choice === 'conditional' ? 'Use only for open-day posts.' : null;
+  const { user } = renderLedger(async (request) => {
+    if (request.method === 'GET') return list(fact);
+    write(request.method, await request.json());
+    if (request.method === 'PUT') {
+      expect(new URL(request.url).pathname).toBe(`${listPath}/${draft.id}`);
+      fact = { ...fact, public_use: choice, condition, revision: fact.revision + 1 };
+      return Response.json(fact);
+    }
+    expect(new URL(request.url).pathname).toBe(`${listPath}/${draft.id}/confirm`);
+    fact = { ...fact, status: 'confirmed', revision: fact.revision + 1 };
+    return Response.json(fact);
+  });
+  await user.click(await screen.findByRole('button', { name: 'Confirm' }));
+  const form = dialog('Confirm fact');
+  const use = form.getByLabelText('Public use');
+  expect(use).toHaveValue('');
+  await user.click(form.getByRole('button', { name: 'Confirm' }));
+  expect(form.getByRole('alert')).toHaveTextContent('Choose how this fact may be used publicly.');
+  expect(write).not.toHaveBeenCalled();
+  await user.selectOptions(use, choice);
+  if (condition) {
+    const conditionInput = form.getByLabelText('Condition for public use');
+    await user.type(conditionInput, '   ');
+    await user.click(form.getByRole('button', { name: 'Confirm' }));
+    expect(form.getByRole('alert')).toHaveTextContent('Enter a condition for public use.');
+    expect(conditionInput).toHaveFocus();
+    expect(write).not.toHaveBeenCalled();
+    await user.clear(conditionInput);
+    await user.type(conditionInput, condition);
+  } else expect(form.queryByLabelText('Condition for public use')).not.toBeInTheDocument();
+  await user.click(form.getByRole('button', { name: 'Confirm' }));
+  await screen.findByText('Fact confirmed.');
+  const row = screen.getByRole('row', { name: /front desk/ });
+  expect(row).toHaveTextContent(label);
+  expect(row).toHaveTextContent('Confirmed');
+  expect(within(row).queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument();
+  // A changed public use is saved first, then that revision is confirmed.
+  if (choice === draft.public_use)
+    expect(write.mock.calls).toEqual([['POST', { expected_revision: 1 }]]);
+  else
+    expect(write.mock.calls).toEqual([
+      [
+        'PUT',
+        {
+          expected_revision: 1,
+          statement: draft.statement,
+          type: draft.type,
+          valid_from: null,
+          valid_to: null,
+          public_use: choice,
+          condition,
+        },
+      ],
+      ['POST', { expected_revision: 2 }],
+    ]);
+});
+
+it('keeps edits on a revision conflict and reloads before saving with the latest revision', async () => {
+  const write = vi.fn<(body: unknown) => void>();
+  const latest = { ...draft, statement: 'The front desk opens at 7 am.', revision: 2 };
+  let fact = draft;
+  const { user } = renderLedger(async (request) => {
+    if (request.method === 'GET') return list(fact);
+    expect(request.method).toBe('PUT');
+    expect(new URL(request.url).pathname).toBe(`${listPath}/${draft.id}`);
+    write(await request.json());
+    if (write.mock.calls.length === 1) {
+      fact = latest;
+      return apiError(409, 'REVISION_CONFLICT', 'The fact has changed.');
+    }
+    fact = { ...latest, public_use: 'yes', revision: 3 };
+    return Response.json(fact);
+  });
+  await user.click(await screen.findByRole('button', { name: 'Edit' }));
+  const form = dialog('Edit fact');
+  await user.type(form.getByLabelText('Statement'), ' Check holidays.');
+  await user.selectOptions(form.getByLabelText('Public use'), 'conditional');
+  await user.click(form.getByRole('button', { name: 'Save changes' }));
+  expect(form.getByRole('alert')).toHaveTextContent('Enter a condition for public use.');
+  const condition = form.getByLabelText('Condition for public use');
+  await user.type(condition, 'Except on holidays');
+  await user.click(form.getByRole('button', { name: 'Save changes' }));
+  expect(await form.findByRole('alert')).toHaveTextContent(
+    'This fact changed since you opened it.',
+  );
+  expect(form.getByRole('button', { name: 'Reload fact' })).toHaveFocus();
+  expect(form.getByLabelText('Statement')).toHaveValue(`${draft.statement} Check holidays.`);
+  expect(form.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  expect(write).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({
+      expected_revision: 1,
+      public_use: 'conditional',
+      condition: 'Except on holidays',
+    }),
+  );
+  await user.click(form.getByRole('button', { name: 'Reload fact' }));
+  await waitFor(() => expect(form.getByLabelText('Statement')).toHaveValue(latest.statement));
+  await user.selectOptions(form.getByLabelText('Public use'), 'yes');
+  await user.click(form.getByRole('button', { name: 'Save changes' }));
+  await screen.findByText('Fact saved.');
+  expect(screen.getByRole('row', { name: /7 am/ })).toHaveTextContent('Yes, publicly');
+  expect(write).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({
+      expected_revision: 2,
+      public_use: 'yes',
+      condition: null,
+    }),
+  );
+});
+
+it('protects unsaved changes from dialog dismissal and navigation', async () => {
+  const { user, router } = renderLedger(() => list());
+  await screen.findByText('No facts yet');
+  const opener = screen.getByRole('button', { name: 'Add fact' });
+  await user.click(opener);
+  const form = dialog('Add fact');
+  await user.type(form.getByLabelText('Statement'), 'An unsaved fact');
+  await user.click(form.getByRole('button', { name: 'Close' }));
+  await user.click(
+    dialog('Discard unsaved changes?').getByRole('button', { name: 'Keep editing' }),
+  );
+  expect(form.getByLabelText('Statement')).toHaveValue('An unsaved fact');
+  await user.click(form.getByRole('button', { name: 'Cancel' }));
+  await user.click(
+    dialog('Discard unsaved changes?').getByRole('button', { name: 'Discard changes' }),
+  );
+  expect(opener).toHaveFocus();
+  await user.click(opener);
+  await user.type(dialog('Add fact').getByLabelText('Statement'), 'A second unsaved fact');
+  await act(() => router.navigate('/elsewhere'));
+  expect(router.state.location.pathname).toBe('/');
+  await user.click(
+    dialog('Discard unsaved changes?').getByRole('button', { name: 'Discard changes' }),
+  );
+  expect(await screen.findByRole('heading', { name: 'Other screen' })).toBeInTheDocument();
+});

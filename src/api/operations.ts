@@ -42,10 +42,12 @@ export function getOperation(
   client: ApiClient,
   brandId: string,
   operationId: string,
+  signal?: AbortSignal,
 ): Promise<ApiOperation> {
   return unwrap(
     client.GET('/brands/{brandId}/operations/{operationId}', {
       params: { path: { brandId, operationId } },
+      signal,
     }),
   );
 }

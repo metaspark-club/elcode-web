@@ -7,10 +7,19 @@ interface DialogProps {
   open: boolean;
   title: string;
   onClose: () => void;
+  onDismissRequest?: () => void;
+  dismissDisabled?: boolean;
   children: ReactNode;
 }
 
-export function Dialog({ open, title, onClose, children }: DialogProps): JSX.Element {
+export function Dialog({
+  open,
+  title,
+  onClose,
+  onDismissRequest,
+  dismissDisabled = false,
+  children,
+}: DialogProps): JSX.Element {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useLayoutEffect(() => {
@@ -25,6 +34,12 @@ export function Dialog({ open, title, onClose, children }: DialogProps): JSX.Ele
       className={styles.dialog}
       aria-labelledby={titleId}
       onClose={onClose}
+      onCancel={(event) => {
+        if (dismissDisabled || onDismissRequest) {
+          event.preventDefault();
+          if (!dismissDisabled) onDismissRequest?.();
+        }
+      }}
       onKeyDown={(event) => {
         event.stopPropagation();
       }}
@@ -34,8 +49,10 @@ export function Dialog({ open, title, onClose, children }: DialogProps): JSX.Ele
         <IconButton
           label="Close"
           icon={<Icon name="close" />}
+          disabled={dismissDisabled}
           onClick={() => {
-            dialog.current?.close();
+            if (onDismissRequest) onDismissRequest();
+            else dialog.current?.close();
           }}
         />
       </header>
