@@ -1,8 +1,11 @@
 import { useRef, type JSX } from 'react';
+import { Link } from 'react-router';
+import type { Fact } from '../../api/facts';
 import type { StrategyField } from '../../api/strategy';
 import { Button, IconButton } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
 import { isRecord, isRow, newRow } from './answerValue';
+import { factChoices, factNote, fillFromFact } from './factChoices';
 import styles from './FieldControl.module.css';
 
 export interface FieldContext {
@@ -12,6 +15,19 @@ export interface FieldContext {
     question_id: string;
     field_key: string;
   }): { id: string; label: string }[];
+  /** The brand's facts for fact fields. Absent where facts can't be picked. */
+  facts?: {
+    data: readonly Fact[] | undefined;
+    error: string | null;
+    retry: () => void;
+    /** Where the user adds, confirms and restores facts. */
+    ledger: string;
+  };
+}
+export interface PickedFact {
+  fact: Fact;
+  /** The fact linked before this pick, if any. */
+  previous: Fact | undefined;
 }
 export function FieldControl({
   field,
@@ -22,7 +38,8 @@ export function FieldControl({
 }: {
   field: StrategyField;
   value: unknown;
-  onChange: (next: unknown) => void;
+  /** `picked` is set by a fact field, so its row can use the chosen fact's statement. */
+  onChange: (next: unknown, picked?: PickedFact) => void;
   idPrefix: string;
   context: FieldContext;
 }): JSX.Element {
@@ -61,8 +78,13 @@ export function FieldControl({
         value={current[child.key]}
         idPrefix={prefix}
         context={context}
-        onChange={(next) => {
-          change({ ...current, [child.key]: next });
+        onChange={(next, picked) => {
+          const updated = { ...current, [child.key]: next };
+          change(
+            picked
+              ? fillFromFact(fields, updated, picked.fact.statement, picked.previous?.statement)
+              : updated,
+          );
         }}
       />
     ));
@@ -370,13 +392,7 @@ export function FieldControl({
     }
     case 'fact':
       control = (
-        <>
-          <span>{label}</span>
-          <p className={styles.hint}>
-            Proof links to a confirmed fact. Facts arrive in a later release, so use Decide later
-            for now.
-          </p>
-        </>
+        <FactPicker id={id} label={label} value={text} onChange={onChange} facts={context.facts} />
       );
       break;
     case 'asset':
@@ -394,5 +410,99 @@ export function FieldControl({
     <div ref={container} className={styles.field}>
       {control}
     </div>
+  );
+}
+
+function FactPicker({
+  id,
+  label,
+  value,
+  onChange,
+  facts,
+}: {
+  id: string;
+  label: JSX.Element;
+  value: string;
+  onChange: (next: string | null, picked?: PickedFact) => void;
+  facts: FieldContext['facts'];
+}): JSX.Element {
+  const ledgerLink = facts ? (
+    <Link className={styles.hintLink} to={facts.ledger}>
+      Open Evidence &amp; facts
+    </Link>
+  ) : null;
+  if (!facts)
+    return (
+      <>
+        <span>{label}</span>
+        <p className={styles.hint}>Pick this fact in Brand strategy, question 4.3.</p>
+      </>
+    );
+  if (facts.error && !facts.data)
+    return (
+      <>
+        <span>{label}</span>
+        <p className={styles.hint} role="alert">
+          Couldn’t load facts: {facts.error}
+        </p>
+        <Button onClick={facts.retry}>Try again</Button>
+      </>
+    );
+  if (!facts.data)
+    return (
+      <>
+        <span>{label}</span>
+        <p className={styles.hint} role="status">
+          Loading facts…
+        </p>
+      </>
+    );
+  const choices = factChoices(facts.data, value);
+  if (!choices.length)
+    return (
+      <>
+        <span>{label}</span>
+        <p className={styles.hint}>
+          No confirmed facts yet. Add a fact and confirm it, then pick it here. {ledgerLink}
+        </p>
+      </>
+    );
+  const linked = value ? facts.data.find((fact) => fact.id === value) : undefined;
+  const note = value ? factNote(linked, new Date().toISOString().slice(0, 10)) : null;
+  const stale = Boolean(value) && linked?.status !== 'confirmed';
+  return (
+    <>
+      <label htmlFor={id}>{label}</label>
+      <select
+        id={id}
+        value={value}
+        aria-describedby={note ? `${id}-note` : undefined}
+        onChange={(event) => {
+          const next = event.target.value;
+          const fact = facts.data?.find((candidate) => candidate.id === next);
+          onChange(next || null, fact ? { fact, previous: linked } : undefined);
+        }}
+      >
+        <option value="">Not chosen</option>
+        {choices.map((choice) => (
+          <option key={choice.id} value={choice.id}>
+            {choice.label}
+          </option>
+        ))}
+      </select>
+      {facts.error ? (
+        <div className={styles.refreshError}>
+          <p className={styles.hint} role="alert">
+            Couldn’t refresh facts: {facts.error}
+          </p>
+          <Button onClick={facts.retry}>Try again</Button>
+        </div>
+      ) : null}
+      {note ? (
+        <p id={`${id}-note`} className={styles.hint} data-tone={stale ? 'warning' : undefined}>
+          {note} {stale ? ledgerLink : null}
+        </p>
+      ) : null}
+    </>
   );
 }

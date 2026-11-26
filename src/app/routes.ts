@@ -19,6 +19,11 @@ export const settingsPath = '/settings';
 export const assetLibraryPath = '/asset-library';
 export const intelligencePath = '/intelligence';
 
+/** Intelligence → Evidence & facts, where facts are added, confirmed and restored. */
+export function factsLedgerPath(slug: string): string {
+  return `${brandPath(slug, intelligencePath)}?tab=evidence`;
+}
+
 export function evidencePath(slug: string, fileId: string, version: number) {
   return {
     pathname: brandPath(slug, intelligencePath),

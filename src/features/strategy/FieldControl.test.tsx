@@ -1,10 +1,12 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
+import type { Fact } from '../../api/facts';
 import type { StrategyField } from '../../api/strategy';
 import { isRow } from './answerValue';
-import { FieldControl } from './FieldControl';
+import { FieldControl, type FieldContext } from './FieldControl';
 import { testQuestion } from './testCatalog';
 
 const controls = testQuestion('X1').fields;
@@ -159,8 +161,180 @@ it('explains references with no options', () => {
   setup(control('single'), null, []);
   expect(screen.getByText('Add entries to question 3.1 first.')).toBeInTheDocument();
 });
-it.each(['fact', 'asset'])('explains the unavailable %s value', (key) => {
-  const changed = setup(control(key));
+it('explains the unavailable asset value', () => {
+  const changed = setup(control('asset'));
   expect(screen.getByText(/later release/)).toBeInTheDocument();
   expect(changed).not.toHaveBeenCalled();
+});
+
+describe('fact picker', () => {
+  const fact = (patch: Partial<Fact>): Fact => ({
+    id: 'f-confirmed',
+    brand_id: 'brand',
+    statement: 'Trusted by 120 studios.',
+    type: 'number',
+    source: 'user_statement',
+    evidence_id: null,
+    needs_recheck: false,
+    status: 'confirmed',
+    public_use: 'yes',
+    condition: null,
+    valid_from: null,
+    valid_to: null,
+    support_level: 'stated',
+    linked_fields: [],
+    revision: 2,
+    created_at: '2026-11-24T00:00:00Z',
+    updated_at: '2026-11-24T00:00:00Z',
+    eligible_now: true,
+    in_conflict: false,
+    ...patch,
+  });
+  const confirmed = fact({});
+  const internal = fact({
+    id: 'f-internal',
+    statement: 'Members train twice a week.',
+    public_use: 'internal',
+    eligible_now: false,
+  });
+  const retired = fact({ id: 'f-retired', statement: 'Open since 2019.', status: 'retired' });
+  const proof: StrategyField = {
+    key: 's4.rtb',
+    label: 'Evidence',
+    required: true,
+    kind: 'list',
+    min_items: 0,
+    max_items: 10,
+    count: 'complete_rows',
+    fields: [
+      {
+        key: 'statement',
+        label: 'Statement',
+        required: true,
+        kind: 'text',
+        max_length: 200,
+        multiline: false,
+        format: 'plain',
+      },
+      { key: 'fact_id', label: 'Fact', required: true, kind: 'fact' },
+    ],
+  };
+  function renderFacts(
+    field: StrategyField,
+    value: unknown,
+    facts: Partial<NonNullable<FieldContext['facts']>>,
+  ) {
+    const changed = vi.fn();
+    const retry = vi.fn();
+    function Harness() {
+      const [current, set] = useState(value);
+      return (
+        <MemoryRouter>
+          <FieldControl
+            field={field}
+            value={current}
+            idPrefix="test"
+            context={{
+              ...context,
+              facts: { data: undefined, error: null, retry, ledger: '/facts', ...facts },
+            }}
+            onChange={(next) => {
+              changed(next);
+              set(next);
+            }}
+          />
+        </MemoryRouter>
+      );
+    }
+    render(<Harness />);
+    return { changed, retry };
+  }
+
+  it('offers confirmed facts with their public use and saves the picked id', async () => {
+    const { changed } = renderFacts(control('fact'), null, {
+      data: [confirmed, internal, retired],
+    });
+    const select = screen.getByRole('combobox', { name: 'Proof' });
+    expect(
+      Array.from(select.querySelectorAll('option')).map((option) => option.textContent),
+    ).toEqual([
+      'Not chosen',
+      'Trusted by 120 studios. · Yes, publicly',
+      'Members train twice a week. · Internal only',
+    ]);
+    await userEvent.selectOptions(select, 'f-confirmed');
+    expect(changed).toHaveBeenLastCalledWith('f-confirmed');
+    await userEvent.selectOptions(select, '');
+    expect(changed).toHaveBeenLastCalledWith(null);
+  });
+  it('notes when the picked fact can’t appear in posts, linked to the picker', () => {
+    renderFacts(control('fact'), 'f-internal', { data: [confirmed, internal] });
+    const note = screen.getByText(/Internal only\. The proof stays/);
+    expect(screen.getByRole('combobox', { name: 'Proof' })).toHaveAttribute(
+      'aria-describedby',
+      note.id,
+    );
+  });
+  it('keeps a retired link as the current choice and points to Evidence & facts', () => {
+    renderFacts(control('fact'), 'f-retired', { data: [confirmed, retired] });
+    expect(screen.getByRole('combobox', { name: 'Proof' })).toHaveDisplayValue(
+      'Open since 2019. · Retired',
+    );
+    expect(screen.getByText(/retired, so publishing is blocked/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Evidence & facts' })).toHaveAttribute(
+      'href',
+      '/facts',
+    );
+  });
+  it('explains when there are no confirmed facts yet', () => {
+    renderFacts(control('fact'), null, { data: [retired] });
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.getByText(/No confirmed facts yet/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Evidence & facts' })).toBeInTheDocument();
+  });
+  it('shows loading, then an error with a retry', async () => {
+    renderFacts(control('fact'), null, {});
+    expect(screen.getByRole('status')).toHaveTextContent('Loading facts…');
+    cleanup();
+    const { retry } = renderFacts(control('fact'), null, { error: 'Network down' });
+    expect(screen.getByText(/Couldn’t load facts: Network down/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalled();
+  });
+  it('fills an empty proof statement from the picked fact, and keeps typed text', async () => {
+    const { changed } = renderFacts(proof, [{ id: 'r1' }, { id: 'r2', statement: 'Mine' }], {
+      data: [confirmed],
+    });
+    const [first, second] = screen.getAllByRole('combobox', { name: /Fact/ });
+    if (!first || !second) throw new Error('Expected two fact pickers');
+    await userEvent.selectOptions(first, 'f-confirmed');
+    expect(changed).toHaveBeenLastCalledWith([
+      { id: 'r1', fact_id: 'f-confirmed', statement: 'Trusted by 120 studios.' },
+      { id: 'r2', statement: 'Mine' },
+    ]);
+    await userEvent.selectOptions(second, 'f-confirmed');
+    expect(changed).toHaveBeenLastCalledWith([
+      { id: 'r1', fact_id: 'f-confirmed', statement: 'Trusted by 120 studios.' },
+      { id: 'r2', statement: 'Mine', fact_id: 'f-confirmed' },
+    ]);
+  });
+  it('replaces the filled statement when another fact is picked', async () => {
+    const { changed } = renderFacts(proof, [{ id: 'r1' }], { data: [confirmed, internal] });
+    const picker = screen.getByRole('combobox', { name: /Fact/ });
+    await userEvent.selectOptions(picker, 'f-confirmed');
+    await userEvent.selectOptions(picker, 'f-internal');
+    expect(changed).toHaveBeenLastCalledWith([
+      { id: 'r1', fact_id: 'f-internal', statement: 'Members train twice a week.' },
+    ]);
+  });
+  it('keeps the picker when a refetch fails after the facts loaded', () => {
+    renderFacts(control('fact'), 'f-confirmed', { data: [confirmed], error: 'Network down' });
+    expect(screen.getByRole('combobox', { name: 'Proof' })).toHaveValue('f-confirmed');
+    expect(screen.getByText(/Couldn’t refresh facts: Network down/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+  it('says facts can’t be picked where no facts are provided', () => {
+    setup(control('fact'));
+    expect(screen.getByText(/Pick this fact in Brand strategy/)).toBeInTheDocument();
+  });
 });

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   cleanValue,
+  hasFactField,
   hasContent,
   hexError,
   initialValue,
@@ -103,4 +104,25 @@ it('labels rows by the first text field or a numbered fallback', () => {
   if (field.kind !== 'list') throw new Error('Expected list');
   expect(rowLabel(field, { id: 'a', name: '  Owners  ' }, 0)).toBe('Owners');
   expect(rowLabel(field, { id: 'a' }, 1)).toBe('Audience groups 2');
+});
+it('counts a linked fact id as content, like the API', () => {
+  expect(hasContent(controls, { fact: '019a8f00-0000-7000-8000-000000000002' })).toBe(true);
+  expect(hasContent(controls, { fact: '' })).toBe(false);
+  expect(hasContent(controls, { fact: null })).toBe(false);
+});
+it('finds fact fields at any depth', () => {
+  expect(controls.fields.some(hasFactField)).toBe(true);
+  expect(basics.fields.some(hasFactField)).toBe(false);
+  expect(
+    hasFactField({
+      key: 'rows',
+      label: 'Rows',
+      required: false,
+      kind: 'list',
+      min_items: 0,
+      max_items: 2,
+      count: 'complete_rows',
+      fields: [{ key: 'fact_id', label: 'Fact', required: true, kind: 'fact' }],
+    }),
+  ).toBe(true);
 });

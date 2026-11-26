@@ -8,14 +8,18 @@ export type ResolveReference = (
   target: { question_id: string; field_key: string },
   rowId: string,
 ) => string;
+/** The statement of the fact a proof links to. */
+export type ResolveFact = (factId: string) => string;
 export function AnswerView({
   question,
   value,
   resolveReference,
+  resolveFact,
 }: {
   question: StrategyQuestion;
   value: AnswerValue;
   resolveReference: ResolveReference;
+  resolveFact: ResolveFact;
 }): JSX.Element {
   function fields(descriptors: StrategyField[], object: Record<string, unknown>): JSX.Element {
     return (
@@ -102,6 +106,7 @@ export function AnswerView({
           <>{resolveReference(field.target, text)}</>
         );
       case 'fact':
+        return <>{resolveFact(text)}</>;
       case 'asset':
         return <></>;
     }

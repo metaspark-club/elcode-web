@@ -17,9 +17,10 @@ type FactWrite =
 
 export const factsKey = (brandId: string) => ['brands', brandId, 'facts'] as const;
 
-export function useFacts(client: ApiClient, brandId: string) {
+export function useFacts(client: ApiClient, brandId: string, enabled = true) {
   return useQuery<Fact[], ApiRequestError>({
     queryKey: factsKey(brandId),
+    enabled,
     queryFn: async ({ signal }) =>
       (
         await unwrap(

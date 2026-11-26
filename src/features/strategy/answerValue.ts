@@ -39,9 +39,15 @@ export function hasValue(field: StrategyField, value: unknown): boolean {
         )
       );
     case 'fact':
+      return typeof value === 'string' && value.trim() !== '';
     case 'asset':
       return false;
   }
+}
+/** True when the field is, or contains, a fact field. */
+export function hasFactField(field: StrategyField): boolean {
+  if (field.kind === 'fact') return true;
+  return (field.kind === 'list' || field.kind === 'group') && field.fields.some(hasFactField);
 }
 export function hasContent(question: StrategyQuestion, value: AnswerValue): boolean {
   return question.fields.some((field) => hasValue(field, value[field.key]));
