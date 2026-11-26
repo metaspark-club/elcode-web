@@ -7,7 +7,8 @@ import { brandPath, strategyPath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
 import { PageHeader } from '../../components/PageHeader/PageHeader';
-import { AnswerView, type ResolveReference } from './AnswerView';
+import { FrozenFacts } from './FrozenFacts';
+import { AnswerView, type ResolveFact, type ResolveReference } from './AnswerView';
 import { isRow, rowLabel } from './answerValue';
 import { displayStateLabels } from './progress';
 import { formatTimestamp, versionNumberPattern } from './review';
@@ -72,6 +73,10 @@ export function VersionView() {
     const row = rows[index];
     return row ? rowLabel(field, row, index) : 'Removed entry';
   };
+  // Proofs read the facts frozen into this version, never the live ledger.
+  const frozenFacts = new Map(frozen.facts.map((fact) => [fact.fact_id, fact.statement]));
+  const resolveFact: ResolveFact = (factId) =>
+    frozenFacts.get(factId) ?? 'Fact not in this version';
   return (
     <div className={styles.version}>
       <Link to={brandPath(brand.slug, strategyPath)} className={styles.back}>
@@ -125,6 +130,7 @@ export function VersionView() {
                       question={question}
                       value={saved.value}
                       resolveReference={resolveReference}
+                      resolveFact={resolveFact}
                     />
                   ) : (
                     <p>This question is no longer in the question list.</p>
@@ -135,6 +141,7 @@ export function VersionView() {
           </section>
         );
       })}
+      <FrozenFacts facts={frozen.facts} />
     </div>
   );
 }

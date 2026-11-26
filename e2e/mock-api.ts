@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import catalog from './strategy-catalog.json' with { type: 'json' };
+import type { Fact } from '../src/api/facts';
 import type {
   SectionReview,
   StrategyAnswer,
@@ -32,8 +33,15 @@ export const strategyMarkdown = '# Brand strategy\n\nEL-OS Sport — Montréal\n
 
 export async function mockStrategy(
   page: Page,
-  options?: { answers?: 'empty' | 'deferred'; brandName?: string; exportErrorOnce?: boolean },
+  options?: {
+    answers?: 'empty' | 'deferred';
+    brandName?: string;
+    exportErrorOnce?: boolean;
+    /** The brand's facts; publishing freezes the confirmed ones. */
+    facts?: Fact[];
+  },
 ) {
+  const facts = options?.facts ?? [];
   const deferred = options?.answers === 'deferred';
   const answers = new Map<string, StrategyAnswer>(
     catalog.sections.flatMap((section) =>
@@ -135,6 +143,14 @@ export async function mockStrategy(
   await page.route('http://localhost:3000/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
+    if (
+      options?.facts &&
+      request.method() === 'GET' &&
+      /^\/brands\/[^/]+\/facts$/.test(url.pathname)
+    ) {
+      await route.fulfill({ json: { facts }, headers: { 'access-control-allow-origin': '*' } });
+      return;
+    }
     if (!url.pathname.includes('/strategy/') && url.pathname !== '/strategy/questions') {
       await route.fallback();
       return;
@@ -296,7 +312,22 @@ export async function mockStrategy(
           number,
           published_at: timestamp,
           sections,
-          facts: [],
+          facts: facts
+            .filter((fact) => fact.status === 'confirmed')
+            .map((fact) => ({
+              fact_id: fact.id,
+              revision: fact.revision,
+              statement: fact.statement,
+              type: fact.type,
+              source: fact.source,
+              public_use: fact.public_use,
+              condition: fact.condition,
+              valid_from: fact.valid_from,
+              valid_to: fact.valid_to,
+              support_level: fact.support_level,
+              evidence_id: fact.evidence_id,
+              needs_recheck: fact.needs_recheck,
+            })),
           gaps: sections.flatMap((section) =>
             section.questions
               .filter((question) => question.state === 'decide_later')

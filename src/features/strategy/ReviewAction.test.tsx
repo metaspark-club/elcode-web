@@ -81,6 +81,7 @@ function setup(
     }
     if (input.url.endsWith('/versions')) return Response.json({ versions: [] });
     if (input.url.endsWith('/suggestions')) return Response.json({ suggestions: [] });
+    if (input.url.endsWith('/facts')) return Response.json({ facts: [] });
     if (input.url.endsWith('/analysis')) {
       const questionId = input.url.split('/').at(-2);
       return Response.json({

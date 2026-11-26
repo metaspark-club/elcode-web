@@ -41,6 +41,7 @@ it('renders every field kind read-only', () => {
         asset: 'secret-asset',
       }}
       resolveReference={(_, id) => (id === 'a' ? 'Owners' : 'Teams')}
+      resolveFact={(id) => (id === 'secret-fact' ? 'Trusted by 120 studios.' : 'Unknown')}
     />,
   );
   for (const text of [
@@ -71,6 +72,8 @@ it('renders every field kind read-only', () => {
     'Clear',
     'EL-OS',
     'Elos',
+    'Proof',
+    'Trusted by 120 studios.',
   ])
     expect(screen.getByText(text)).toBeInTheDocument();
   expect(screen.getByText(/First line/).textContent).toBe('First line\nSecond line');
@@ -80,7 +83,14 @@ it('renders every field kind read-only', () => {
   expect(container.querySelector('ol')).toBeInTheDocument();
 });
 it('shows No answer saved for an empty value', () => {
-  render(<AnswerView question={question} value={{}} resolveReference={() => 'Removed entry'} />);
+  render(
+    <AnswerView
+      question={question}
+      value={{}}
+      resolveReference={() => 'Removed entry'}
+      resolveFact={() => 'Unknown'}
+    />,
+  );
   expect(screen.getByText('No answer saved.')).toBeInTheDocument();
 });
 it('resolves references by row name and marks removed rows', () => {
@@ -89,6 +99,7 @@ it('resolves references by row name and marks removed rows', () => {
       question={question}
       value={{ single: 'owner', multiple: ['owner', 'gone'] }}
       resolveReference={(_, id) => (id === 'owner' ? 'Business owners' : 'Removed entry')}
+      resolveFact={() => 'Unknown'}
     />,
   );
   expect(screen.getAllByText('Business owners')).toHaveLength(2);

@@ -110,3 +110,21 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.hint[data-tone='warning'] {
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--missing-border);
+  border-radius: var(--radius);
+  background: var(--missing-bg);
+  color: var(--missing-ink);
+}
+.hintLink {
+  color: inherit;
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.refreshError {
+  display: grid;
+  gap: var(--space-8);
+  justify-items: start;
+}

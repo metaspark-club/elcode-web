@@ -47,7 +47,11 @@ const frozen: StrategyVersion = {
     },
   ],
 };
-function setup(mode: 'success' | 'missing' | 'error' | 'loading' = 'success', number = '1') {
+function setup(
+  mode: 'success' | 'missing' | 'error' | 'loading' = 'success',
+  number = '1',
+  version: StrategyVersion = frozen,
+) {
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
     addEventListener: vi.fn(),
@@ -69,7 +73,7 @@ function setup(mode: 'success' | 'missing' | 'error' | 'loading' = 'success', nu
           { status: mode === 'missing' ? 404 : 500 },
         ),
       );
-    return Promise.resolve(Response.json(frozen));
+    return Promise.resolve(Response.json(version));
   });
   render(
     <ApiProvider client={client} queryClient={createQueryClient()}>
@@ -146,4 +150,83 @@ it('uses the not-found title for a malformed version number', async () => {
   await waitFor(() => {
     expect(document.title).toBe('Page not found · Brandloom');
   });
+});
+
+const frozenFact: StrategyVersion['facts'][number] = {
+  fact_id: '019a8f00-0000-7000-8000-000000000071',
+  revision: 3,
+  statement: 'Trusted by 120 studios.',
+  type: 'number',
+  source: 'user_statement',
+  public_use: 'conditional',
+  condition: 'Only with the 2026 survey cited',
+  valid_from: '2026-01-01',
+  valid_to: '2026-12-31',
+  support_level: 'stated',
+  evidence_id: null,
+  needs_recheck: true,
+};
+const withFacts: StrategyVersion = {
+  ...frozen,
+  facts: [
+    frozenFact,
+    {
+      ...frozenFact,
+      fact_id: '019a8f00-0000-7000-8000-000000000072',
+      statement: 'Members train twice a week.',
+      type: 'policy',
+      public_use: 'internal',
+      condition: null,
+      valid_from: null,
+      valid_to: null,
+      needs_recheck: false,
+    },
+  ],
+  sections: frozen.sections.map((section) =>
+    section.section_id === 's3'
+      ? {
+          ...section,
+          questions: section.questions.map((question) =>
+            question.question_id === 'X1'
+              ? { ...question, value: { fact: frozenFact.fact_id } }
+              : question,
+          ),
+        }
+      : section,
+  ),
+};
+it('lists the facts frozen into the version', async () => {
+  setup('success', '1', withFacts);
+  const facts = await screen.findByRole('region', { name: 'Facts in this version' });
+  const items = within(facts).getAllByRole('listitem');
+  expect(items).toHaveLength(2);
+  const [first, second] = items;
+  if (!first || !second) throw new Error('Expected two facts');
+  expect(first).toHaveTextContent('Trusted by 120 studios.');
+  expect(first).toHaveTextContent('Number');
+  expect(first).toHaveTextContent('Only with a condition: Only with the 2026 survey cited');
+  expect(first).toHaveTextContent('From 1 Jan 2026');
+  expect(first).toHaveTextContent('Until 31 Dec 2026');
+  expect(first).toHaveTextContent('Needed a re-check');
+  expect(second).toHaveTextContent('Members train twice a week.');
+  expect(second).toHaveTextContent('Internal only');
+  expect(second).not.toHaveTextContent(/From|Until|re-check/);
+});
+it('shows a proof’s fact from the version’s own facts', async () => {
+  setup('success', '1', withFacts);
+  const question = (await screen.findByRole('heading', { name: testQuestion('X1').prompt }))
+    .parentElement?.parentElement;
+  if (!question) throw new Error('Missing X1');
+  expect(within(question).getByText('Proof')).toBeInTheDocument();
+  expect(within(question).getByText('Trusted by 120 studios.')).toBeInTheDocument();
+  expect(question.textContent).not.toContain(frozenFact.fact_id);
+});
+it('says when a linked fact is not in the version', async () => {
+  setup('success', '1', { ...withFacts, facts: [] });
+  expect(await screen.findByText('Fact not in this version')).toBeInTheDocument();
+});
+it('says when no facts were frozen into the version', async () => {
+  setup();
+  const facts = await screen.findByRole('region', { name: 'Facts in this version' });
+  expect(facts).toHaveTextContent('No confirmed facts were frozen into this version.');
 });

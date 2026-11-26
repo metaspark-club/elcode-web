@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { unwrap } from '../src/api/client';
 import { getStrategyQuestions } from '../src/api/strategy';
 import { apiClient, createTestBrand, fillSections, sampleAnswer } from './strategy-helpers';
 
-test('A1: fill, defer, review, publish v1, edit, publish v2; versions stay fixed and brands apart', async ({
+test('A1: fill, prove with a fact, defer, review, publish v1, edit, publish v2; versions stay fixed and brands apart', async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -19,7 +20,22 @@ test('A1: fill, defer, review, publish v1, edit, publish v2; versions stay fixed
   const categoryText = sampleAnswer(category)['s1.category.name'];
   if (typeof categoryText !== 'string') throw new Error('Missing category sample');
   const brand = await createTestBrand(client, 'A1');
-  await fillSections(client, brand.id, ['s1', 's2', 's4', 's5', 's6', 's7'], ['7.2']);
+  // 4.3 is answered in the UI below, with this confirmed fact.
+  const proofFact = 'Trusted by 120 studios in 2026.';
+  const params = { path: { brandId: brand.id } };
+  const added = await unwrap(
+    client.POST('/brands/{brandId}/facts', {
+      params,
+      body: { statement: proofFact, type: 'number', public_use: 'yes' },
+    }),
+  );
+  await unwrap(
+    client.POST('/brands/{brandId}/facts/{factId}/confirm', {
+      params: { path: { brandId: brand.id, factId: added.id } },
+      body: { expected_revision: added.revision },
+    }),
+  );
+  await fillSections(client, brand.id, ['s1', 's2', 's4', 's5', 's6', 's7'], ['4.3', '7.2']);
   const home = `/b/${brand.slug}/brand-strategy`;
   const block = (id: string) => page.locator(`[id="question-${id}"]`);
 
@@ -88,6 +104,18 @@ test('A1: fill, defer, review, publish v1, edit, publish v2; versions stay fixed
     await expect(block('3.3')).toContainText('Answered');
   });
 
+  await test.step('Answer 4.3 with the confirmed fact in the UI', async () => {
+    await page.goto(`${home}/s4`);
+    const row = block('4.3').getByRole('group', { name: 'Evidence 1', exact: true });
+    await row
+      .getByRole('combobox', { name: /Fact/ })
+      .selectOption({ label: `${proofFact} · Yes, publicly` });
+    await expect(row.getByRole('textbox', { name: /Statement/ })).toHaveValue(proofFact);
+    await row.getByRole('textbox', { name: /Statement/ }).fill('120 studios trust us');
+    await block('4.3').getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(block('4.3')).toContainText('Answered');
+  });
+
   await test.step('Defer campaigns and review all seven sections in the UI', async () => {
     await page.goto(`${home}/s7`);
     await block('7.2').getByRole('button', { name: 'Decide later', exact: true }).click();
@@ -97,7 +125,7 @@ test('A1: fill, defer, review, publish v1, edit, publish v2; versions stay fixed
       await page.getByRole('button', { name: 'Mark section reviewed', exact: true }).click();
       await expect(
         page.getByRole('button', {
-          name: ['s4', 's6', 's7'].includes(section.id) ? 'Reviewed with gaps' : 'Section reviewed',
+          name: ['s6', 's7'].includes(section.id) ? 'Reviewed with gaps' : 'Section reviewed',
           exact: true,
         }),
       ).toBeDisabled();
@@ -122,7 +150,7 @@ test('A1: fill, defer, review, publish v1, edit, publish v2; versions stay fixed
       versions
         .getByRole('listitem')
         .filter({ has: page.getByRole('link', { name: 'v1', exact: true }) }),
-    ).toContainText('3 gaps');
+    ).toContainText('2 gaps');
   });
 
   await page.getByRole('link', { name: 'v1', exact: true }).click();
@@ -135,7 +163,15 @@ test('A1: fill, defer, review, publish v1, edit, publish v2; versions stay fixed
   await expect(block('5.4').getByText(firstOption.label, { exact: true })).toBeVisible();
   if (firstOption.value !== firstOption.label)
     await expect(block('5.4').getByText(firstOption.value, { exact: true })).toHaveCount(0);
-  for (const id of ['4.3', '6.2', '7.2']) await expect(block(id)).toContainText('Left for later');
+  for (const id of ['6.2', '7.2']) await expect(block(id)).toContainText('Left for later');
+  await expect(block('4.3')).toContainText('Answered');
+  await expect(block('4.3')).toContainText('120 studios trust us');
+  await expect(block('4.3')).toContainText(proofFact);
+  const v1Facts = page
+    .getByRole('region', { name: 'Facts in this version', exact: true })
+    .getByRole('listitem');
+  await expect(v1Facts).toHaveCount(1);
+  await expect(v1Facts).toContainText(proofFact);
   await expect(block('1.1')).toContainText(categoryText);
   const v1Text = await page.locator('main').textContent();
 
@@ -167,7 +203,7 @@ test('A1: fill, defer, review, publish v1, edit, publish v2; versions stay fixed
       const card = page.locator(`ol > li > a[href$="/${section.id}"]`);
       const status = ['s1', 's7'].includes(section.id)
         ? 'Ready to review'
-        : ['s4', 's6'].includes(section.id)
+        : section.id === 's6'
           ? 'Reviewed with gaps'
           : 'Reviewed';
       await expect(card.getByText(status, { exact: true })).toBeVisible();
@@ -204,8 +240,8 @@ test('A1: fill, defer, review, publish v1, edit, publish v2; versions stay fixed
     await expect(page.getByText('No changes since v2', { exact: true })).toBeVisible();
     const versions = page.getByRole('list', { name: 'Published versions', exact: true });
     await expect(versions.getByRole('link')).toHaveText(['v2', 'v1']);
-    await expect(versions.getByRole('listitem').nth(0)).toContainText('2 gaps');
-    await expect(versions.getByRole('listitem').nth(1)).toContainText('3 gaps');
+    await expect(versions.getByRole('listitem').nth(0)).toContainText('1 gap');
+    await expect(versions.getByRole('listitem').nth(1)).toContainText('2 gaps');
   });
 
   await test.step('Read both fixed versions', async () => {
@@ -215,6 +251,10 @@ test('A1: fill, defer, review, publish v1, edit, publish v2; versions stay fixed
     await expect(block('7.2')).toContainText('Answered');
     await expect(block('7.2')).toContainText('Spring launch');
     await expect(block('7.2')).toContainText('Statement (4.1)');
+    await expect(block('4.3')).toContainText(proofFact);
+    await expect(
+      page.getByRole('region', { name: 'Facts in this version', exact: true }),
+    ).toContainText(proofFact);
     await page.goto(`${home}/versions/1`);
     await expect(page.getByRole('heading', { name: 'Strategy v1', exact: true })).toBeVisible();
     expect(await page.locator('main').textContent()).toBe(v1Text);

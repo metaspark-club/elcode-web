@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useBlocker, useLocation, useParams } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
+import { useFacts } from '../../api/facts';
 import { useStrategyAnswers, useStrategyQuestions } from '../../api/strategy';
 import { useStrategySuggestions, type StrategySuggestion } from '../../api/strategyAi';
 import { ButtonLink } from '../../app/ButtonLink';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { NotFound } from '../../app/ScreenPlaceholder';
-import { brandPath, strategyPath } from '../../app/routes';
+import { brandPath, factsLedgerPath, strategyPath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
 import { Icon } from '../../components/Icon/Icon';
 import { PageHeader } from '../../components/PageHeader/PageHeader';
+import { hasFactField } from './answerValue';
 import { referenceOptions } from './referenceOptions';
 import { QuestionBlock } from './QuestionBlock';
 import { ReviewAction } from './ReviewAction';
@@ -27,6 +29,12 @@ export function SectionEditor() {
   const catalog = useStrategyQuestions(client);
   const answers = useStrategyAnswers(client, brand.id);
   const suggestions = useStrategySuggestions(client, brand.id, Boolean(sectionId));
+  const sectionHasFacts = Boolean(
+    catalog.data?.sections
+      .find((section) => section.id === sectionId)
+      ?.questions.some((question) => question.fields.some(hasFactField)),
+  );
+  const facts = useFacts(client, brand.id, sectionHasFacts);
   const [dirtyQuestions, setDirtyQuestions] = useState(() => new Set<string>());
   const onDirtyChange = useCallback((questionId: string, dirty: boolean) => {
     setDirtyQuestions((previous) => {
@@ -162,6 +170,12 @@ export function SectionEditor() {
                 questionId: question.id,
                 referenceOptions: (target) =>
                   referenceOptions(catalog.data, saved.get(target.question_id), target),
+                facts: {
+                  data: facts.data,
+                  error: facts.error?.message ?? null,
+                  retry: () => void facts.refetch(),
+                  ledger: factsLedgerPath(brand.slug),
+                },
               }}
             />
           ))}
