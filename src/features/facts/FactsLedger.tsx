@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useApiClient } from '../../api/ApiProvider';
-import { useFacts, type Fact } from '../../api/facts';
+import { useFacts, useWriteFact, type Fact } from '../../api/facts';
 import { Button } from '../../components/Button/Button';
 import { EmptyState } from '../../components/EmptyState/EmptyState';
 import { FactDialog, type FactAction } from './FactDialog';
@@ -18,21 +18,37 @@ import {
   supportLevels,
 } from './facts';
 import styles from './FactsLedger.module.css';
+import { RetireFactDialog } from './RetireFactDialog';
+
+const staleMessage =
+  'This fact changed since the ledger loaded. The ledger is now up to date: review it and try again.';
+const staleRefreshFailed =
+  'This fact changed since the ledger loaded, and the ledger couldn’t be refreshed. Try again.';
 
 function LedgerRow({
   fact,
   today,
   open,
+  retire,
+  restore,
+  restoring,
+  restoreBusy,
 }: {
   fact: Fact;
   today: string;
   open: (action: FactAction, trigger: HTMLButtonElement) => void;
+  retire: (fact: Fact, trigger: HTMLButtonElement) => void;
+  restore: (fact: Fact) => void;
+  /** This row's fact is being restored. */
+  restoring: boolean;
+  /** A restore is in flight; only one runs at a time so each result is reported. */
+  restoreBusy: boolean;
 }) {
   const validity = dateStatus(fact, today);
   const support = supportFor(fact.type, fact.support_level);
   const statementId = useId();
   return (
-    <tr>
+    <tr data-status={fact.status}>
       <th scope="row">
         <span id={statementId} className={styles.statement}>
           {fact.statement}
@@ -121,6 +137,27 @@ function LedgerRow({
               {fact.needs_recheck ? 'Re-confirm' : 'Confirm'}
             </Button>
           ) : null}
+          {fact.status === 'retired' ? (
+            <Button
+              aria-describedby={statementId}
+              disabled={restoreBusy}
+              onClick={() => {
+                restore(fact);
+              }}
+            >
+              {restoring ? 'Restoring…' : 'Restore'}
+            </Button>
+          ) : (
+            <Button
+              variant="quiet"
+              aria-describedby={statementId}
+              onClick={(event) => {
+                retire(fact, event.currentTarget);
+              }}
+            >
+              Retire
+            </Button>
+          )}
         </div>
       </td>
     </tr>
@@ -132,24 +169,38 @@ export function FactsLedger({ brandId }: { brandId: string }) {
   const facts = useFacts(client, brandId);
   const [status, setStatus] = useState<Fact['status'] | ''>('');
   const [action, setAction] = useState<FactAction | null>(null);
+  const [retiring, setRetiring] = useState<Fact | null>(null);
   const [notice, setNotice] = useState('');
+  const [problem, setProblem] = useState('');
+  const restoration = useWriteFact(client, brandId);
+  const restoringId =
+    restoration.isPending && restoration.variables.kind === 'restore'
+      ? restoration.variables.fact.id
+      : null;
   const ledger = useRef<HTMLElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const problemMessage = useRef<HTMLParagraphElement>(null);
   const id = useId();
   const today = new Date().toISOString().slice(0, 10);
   const visible = status ? facts.data?.filter((fact) => fact.status === status) : facts.data;
   const publicCount = facts.data?.filter((fact) => countsAsPublicProof(fact, today)).length ?? 0;
 
   useLayoutEffect(() => {
-    if (!action && returnFocus.current) {
+    if (action || retiring) return;
+    if (problem) {
+      // Bring a failed retire or restore into view, wherever the row was.
+      returnFocus.current = null;
+      problemMessage.current?.focus();
+    } else if (returnFocus.current) {
       returnFocus.current.focus({ preventScroll: true });
       returnFocus.current = null;
     }
-  }, [action]);
+  }, [action, retiring, notice, problem]);
 
   function open(next: FactAction, trigger: HTMLButtonElement) {
     returnFocus.current = trigger;
     setNotice('');
+    setProblem('');
     setAction(next);
   }
 
@@ -157,7 +208,40 @@ export function FactsLedger({ brandId }: { brandId: string }) {
     returnFocus.current =
       ledger.current?.closest('main')?.querySelector('h1') ?? returnFocus.current;
     setNotice(message);
+    setProblem('');
     setAction(null);
+    setRetiring(null);
+  }
+
+  async function stale() {
+    setNotice('');
+    setRetiring(null);
+    const refreshed = await facts.refetch();
+    setProblem(refreshed.isError ? staleRefreshFailed : staleMessage);
+  }
+
+  function retire(fact: Fact, trigger: HTMLButtonElement) {
+    returnFocus.current = trigger;
+    setNotice('');
+    setProblem('');
+    setRetiring(fact);
+  }
+
+  function restore(fact: Fact) {
+    setNotice('');
+    setProblem('');
+    restoration.mutate(
+      { kind: 'restore', fact },
+      {
+        onSuccess: () => {
+          saved('Fact restored. It stays unconfirmed until you confirm it again.');
+        },
+        onError: (error) => {
+          if (error.status === 409) void stale();
+          else setProblem(`Couldn’t restore this fact. ${error.message}`);
+        },
+      },
+    );
   }
 
   return (
@@ -209,6 +293,14 @@ export function FactsLedger({ brandId }: { brandId: string }) {
           </div>
         ) : null}
       </div>
+      <p role="status" className={notice ? styles.loading : 'visually-hidden'}>
+        {notice}
+      </p>
+      {problem ? (
+        <p ref={problemMessage} role="alert" tabIndex={-1} className={styles.error}>
+          {problem}
+        </p>
+      ) : null}
       {facts.isPending ? (
         <p className={styles.loading} role="status">
           Loading facts…
@@ -245,7 +337,16 @@ export function FactsLedger({ brandId }: { brandId: string }) {
               </thead>
               <tbody>
                 {visible.map((fact) => (
-                  <LedgerRow key={fact.id} fact={fact} today={today} open={open} />
+                  <LedgerRow
+                    key={fact.id}
+                    fact={fact}
+                    today={today}
+                    open={open}
+                    retire={retire}
+                    restore={restore}
+                    restoring={restoringId === fact.id}
+                    restoreBusy={restoration.isPending}
+                  />
                 ))}
               </tbody>
             </table>
@@ -276,9 +377,21 @@ export function FactsLedger({ brandId }: { brandId: string }) {
           )}
         </div>
       ) : null}
-      <p role="status" className={notice ? styles.loading : 'visually-hidden'}>
-        {notice}
-      </p>
+      {retiring ? (
+        <RetireFactDialog
+          brandId={brandId}
+          fact={retiring}
+          onClose={() => {
+            setRetiring(null);
+          }}
+          onRetired={() => {
+            saved('Fact retired.');
+          }}
+          onStale={() => {
+            void stale();
+          }}
+        />
+      ) : null}
       {action ? (
         <FactDialog
           brandId={brandId}

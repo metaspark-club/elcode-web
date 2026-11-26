@@ -166,6 +166,122 @@ test('adds, confirms and edits a fact through Evidence & facts', async ({ page }
   await expect(page.getByText(edited.statement)).toBeVisible();
 });
 
+const confirmedFact = {
+  ...draft,
+  status: 'confirmed',
+  public_use: 'yes',
+  revision: 3,
+} satisfies Fact;
+
+test('retires a fact after confirmation, then restores it as unconfirmed', async ({ page }) => {
+  let fact: Fact = confirmedFact;
+  const writes: [string, unknown][] = [];
+  await page.route(`${brandFacts}**`, async (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers });
+      return;
+    }
+    if (request.method() === 'GET' && request.url() === brandFacts) {
+      await route.fulfill({ json: { facts: [fact] }, headers });
+      return;
+    }
+    const action = request.url().slice(`${brandFacts}/${draft.id}/`.length);
+    writes.push([`${request.method()} ${action}`, request.postDataJSON()]);
+    if (request.method() === 'POST' && action === 'retire') fact = { ...fact, status: 'retired' };
+    else if (request.method() === 'POST' && action === 'restore')
+      fact = { ...fact, status: 'unconfirmed' };
+    else throw new Error(`Unexpected facts request: ${request.method()} ${request.url()}`);
+    fact = { ...fact, revision: fact.revision + 1 };
+    await route.fulfill({ json: fact, headers });
+  });
+  await page.goto(screenPath);
+  const row = page.getByRole('row', { name: /opens at 6 am/ });
+  await expect(row).toContainText('Confirmed');
+  const retire = row.getByRole('button', { name: 'Retire' });
+  await retire.click();
+  const ask = page.getByRole('dialog', { name: 'Retire this fact?' });
+  await expect(ask).toContainText('can’t be used in posts, edited or confirmed');
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(ask).toBeHidden();
+  await expect(retire).toBeFocused();
+  expect(writes).toEqual([]);
+
+  await retire.click();
+  await ask.getByRole('button', { name: 'Retire fact' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Fact retired.' })).toBeVisible();
+  await expect(row).toHaveAttribute('data-status', 'retired');
+  await expect(row).toContainText('Retired');
+  await expect(row.getByRole('button')).toHaveText(['Restore']);
+  await expect(page.getByText('0 publicly usable facts')).toBeVisible();
+
+  await row.getByRole('button', { name: 'Restore' }).click();
+  await expect(
+    page.getByText('Fact restored. It stays unconfirmed until you confirm it again.'),
+  ).toBeVisible();
+  await expect(row).toContainText('Unconfirmed');
+  await expect(row.getByRole('button')).toHaveText(['Edit', 'Confirm', 'Retire']);
+  expect(writes).toEqual([
+    ['POST retire', { expected_revision: 3 }],
+    ['POST restore', { expected_revision: 4 }],
+  ]);
+  await page.reload();
+  await expect(page.getByRole('row', { name: /opens at 6 am/ })).toContainText('Unconfirmed');
+});
+
+test('refreshes the ledger when retiring a fact that changed elsewhere', async ({ page }) => {
+  let fact: Fact = confirmedFact;
+  let gets = 0;
+  await page.route(`${brandFacts}**`, async (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers });
+      return;
+    }
+    if (request.method() === 'GET' && request.url() === brandFacts) {
+      gets += 1;
+      await route.fulfill({ json: { facts: [fact] }, headers });
+      return;
+    }
+    expect(request.url()).toBe(`${brandFacts}/${draft.id}/retire`);
+    expect(request.postDataJSON()).toEqual({ expected_revision: 3 });
+    // Someone else edited the statement first.
+    fact = { ...fact, statement: 'The front desk opens at 7 am on weekdays.', revision: 4 };
+    await route.fulfill({
+      status: 409,
+      json: {
+        error: {
+          code: 'REVISION_CONFLICT',
+          message: 'The fact has changed since it was loaded.',
+          request_id: 'request-1',
+        },
+      },
+      headers,
+    });
+  });
+  await page.goto(screenPath);
+  await page
+    .getByRole('row', { name: /opens at 6 am/ })
+    .getByRole('button', { name: 'Retire' })
+    .click();
+  await page
+    .getByRole('dialog', { name: 'Retire this fact?' })
+    .getByRole('button', { name: 'Retire fact' })
+    .click();
+  const alert = page.getByRole('alert');
+  await expect(alert).toHaveText(
+    'This fact changed since the ledger loaded. The ledger is now up to date: review it and try again.',
+  );
+  // Focus moves to the message, which scrolls it into view wherever the row was.
+  await expect(alert).toBeFocused();
+  await expect(alert).toBeInViewport();
+  await expect(page.getByRole('dialog', { name: 'Retire this fact?' })).toBeHidden();
+  const row = page.getByRole('row', { name: /opens at 7 am/ });
+  await expect(row).toContainText('Confirmed');
+  expect(gets).toBe(2);
+});
+
 for (const { name, width, height } of [
   { name: 'desktop', width: 1280, height: 900 },
   { name: 'mobile', width: 390, height: 844 },
@@ -201,11 +317,18 @@ for (const { name, width, height } of [
         public_use: 'yes',
         valid_to: '2026-11-01',
       },
+      {
+        ...draft,
+        id: '019a8f00-0000-7000-8000-000000000035',
+        statement: 'The pool stays open until midnight.',
+        status: 'retired',
+        public_use: 'yes',
+      },
     ];
     await page.route(brandFacts, (route) => route.fulfill({ json: { facts: fixtures }, headers }));
     await page.goto(screenPath);
     const region = page.getByRole('region', { name: 'Facts ledger' });
-    await expect(region.getByRole('row')).toHaveCount(5);
+    await expect(region.getByRole('row')).toHaveCount(6);
     const scrollHint = page.getByText('Scroll sideways for permissions and review actions.');
     if (name === 'mobile') await expect(scrollHint).toBeVisible();
     else await expect(scrollHint).toBeHidden();
@@ -225,6 +348,22 @@ for (const { name, width, height } of [
         animations: 'disabled',
       });
     }
+    await region.getByRole('button', { name: 'Retire' }).first().click();
+    const ask = page.getByRole('dialog', { name: 'Retire this fact?' });
+    await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+    ).toBe(true);
+    if (screenshotDir) {
+      await page.screenshot({
+        path: resolve(screenshotDir, `facts-retire-${name}.png`),
+        animations: 'disabled',
+      });
+    }
+    await ask.getByRole('button', { name: 'Cancel' }).click();
+    await expect(ask).toBeHidden();
     if (name === 'mobile') {
       expect(widths.tableWidth).toBeGreaterThan(widths.regionWidth);
       await page.getByLabel('Filter by status').focus();

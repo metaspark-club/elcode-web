@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { beforeAll, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '../../api/ApiProvider';
 import { createApiClient } from '../../api/client';
 import type { Fact } from '../../api/facts';
@@ -418,4 +418,222 @@ it('protects unsaved changes from dialog dismissal and navigation', async () => 
     dialog('Discard unsaved changes?').getByRole('button', { name: 'Discard changes' }),
   );
   expect(await screen.findByRole('heading', { name: 'Other screen' })).toBeInTheDocument();
+});
+
+describe('retire and restore', () => {
+  const confirmed = {
+    ...draft,
+    id: '019a8f00-0000-7000-8000-000000000003',
+    statement: 'Members get a free guest pass each month.',
+    status: 'confirmed',
+    public_use: 'yes',
+    revision: 3,
+  } satisfies Fact;
+  const retired = {
+    ...confirmed,
+    id: '019a8f00-0000-7000-8000-000000000004',
+    statement: 'The pool is open until midnight.',
+    status: 'retired',
+    revision: 5,
+  } satisfies Fact;
+  const staleMessage =
+    'This fact changed since the ledger loaded. The ledger is now up to date: review it and try again.';
+
+  function rowFor(fact: Fact) {
+    return within(screen.getByRole('row', { name: new RegExp(fact.statement) }));
+  }
+
+  function buttonsIn(fact: Fact) {
+    return rowFor(fact)
+      .getAllByRole('button')
+      .map((button) => button.textContent);
+  }
+
+  it('offers Retire on active facts and only Restore on retired ones, which never count as public', async () => {
+    renderLedger(() => list(draft, confirmed, retired));
+    await screen.findByText(retired.statement);
+    expect(buttonsIn(draft)).toEqual(['Edit', 'Confirm', 'Retire']);
+    expect(buttonsIn(confirmed)).toEqual(['Edit', 'Retire']);
+    expect(buttonsIn(retired)).toEqual(['Restore']);
+    expect(rowFor(retired).getByText('Retired')).toBeVisible();
+    expect(screen.getByRole('row', { name: new RegExp(retired.statement) })).toHaveAttribute(
+      'data-status',
+      'retired',
+    );
+    expect(screen.getByText('publicly usable fact')).toHaveTextContent('1 publicly usable fact');
+  });
+
+  it('asks before retiring, keeps the fact on cancel, then retires with the expected revision', async () => {
+    const write = vi.fn<(path: string, body: unknown) => void>();
+    let fact: Fact = confirmed;
+    const { user } = renderLedger(async (request) => {
+      if (request.method === 'GET') return list(fact);
+      write(new URL(request.url).pathname, await request.json());
+      fact = { ...fact, status: 'retired', revision: 4 };
+      return Response.json(fact);
+    });
+    const retire = await screen.findByRole('button', { name: 'Retire' });
+    await user.click(retire);
+    const ask = dialog('Retire this fact?');
+    expect(ask.getByText(confirmed.statement)).toBeVisible();
+    expect(ask.getByText(/can’t be used in posts, edited or confirmed/)).toBeVisible();
+    expect(ask.getByText(/comes back unconfirmed/)).toBeVisible();
+    await user.click(ask.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Retire this fact?' })).not.toBeInTheDocument();
+    expect(retire).toHaveFocus();
+    expect(write).not.toHaveBeenCalled();
+
+    await user.click(retire);
+    await user.click(dialog('Retire this fact?').getByRole('button', { name: 'Retire fact' }));
+    expect(await screen.findByText('Fact retired.')).toBeInTheDocument();
+    expect(write).toHaveBeenCalledExactlyOnceWith(`${listPath}/${confirmed.id}/retire`, {
+      expected_revision: 3,
+    });
+    expect(rowFor(confirmed).getByText('Retired')).toBeVisible();
+    expect(buttonsIn(confirmed)).toEqual(['Restore']);
+    expect(screen.getByText('publicly usable facts')).toHaveTextContent('0 publicly usable facts');
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+  });
+
+  it('restores a retired fact as unconfirmed', async () => {
+    const write = vi.fn<(path: string, body: unknown) => void>();
+    let fact: Fact = retired;
+    const { user } = renderLedger(async (request) => {
+      if (request.method === 'GET') return list(fact);
+      write(new URL(request.url).pathname, await request.json());
+      fact = { ...fact, status: 'unconfirmed', revision: 6 };
+      return Response.json(fact);
+    });
+    await user.click(await screen.findByRole('button', { name: 'Restore' }));
+    expect(
+      await screen.findByText('Fact restored. It stays unconfirmed until you confirm it again.'),
+    ).toBeInTheDocument();
+    expect(write).toHaveBeenCalledExactlyOnceWith(`${listPath}/${retired.id}/restore`, {
+      expected_revision: 5,
+    });
+    expect(rowFor(retired).getByText('Unconfirmed')).toBeVisible();
+    expect(buttonsIn(retired)).toEqual(['Edit', 'Confirm', 'Retire']);
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+  });
+
+  it('refreshes the ledger and says so when retiring a fact that changed', async () => {
+    const changed = { ...confirmed, statement: 'Members get two guest passes.', revision: 4 };
+    let fact: Fact = confirmed;
+    let gets = 0;
+    const { user } = renderLedger((request) => {
+      if (request.method === 'GET') {
+        gets += 1;
+        return list(fact);
+      }
+      fact = changed;
+      return apiError(409, 'REVISION_CONFLICT', 'The fact has changed since it was loaded.');
+    });
+    await user.click(await screen.findByRole('button', { name: 'Retire' }));
+    await user.click(dialog('Retire this fact?').getByRole('button', { name: 'Retire fact' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(staleMessage);
+    expect(alert).toHaveFocus();
+    expect(screen.queryByRole('dialog', { name: 'Retire this fact?' })).not.toBeInTheDocument();
+    expect(await screen.findByText(changed.statement)).toBeInTheDocument();
+    expect(gets).toBe(2);
+    expect(rowFor(changed).getByText('Confirmed')).toBeVisible();
+  });
+
+  it('refreshes on a stale restore and shows other errors without changing the fact', async () => {
+    let attempt = 0;
+    const { user } = renderLedger((request) => {
+      if (request.method === 'GET') return list(retired);
+      attempt += 1;
+      return attempt === 1
+        ? apiError(409, 'REVISION_CONFLICT', 'The fact has changed since it was loaded.')
+        : apiError(500, 'INTERNAL_SERVER_ERROR', 'Something went wrong.');
+    });
+    await user.click(await screen.findByRole('button', { name: 'Restore' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(staleMessage);
+    await user.click(screen.getByRole('button', { name: 'Restore' }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Couldn’t restore this fact. Something went wrong.',
+      ),
+    );
+    expect(rowFor(retired).getByText('Retired')).toBeVisible();
+  });
+
+  it('allows one restore at a time so each result is reported', async () => {
+    const second = { ...retired, id: '019a8f00-0000-7000-8000-000000000005', statement: 'Sauna' };
+    let finish: (response: Response) => void = () => {
+      throw new Error('The restore did not start');
+    };
+    const { user } = renderLedger((request) =>
+      request.method === 'GET'
+        ? list(retired, second)
+        : new Promise<Response>((resolve) => {
+            finish = resolve;
+          }),
+    );
+    await screen.findByText(second.statement);
+    await user.click(rowFor(retired).getByRole('button', { name: 'Restore' }));
+    expect(rowFor(retired).getByRole('button', { name: 'Restoring…' })).toBeDisabled();
+    expect(rowFor(second).getByRole('button', { name: 'Restore' })).toBeDisabled();
+    finish(apiError(500, 'INTERNAL_SERVER_ERROR', 'Something went wrong.'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t restore this fact.');
+    expect(rowFor(second).getByRole('button', { name: 'Restore' })).toBeEnabled();
+  });
+
+  it('says when the ledger could not be refreshed after a stale write', async () => {
+    let gets = 0;
+    const { user } = renderLedger((request) => {
+      if (request.method === 'GET')
+        return ++gets === 1 ? list(retired) : apiError(500, 'SERVER_ERROR', 'Down.');
+      return apiError(409, 'REVISION_CONFLICT', 'The fact has changed since it was loaded.');
+    });
+    await user.click(await screen.findByRole('button', { name: 'Restore' }));
+    await waitFor(() =>
+      expect(screen.getAllByRole('alert')[0]).toHaveTextContent(
+        'This fact changed since the ledger loaded, and the ledger couldn’t be refreshed. Try again.',
+      ),
+    );
+  });
+
+  it.each(['Edit', 'Confirm'] as const)(
+    'closes the %s dialog and says so when the fact was retired elsewhere',
+    async (button) => {
+      let fact: Fact = draft;
+      const { user } = renderLedger((request) => {
+        if (request.method === 'GET') return list(fact);
+        fact = { ...draft, status: 'retired', revision: 2 };
+        return apiError(409, 'FACT_RETIRED', "A retired fact can't be changed. Restore it first.");
+      });
+      await user.click(await screen.findByRole('button', { name: button }));
+      const form = dialog(`${button} fact`);
+      if (button === 'Edit') await user.type(form.getByLabelText('Statement'), ' Updated.');
+      else await user.selectOptions(form.getByLabelText('Public use'), 'internal');
+      await user.click(
+        form.getByRole('button', { name: button === 'Edit' ? 'Save changes' : 'Confirm' }),
+      );
+      expect(
+        await screen.findByText('This fact was retired elsewhere. Restore it to change it.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: `${button} fact` })).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(buttonsIn(draft)).toEqual(['Restore']);
+      });
+    },
+  );
+
+  it('shows a retire error in the dialog and keeps it open', async () => {
+    const { user } = renderLedger((request) =>
+      request.method === 'GET'
+        ? list(draft)
+        : apiError(500, 'INTERNAL_SERVER_ERROR', 'Something went wrong.'),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Retire' }));
+    const ask = dialog('Retire this fact?');
+    await user.click(ask.getByRole('button', { name: 'Retire fact' }));
+    expect(await ask.findByRole('alert')).toHaveTextContent(
+      'Couldn’t retire this fact. Something went wrong.',
+    );
+    expect(ask.getByRole('button', { name: 'Retire fact' })).toBeEnabled();
+    expect(rowFor(draft).getByText('Unconfirmed')).toBeVisible();
+  });
 });
