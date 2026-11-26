@@ -33,6 +33,7 @@ type Values = ReturnType<typeof formValues>;
 type Field = keyof Values;
 
 const titles = { add: 'Add fact', edit: 'Edit fact', confirm: 'Confirm fact' } as const;
+const retiredMessage = 'This fact was retired elsewhere. Restore it to change it.';
 const dateFields = [
   { field: 'from', label: 'Valid from' },
   { field: 'until', label: 'Valid until' },
@@ -182,7 +183,8 @@ export function FactDialog({
         );
       },
       onError: (error: NonNullable<typeof mutation.error>) => {
-        if (action.kind !== 'add' && error.status === 409) setConflict(true);
+        if (action.kind !== 'add' && error.code === 'FACT_RETIRED') void retiredElsewhere();
+        else if (action.kind !== 'add' && error.status === 409) setConflict(true);
         else setFailure(error.message);
       },
     };
@@ -206,6 +208,18 @@ export function FactDialog({
     }
   }
 
+  /** Someone retired the fact meanwhile: it can't be changed, so refresh and close. */
+  async function retiredElsewhere() {
+    if (action.kind === 'add') return;
+    setReloading(true);
+    try {
+      await reloadFact(action.fact.id);
+    } catch {
+      // The ledger shows its own refresh error.
+    }
+    onSaved(retiredMessage);
+  }
+
   async function reload() {
     if (action.kind === 'add') return;
     setReloading(true);
@@ -214,6 +228,10 @@ export function FactDialog({
       const latest = await reloadFact(action.fact.id);
       if (!latest) {
         setFailure('This fact is no longer available.');
+        return;
+      }
+      if (latest.status === 'retired') {
+        onSaved(retiredMessage);
         return;
       }
       if (confirm && latest.status === 'confirmed' && !latest.needs_recheck) {

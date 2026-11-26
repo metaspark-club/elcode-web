@@ -166,6 +166,26 @@
   color: var(--conflict-ink);
 }
 
+.badge[data-status='retired'] {
+  border-color: var(--grid-line);
+  background: var(--bg);
+  color: var(--muted);
+}
+
+/* Retired facts stay listed but read as inactive until restored. */
+.table tbody tr[data-status='retired'] > * {
+  background: var(--bg);
+  color: var(--muted);
+}
+
+.table tbody tr[data-status='retired']:hover > * {
+  background: var(--table-row-hover);
+}
+
+.table tbody tr[data-status='retired'] .statement {
+  font-weight: var(--weight-regular);
+}
+
 .badge[data-status='date'] {
   margin-block-start: var(--space-8);
   border-color: var(--missing-border);

@@ -12,7 +12,8 @@ export type FactUse = Pick<EditFact, 'public_use' | 'condition'>;
 type FactWrite =
   | { kind: 'add'; body: CreateFact }
   | { kind: 'edit'; factId: string; body: EditFact }
-  | { kind: 'confirm'; fact: Fact; use: FactUse };
+  | { kind: 'confirm'; fact: Fact; use: FactUse }
+  | { kind: 'retire' | 'restore'; fact: Fact };
 
 export const factsKey = (brandId: string) => ['brands', brandId, 'facts'] as const;
 
@@ -37,7 +38,16 @@ function writeFact(client: ApiClient, brandId: string, write: FactWrite): Promis
     const params = { path: { brandId, factId: write.factId } };
     return unwrap(client.PUT('/brands/{brandId}/facts/{factId}', { params, body: write.body }));
   }
-  return confirmFact(client, brandId, write.fact, write.use);
+  if (write.kind === 'confirm') return confirmFact(client, brandId, write.fact, write.use);
+  const request = {
+    params: { path: { brandId, factId: write.fact.id } },
+    body: { expected_revision: write.fact.revision },
+  };
+  return unwrap(
+    write.kind === 'retire'
+      ? client.POST('/brands/{brandId}/facts/{factId}/retire', request)
+      : client.POST('/brands/{brandId}/facts/{factId}/restore', request),
+  );
 }
 
 /**
