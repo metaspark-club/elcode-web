@@ -373,6 +373,7 @@ export const testCatalog: StrategyCatalog = {
               label: 'Logo',
               required: false,
               kind: 'asset',
+              accepts: 'image',
             },
           ],
         },

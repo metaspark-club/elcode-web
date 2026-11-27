@@ -66,7 +66,8 @@ export function AssetDetailsDialog({
 
   async function replace(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!current || current.kind === 'note' || !replacement || busy) return;
+    if (!current || current.kind === 'note' || current.kind === 'font' || !replacement || busy)
+      return;
     const validation = validateFile(replacement.file, current.kind);
     setError(validation ?? '');
     setNotice('');
@@ -276,7 +277,7 @@ export function AssetDetailsDialog({
                   </li>
                 ))}
               </ol>
-              {current.kind !== 'note' && !current.archived ? (
+              {current.kind !== 'note' && current.kind !== 'font' && !current.archived ? (
                 <form
                   className={styles.stack}
                   onSubmit={(event) => {

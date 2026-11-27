@@ -137,6 +137,8 @@ it('lists every blocker kind in plain words with links', async () => {
       { code: 'SECTION_NOT_REVIEWED', section_id: 's3' },
       { code: 'UNSUPPORTED_CLAIM', question_id: '3.1', fact_id: testBrand.id },
       { code: 'UNSUPPORTED_CLAIM', question_id: 'missing', fact_id: testBrand.id },
+      { code: 'ASSET_ARCHIVED', question_id: '3.1', file_id: testBrand.id },
+      { code: 'ASSET_ARCHIVED', question_id: 'missing', file_id: testBrand.id },
       { code: 'NO_CHANGES' },
     ],
   });
@@ -156,6 +158,12 @@ it('lists every blocker kind in plain words with links', async () => {
     }),
   ).toHaveAttribute('href', '/b/el-os/brand-strategy/s3');
   expect(card.getByText('Question missing uses a fact that isn’t confirmed.')).toBeInTheDocument();
+  expect(
+    card.getByRole('link', {
+      name: `3. Section 3: “${testQuestion('3.1').prompt}” uses a file that is archived.`,
+    }),
+  ).toHaveAttribute('href', '/b/el-os/brand-strategy/s3');
+  expect(card.getByText('Question missing uses a file that is archived.')).toBeInTheDocument();
   expect(card.getByRole('button', { name: 'Publish v2' })).toBeDisabled();
   expect(card.getByRole('button', { name: 'Publish v2' })).toHaveAttribute(
     'aria-describedby',

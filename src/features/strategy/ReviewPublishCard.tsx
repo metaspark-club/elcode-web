@@ -159,6 +159,23 @@ export function ReviewPublishCard({
                         </li>
                       );
                     }
+                    if (blocker.code === 'ASSET_ARCHIVED') {
+                      const section = sections.find((s) =>
+                        s.questions.some((q) => q.id === blocker.question_id),
+                      );
+                      const question = section?.questions.find((q) => q.id === blocker.question_id);
+                      return (
+                        <li key={index}>
+                          {section && question ? (
+                            <Link to={strategySectionPath(brandSlug, section.id)}>
+                              {`${String(copyFor(section.id).number)}. ${section.title}: “${question.prompt}” uses a file that is archived.`}
+                            </Link>
+                          ) : (
+                            `Question ${blocker.question_id} uses a file that is archived.`
+                          )}
+                        </li>
+                      );
+                    }
                     return <li key={index}>Nothing has changed since v{latest}.</li>;
                   })}
                 </ul>

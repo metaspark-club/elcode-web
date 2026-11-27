@@ -1270,7 +1270,7 @@ export interface components {
             brand_id: components["schemas"]["uuid"];
             name: string;
             /** @enum {unknown} */
-            kind: "document" | "photo" | "note";
+            kind: "document" | "photo" | "font" | "note";
             archived: boolean;
             current_revision: number | null;
             /** Format: date-time */
@@ -1343,7 +1343,7 @@ export interface components {
             revision: number;
             original_filename: string | null;
             /** @enum {unknown} */
-            mime_type: null | "application/pdf" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document" | "text/plain" | "image/jpeg" | "image/png";
+            mime_type: null | "application/pdf" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document" | "text/plain" | "image/jpeg" | "image/png" | "font/ttf" | "font/otf" | "font/woff" | "font/woff2";
             size_bytes: number;
             sha256: string;
             /** @enum {unknown} */
@@ -1534,6 +1534,8 @@ export interface components {
             required: boolean;
             /** @constant */
             kind: "asset";
+            /** @enum {unknown} */
+            accepts: "image" | "font";
         };
         /**
          * ApiStrategyPackage
@@ -1579,6 +1581,11 @@ export interface components {
                 code: "UNSUPPORTED_CLAIM";
                 question_id: string;
                 fact_id: components["schemas"]["uuid"];
+            } | {
+                /** @constant */
+                code: "ASSET_ARCHIVED";
+                question_id: string;
+                file_id: components["schemas"]["uuid"];
             } | {
                 /** @constant */
                 code: "NO_CHANGES";
@@ -1665,7 +1672,7 @@ export interface components {
         };
         /**
          * ApiStrategyVersion
-         * @description An immutable published strategy package with frozen answers, reviews, gaps and confirmed facts.
+         * @description An immutable published strategy package with frozen answers, reviews, gaps, confirmed facts and linked assets.
          */
         "api-strategy-version": {
             id: components["schemas"]["uuid"];
@@ -1706,6 +1713,15 @@ export interface components {
                 needs_recheck: boolean;
             }[];
             gaps: string[];
+            assets: {
+                file_id: components["schemas"]["uuid"];
+                revision: number;
+                /** @enum {unknown} */
+                kind: "photo" | "font";
+                name: string;
+                mime_type: string;
+                sha256: string;
+            }[];
         };
         /**
          * ApiStrategyVersionList
@@ -4771,7 +4787,7 @@ export interface operations {
                 "application/json": {
                     name: string;
                     /** @enum {string} */
-                    kind: "document" | "photo";
+                    kind: "document" | "photo" | "font";
                     /** @description Defaults to the supplied name. */
                     original_filename?: string;
                     size_bytes: number;
