@@ -12,6 +12,7 @@ import { AddAssetsDialog } from './AddAssetsDialog';
 import { AssetDetailsDialog } from './AssetDetailsDialog';
 import { assetDate, materialTypes } from './assetFiles';
 import { FileTile } from './FileTile';
+import { IdentitySummary } from './IdentitySummary';
 import styles from './Assets.module.css';
 
 function AssetCard({
@@ -76,11 +77,11 @@ function AssetCard({
 }
 
 export function AssetLibrary() {
-  const { id } = useCurrentBrand();
-  return <BrandAssetLibrary key={id} brandId={id} />;
+  const { id, slug } = useCurrentBrand();
+  return <BrandAssetLibrary key={id} brandId={id} brandSlug={slug} />;
 }
 
-function BrandAssetLibrary({ brandId }: { brandId: string }) {
+function BrandAssetLibrary({ brandId, brandSlug }: { brandId: string; brandSlug: string }) {
   const client = useApiClient();
   const cache = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -235,9 +236,7 @@ function BrandAssetLibrary({ brandId }: { brandId: string }) {
           </p>
         ) : null}
         {identity ? (
-          <EmptyState title="Logos, colours & fonts">
-            Brand identity assets will be available here in a later release.
-          </EmptyState>
+          <IdentitySummary brandId={brandId} brandSlug={brandSlug} />
         ) : (
           <>
             <div className={styles.toolbar} role="group" aria-label="File filters">

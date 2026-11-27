@@ -128,3 +128,18 @@
   gap: var(--space-8);
   justify-items: start;
 }
+.asset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-12);
+  min-inline-size: 0;
+}
+.assetUpload {
+  justify-self: start;
+}
+@media (max-width: 500px) {
+  .asset {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

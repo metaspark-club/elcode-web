@@ -8,7 +8,13 @@ import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
 import { PageHeader } from '../../components/PageHeader/PageHeader';
 import { FrozenFacts } from './FrozenFacts';
-import { AnswerView, type ResolveFact, type ResolveReference } from './AnswerView';
+import { FrozenFiles } from './FrozenFiles';
+import {
+  AnswerView,
+  type ResolveAsset,
+  type ResolveFact,
+  type ResolveReference,
+} from './AnswerView';
 import { isRow, rowLabel } from './answerValue';
 import { displayStateLabels } from './progress';
 import { formatTimestamp, versionNumberPattern } from './review';
@@ -77,6 +83,16 @@ export function VersionView() {
   const frozenFacts = new Map(frozen.facts.map((fact) => [fact.fact_id, fact.statement]));
   const resolveFact: ResolveFact = (factId) =>
     frozenFacts.get(factId) ?? 'Fact not in this version';
+  const resolveAsset: ResolveAsset = (fileId) => {
+    const file = frozen.assets.find((file) => file.file_id === fileId);
+    return file
+      ? {
+          name: file.name,
+          kind: file.kind,
+          preview: { brandId: brand.id, fileId: file.file_id, revision: file.revision },
+        }
+      : { name: 'File not in this version' };
+  };
   return (
     <div className={styles.version}>
       <Link to={brandPath(brand.slug, strategyPath)} className={styles.back}>
@@ -131,6 +147,7 @@ export function VersionView() {
                       value={saved.value}
                       resolveReference={resolveReference}
                       resolveFact={resolveFact}
+                      resolveAsset={resolveAsset}
                     />
                   ) : (
                     <p>This question is no longer in the question list.</p>
@@ -142,6 +159,7 @@ export function VersionView() {
         );
       })}
       <FrozenFacts facts={frozen.facts} />
+      <FrozenFiles brandId={brand.id} assets={frozen.assets} />
     </div>
   );
 }

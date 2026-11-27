@@ -1,6 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { ApiRequestError } from '../../api/client';
-import { uploadError } from './assetFiles';
+import { acceptFor, uploadError, validateFile } from './assetFiles';
+
+it('accepts TTF, OTF, WOFF and WOFF2 files for Font', () => {
+  for (const extension of ['ttf', 'otf', 'woff', 'woff2']) {
+    expect(validateFile(new File(['font'], `brand.${extension}`), 'font')).toBeUndefined();
+  }
+});
+
+it('rejects a font file for Photo and a PNG for Font', () => {
+  expect(validateFile(new File(['font'], 'brand.ttf'), 'photo')).toBe(
+    'Choose a JPEG or PNG file for Photo.',
+  );
+  expect(validateFile(new File(['photo'], 'logo.png'), 'font')).toBe(
+    'Choose a TTF, OTF, WOFF or WOFF2 file for Font.',
+  );
+});
+
+it('acceptFor lists only the kind’s extensions', () => {
+  expect(acceptFor('font')).toBe('.ttf,.otf,.woff,.woff2');
+  expect(acceptFor('photo')).toBe('.jpg,.jpeg,.png');
+  expect(acceptFor('document')).toBe('.pdf,.docx,.txt');
+  expect(acceptFor()).toBe('.pdf,.docx,.txt,.jpg,.jpeg,.png,.ttf,.otf,.woff,.woff2');
+});
 
 describe('uploadError', () => {
   it.each([

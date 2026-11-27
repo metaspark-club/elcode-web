@@ -49,6 +49,11 @@ export function hasFactField(field: StrategyField): boolean {
   if (field.kind === 'fact') return true;
   return (field.kind === 'list' || field.kind === 'group') && field.fields.some(hasFactField);
 }
+/** True when the field is, or contains, an asset field. */
+export function hasAssetField(field: StrategyField): boolean {
+  if (field.kind === 'asset') return true;
+  return (field.kind === 'list' || field.kind === 'group') && field.fields.some(hasAssetField);
+}
 export function hasContent(question: StrategyQuestion, value: AnswerValue): boolean {
   return question.fields.some((field) => hasValue(field, value[field.key]));
 }

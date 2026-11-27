@@ -20,7 +20,7 @@ import { Dialog } from '../../components/Dialog/Dialog';
 import { FileTile } from './FileTile';
 import { PhotoProposal } from './PhotoProposal';
 import {
-  acceptedFiles,
+  acceptFor,
   assetDate,
   materialTypes,
   storageUrl,
@@ -66,8 +66,7 @@ export function AssetDetailsDialog({
 
   async function replace(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!current || current.kind === 'note' || current.kind === 'font' || !replacement || busy)
-      return;
+    if (!current || current.kind === 'note' || !replacement || busy) return;
     const validation = validateFile(replacement.file, current.kind);
     setError(validation ?? '');
     setNotice('');
@@ -169,7 +168,7 @@ export function AssetDetailsDialog({
               name={latest?.original_filename ?? current.name}
               kind={current.kind}
               preview={{ brandId, fileId: current.id, revision: current.current_revision }}
-              large
+              size="large"
             />
             <dl className={styles.metadata}>
               <div>
@@ -277,7 +276,7 @@ export function AssetDetailsDialog({
                   </li>
                 ))}
               </ol>
-              {current.kind !== 'note' && current.kind !== 'font' && !current.archived ? (
+              {current.kind !== 'note' && !current.archived ? (
                 <form
                   className={styles.stack}
                   onSubmit={(event) => {
@@ -289,7 +288,7 @@ export function AssetDetailsDialog({
                     <input
                       key={inputVersion}
                       type="file"
-                      accept={acceptedFiles}
+                      accept={acceptFor(current.kind)}
                       disabled={actionsDisabled}
                       onChange={(event) => {
                         const selected = event.currentTarget.files?.[0];

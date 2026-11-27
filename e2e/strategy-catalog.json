@@ -1326,7 +1326,13 @@
               "max_items": 8,
               "count": "complete_rows",
               "fields": [
-                { "key": "asset_id", "label": "Logo file", "required": true, "kind": "asset" },
+                {
+                  "key": "asset_id",
+                  "label": "Logo file",
+                  "required": true,
+                  "kind": "asset",
+                  "accepts": "image"
+                },
                 {
                   "key": "variant",
                   "label": "Variant",
@@ -1441,7 +1447,13 @@
                   ],
                   "default": null
                 },
-                { "key": "asset_id", "label": "Font file", "required": false, "kind": "asset" }
+                {
+                  "key": "asset_id",
+                  "label": "Font file",
+                  "required": false,
+                  "kind": "asset",
+                  "accepts": "font"
+                }
               ]
             }
           ]

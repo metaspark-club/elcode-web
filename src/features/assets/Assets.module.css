@@ -3,6 +3,44 @@
   min-inline-size: 0;
   gap: var(--space-20);
 }
+.identity {
+  display: grid;
+  gap: var(--space-20);
+  padding: var(--layout-card-padding);
+  border: 1px solid var(--ink);
+  background: var(--surface);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.identityBlocks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.identityBlock {
+  display: grid;
+  gap: var(--space-16);
+  align-content: start;
+  min-inline-size: 0;
+  padding-block: var(--space-20);
+  border-block-start: 1px solid var(--grid-line);
+}
+.identityBlock > a {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+  color: var(--ink);
+}
+@media (min-width: 900px) {
+  .identityBlocks {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .identityBlock + .identityBlock {
+    border-inline-start: 1px solid var(--grid-line);
+    padding-inline-start: var(--space-20);
+    margin-inline-start: var(--space-20);
+  }
+}
 
 .toolbar,
 .formFields,
@@ -133,7 +171,8 @@
 }
 
 .tile,
-.largeTile {
+.largeTile,
+.thumbTile {
   position: relative;
   display: grid;
   place-items: center;
@@ -161,7 +200,8 @@
   object-fit: cover;
 }
 
-.largeTile .preview {
+.largeTile .preview,
+.thumbTile .preview {
   object-fit: contain;
 }
 
@@ -174,6 +214,19 @@
 .largeTile svg {
   inline-size: var(--space-40);
   block-size: var(--space-40);
+}
+
+.thumbTile {
+  inline-size: 72px;
+  block-size: 72px;
+  border: 1px solid var(--ink);
+  flex: none;
+  font-size: 11px;
+  line-height: 16px;
+}
+.thumbTile svg {
+  inline-size: var(--space-24);
+  block-size: var(--space-24);
 }
 
 .selection {

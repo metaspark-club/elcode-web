@@ -1,8 +1,13 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { webcrypto } from 'node:crypto';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { ApiProvider } from '../../api/ApiProvider';
+import { createApiClient } from '../../api/client';
+import type { SourceFile } from '../../api/assets';
+import type { AssetContext } from './AssetPicker';
 import type { Fact } from '../../api/facts';
 import type { StrategyField } from '../../api/strategy';
 import { isRow } from './answerValue';
@@ -161,10 +166,201 @@ it('explains references with no options', () => {
   setup(control('single'), null, []);
   expect(screen.getByText('Add entries to question 3.1 first.')).toBeInTheDocument();
 });
-it('explains the unavailable asset value', () => {
-  const changed = setup(control('asset'));
-  expect(screen.getByText(/later release/)).toBeInTheDocument();
-  expect(changed).not.toHaveBeenCalled();
+describe('asset picker', () => {
+  const logo: SourceFile = {
+    id: 'logo',
+    brand_id: 'brand',
+    kind: 'photo',
+    name: 'Logo.png',
+    archived: false,
+    current_revision: 2,
+    created_at: '2026-11-28T00:00:00Z',
+    updated_at: '2026-11-28T00:00:00Z',
+  };
+  const font: SourceFile = { ...logo, id: 'font', kind: 'font', name: 'Brand.ttf' };
+  beforeAll(() =>
+    Object.defineProperties(HTMLDialogElement.prototype, {
+      showModal: {
+        configurable: true,
+        value(this: HTMLDialogElement) {
+          this.open = true;
+        },
+      },
+      close: {
+        configurable: true,
+        value(this: HTMLDialogElement) {
+          this.open = false;
+          this.dispatchEvent(new Event('close'));
+        },
+      },
+    }),
+  );
+  afterEach(() => vi.unstubAllGlobals());
+  function renderAssets(
+    value = '',
+    patch: Partial<AssetContext> = {},
+    accepts: 'image' | 'font' = 'image',
+    handle?: (request: Request) => Promise<Response>,
+  ) {
+    const changed = vi.fn();
+    const retry = vi.fn();
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      if (!(input instanceof Request)) throw new Error('Expected request');
+      return handle
+        ? handle(input)
+        : Response.json({ download_url: 'https://storage.test/logo.png', expires_in: 300 });
+    });
+    function Harness() {
+      const [current, set] = useState(value);
+      return (
+        <ApiProvider client={createApiClient('http://api.test', fetcher)}>
+          <MemoryRouter>
+            <FieldControl
+              field={{ key: 'asset', label: 'Logo file', required: false, kind: 'asset', accepts }}
+              value={current}
+              idPrefix="test"
+              context={{
+                ...context,
+                assets: {
+                  brandId: 'brand',
+                  current: [logo, font],
+                  archived: [],
+                  error: null,
+                  retry,
+                  libraryPath: (id, archived) =>
+                    `/library?asset=${id}&archived=${String(archived)}`,
+                  ...patch,
+                },
+              }}
+              onChange={(next) => {
+                changed(next);
+                set(typeof next === 'string' ? next : '');
+              }}
+            />
+          </MemoryRouter>
+        </ApiProvider>
+      );
+    }
+    render(<Harness />);
+    return { changed, retry, fetcher };
+  }
+  it('lists the brand’s logos and saves the picked id', async () => {
+    const { changed } = renderAssets();
+    expect(screen.queryByRole('option', { name: font.name })).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Logo file'), 'logo');
+    expect(changed).toHaveBeenLastCalledWith('logo');
+    await userEvent.selectOptions(screen.getByLabelText('Logo file'), '');
+    expect(changed).toHaveBeenLastCalledWith(null);
+  });
+  it('shows a thumbnail of the chosen logo', async () => {
+    const { fetcher } = renderAssets('logo');
+    fireEvent.load(await screen.findByAltText(logo.name));
+    expect(screen.getByRole('img', { name: logo.name })).toBeVisible();
+    expect(fetcher).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'http://api.test/brands/brand/files/logo/revisions/2/download',
+      }),
+      undefined,
+    );
+  });
+  it('shows the file tile for a chosen font file', () => {
+    const { fetcher } = renderAssets('font', {}, 'font');
+    expect(screen.getByText('TTF')).toBeVisible();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it('keeps an archived logo with its note and a link to the Asset library', () => {
+    renderAssets('logo', { current: [], archived: [{ ...logo, archived: true }] });
+    const select = screen.getByLabelText('Logo file');
+    expect(select).toHaveDisplayValue('Logo.png · Archived');
+    expect(select).toHaveAttribute('aria-invalid', 'true');
+    expect(select).toHaveAccessibleDescription(/This file is archived/);
+    expect(screen.getByRole('link', { name: 'Open in Asset library' })).toHaveAttribute(
+      'href',
+      '/library?asset=logo&archived=true',
+    );
+  });
+  it('treats a linked file of the wrong kind as not in the library', () => {
+    renderAssets('font');
+    const select = screen.getByLabelText('Logo file');
+    expect(select).toHaveDisplayValue('File not in the library');
+    expect(select).toHaveAccessibleDescription(/no longer in the library/);
+    expect(screen.queryByText('TTF')).not.toBeInTheDocument();
+  });
+  it('shows loading, then an error with a retry', async () => {
+    renderAssets('', { current: undefined });
+    expect(screen.getByRole('status')).toHaveTextContent('Loading files…');
+    cleanup();
+    const { retry } = renderAssets('', { current: undefined, error: 'Offline' });
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load files: Offline');
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalledOnce();
+  });
+  it('explains when there are no files of the kind yet', () => {
+    renderAssets('', { current: [font] });
+    expect(screen.getByText('No logo files yet. Upload a PNG or JPEG logo.')).toBeVisible();
+  });
+  it('says files can’t be picked where no files are provided', () => {
+    setup(control('asset'));
+    expect(screen.getByText('Link this file in Brand strategy, section 6.')).toBeVisible();
+  });
+  it('uploads a logo in place and selects it', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    vi.stubGlobal('isSecureContext', true);
+    const storage = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', storage);
+    const { changed, fetcher } = renderAssets('', {}, 'image', async (request) => {
+      if (request.url.endsWith('/files')) {
+        expect(await request.json()).toMatchObject({ kind: 'photo', name: 'new.png' });
+        return Response.json(
+          {
+            file: { ...logo, id: 'new' },
+            revision: { revision: 1 },
+            upload_url: 'https://storage.test/new',
+            expires_in: 300,
+          },
+          { status: 201 },
+        );
+      }
+      return Response.json({ revision: 1, processing_state: 'stored' });
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Upload a logo' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Upload a logo' }));
+    await userEvent.upload(
+      dialog.getByLabelText('Choose files'),
+      new File(['photo'], 'new.png', { type: 'image/png' }),
+    );
+    await userEvent.click(dialog.getByRole('button', { name: 'Upload' }));
+    await waitFor(() => {
+      expect(changed).toHaveBeenLastCalledWith('new');
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Logo file')).toHaveFocus());
+    expect(storage).toHaveBeenCalledWith(
+      'https://storage.test/new',
+      expect.objectContaining({ method: 'PUT' }),
+    );
+    expect(fetcher).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'http://api.test/brands/brand/files/new/revisions/1/complete',
+      }),
+      undefined,
+    );
+  });
+  it('the upload dialog takes one file of the field’s kind and has no notes', async () => {
+    renderAssets('', {}, 'font');
+    const button = screen.getByRole('button', { name: 'Upload a font file' });
+    await userEvent.click(button);
+    const dialog = within(screen.getByRole('dialog', { name: 'Upload a font file' }));
+    expect(dialog.getByLabelText('Choose files')).not.toHaveAttribute('multiple');
+    expect(dialog.getByLabelText('Choose files')).toHaveAttribute(
+      'accept',
+      '.ttf,.otf,.woff,.woff2',
+    );
+    expect(dialog.queryByLabelText('Material type')).not.toBeInTheDocument();
+    expect(dialog.queryByText('Paste a note')).not.toBeInTheDocument();
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(button).toHaveFocus());
+  });
 });
 
 describe('fact picker', () => {

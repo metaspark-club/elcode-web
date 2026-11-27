@@ -17,6 +17,11 @@ export function strategyVersionPath(slug: string, versionNumber: number): string
 }
 export const settingsPath = '/settings';
 export const assetLibraryPath = '/asset-library';
+export function assetLibraryFilePath(slug: string, fileId: string, archived: boolean): string {
+  const params = new URLSearchParams({ asset: fileId });
+  if (archived) params.set('collection', 'archived');
+  return `${brandPath(slug, assetLibraryPath)}?${params.toString()}`;
+}
 export const intelligencePath = '/intelligence';
 
 /** Intelligence → Evidence & facts, where facts are added, confirmed and restored. */

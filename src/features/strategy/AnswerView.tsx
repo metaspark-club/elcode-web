@@ -2,6 +2,7 @@ import { Fragment, type JSX } from 'react';
 import type { AnswerValue, StrategyField, StrategyQuestion } from '../../api/strategy';
 import { hasContent, hasValue, isRecord, isRow } from './answerValue';
 import { formatDateValue } from './review';
+import { FileTile } from '../assets/FileTile';
 import styles from './AnswerView.module.css';
 
 export type ResolveReference = (
@@ -10,16 +11,25 @@ export type ResolveReference = (
 ) => string;
 /** The statement of the fact a proof links to. */
 export type ResolveFact = (factId: string) => string;
+export interface LinkedFile {
+  name: string;
+  kind?: 'photo' | 'font';
+  preview?: { brandId: string; fileId: string; revision: number };
+  note?: string;
+}
+export type ResolveAsset = (fileId: string) => LinkedFile;
 export function AnswerView({
   question,
   value,
   resolveReference,
   resolveFact,
+  resolveAsset,
 }: {
   question: StrategyQuestion;
   value: AnswerValue;
   resolveReference: ResolveReference;
   resolveFact: ResolveFact;
+  resolveAsset: ResolveAsset;
 }): JSX.Element {
   function fields(descriptors: StrategyField[], object: Record<string, unknown>): JSX.Element {
     return (
@@ -107,8 +117,23 @@ export function AnswerView({
         );
       case 'fact':
         return <>{resolveFact(text)}</>;
-      case 'asset':
-        return <></>;
+      case 'asset': {
+        const linked = resolveAsset(text);
+        return (
+          <div className={styles.asset}>
+            {linked.kind ? (
+              <FileTile
+                size="thumb"
+                name={linked.name}
+                kind={linked.kind}
+                preview={linked.preview}
+              />
+            ) : null}
+            <span>{linked.name}</span>
+            {linked.note ? <span className={styles.assetNote}>{linked.note}</span> : null}
+          </div>
+        );
+      }
     }
   }
   return hasContent(question, value) ? fields(question.fields, value) : <p>No answer saved.</p>;

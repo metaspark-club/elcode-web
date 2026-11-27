@@ -55,7 +55,7 @@ export function SelectedSource({
   return (
     <>
       <section className={styles.source} aria-label="Selected source">
-        <FileTile large name={revision?.original_filename ?? file.name} kind={file.kind} />
+        <FileTile size="large" name={revision?.original_filename ?? file.name} kind={file.kind} />
         <div className={styles.sourceDetails}>
           <h2>{file.name}</h2>
           <p className={styles.meta}>

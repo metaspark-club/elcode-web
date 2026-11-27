@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
 import catalog from './strategy-catalog.json' with { type: 'json' };
 import type { Fact } from '../src/api/facts';
+import { thumbnailPng } from './fixtures';
+import type { SourceFile } from '../src/api/assets';
 import type {
   SectionReview,
   StrategyAnswer,
@@ -39,9 +41,37 @@ export async function mockStrategy(
     exportErrorOnce?: boolean;
     /** The brand's facts; publishing freezes the confirmed ones. */
     facts?: Fact[];
+    files?: SourceFile[];
   },
 ) {
   const facts = options?.facts ?? [];
+  const files = options?.files ?? [];
+  function fileLinks(value: unknown): string[] {
+    if (Array.isArray(value)) return value.flatMap(fileLinks);
+    if (typeof value !== 'object' || value === null) return [];
+    return Object.entries(value).flatMap(([key, child]) =>
+      key === 'asset_id' && typeof child === 'string' ? [child] : fileLinks(child),
+    );
+  }
+  function frozenFiles(): StrategyVersion['assets'] {
+    const links = new Set([...answers.values()].flatMap((answer) => fileLinks(answer.value)));
+    return files.flatMap((file) =>
+      links.has(file.id) &&
+      file.current_revision !== null &&
+      (file.kind === 'photo' || file.kind === 'font')
+        ? [
+            {
+              file_id: file.id,
+              revision: file.current_revision,
+              kind: file.kind,
+              name: file.name,
+              mime_type: file.kind === 'photo' ? 'image/png' : 'font/ttf',
+              sha256: '0'.repeat(64),
+            },
+          ]
+        : [],
+    );
+  }
   const deferred = options?.answers === 'deferred';
   const answers = new Map<string, StrategyAnswer>(
     catalog.sections.flatMap((section) =>
@@ -128,6 +158,13 @@ export async function mockStrategy(
     for (const section of sections)
       if (section.status !== 'reviewed' && section.status !== 'reviewed_with_gaps')
         blockers.push({ code: 'SECTION_NOT_REVIEWED', section_id: section.section_id });
+    for (const answer of answers.values()) {
+      if (answer.state !== 'answered') continue;
+      for (const id of new Set(fileLinks(answer.value))) {
+        if (files.some((file) => file.id === id && file.archived))
+          blockers.push({ code: 'ASSET_ARCHIVED', question_id: answer.question_id, file_id: id });
+      }
+    }
     if (!draftChanged) blockers.push({ code: 'NO_CHANGES' });
     return {
       sections,
@@ -140,9 +177,53 @@ export async function mockStrategy(
       can_publish: blockers.length === 0,
     };
   }
+  await page.route('http://storage.test/**', (route) =>
+    route.fulfill({
+      body: thumbnailPng,
+      contentType: 'image/png',
+      headers: { 'access-control-allow-origin': '*' },
+    }),
+  );
   await page.route('http://localhost:3000/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
+    const headers = {
+      'access-control-allow-origin': '*',
+      'access-control-allow-methods': 'GET, PUT, POST',
+      'access-control-allow-headers': 'content-type',
+    };
+    const fileList = /^\/brands\/([^/]+)\/files$/.exec(url.pathname);
+    const download = /^\/brands\/([^/]+)\/files\/([^/]+)\/revisions\/\d+\/download$/.exec(
+      url.pathname,
+    );
+    if (fileList || download) {
+      if (request.method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers });
+        return;
+      }
+      if (request.method() === 'GET' && fileList) {
+        await route.fulfill({
+          json: {
+            files: files.filter(
+              (file) =>
+                file.brand_id === fileList[1] &&
+                file.archived === (url.searchParams.get('archived') === 'true'),
+            ),
+          },
+          headers,
+        });
+        return;
+      }
+      if (request.method() === 'GET' && download) {
+        await route.fulfill({
+          json: { download_url: 'http://storage.test/logo.png?signature=mock', expires_in: 300 },
+          headers,
+        });
+        return;
+      }
+      await route.fallback();
+      return;
+    }
     if (
       options?.facts &&
       request.method() === 'GET' &&
@@ -155,11 +236,6 @@ export async function mockStrategy(
       await route.fallback();
       return;
     }
-    const headers = {
-      'access-control-allow-origin': '*',
-      'access-control-allow-methods': 'GET, PUT, POST',
-      'access-control-allow-headers': 'content-type',
-    };
     if (request.method() === 'OPTIONS') {
       await route.fulfill({ status: 204, headers });
       return;
@@ -312,7 +388,7 @@ export async function mockStrategy(
           number,
           published_at: timestamp,
           sections,
-          assets: [],
+          assets: frozenFiles(),
           facts: facts
             .filter((fact) => fact.status === 'confirmed')
             .map((fact) => ({
@@ -387,6 +463,18 @@ export async function mockStrategy(
       )
         throw new Error('Invalid save');
       const questionId = url.pathname.split('/').at(-1) ?? '';
+      if (
+        fileLinks(body.value).some((id) => files.some((file) => file.id === id && file.archived))
+      ) {
+        await route.fulfill({
+          status: 400,
+          json: {
+            error: { code: 'BAD_REQUEST', message: 'File is archived', request_id: 'mock-save' },
+          },
+          headers,
+        });
+        return;
+      }
       const saved: StrategyAnswer = {
         question_id: questionId,
         revision: body.expected_revision + 1,

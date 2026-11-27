@@ -66,6 +66,10 @@ function setup(
     if (input.url.endsWith('/brands'))
       return Promise.resolve(Response.json({ brands: [testBrand] }));
     if (input.url.endsWith('/questions')) return Promise.resolve(Response.json(testCatalog));
+    if (input.url.endsWith('/download'))
+      return Promise.resolve(
+        Response.json({ download_url: 'https://storage.test/logo.png', expires_in: 300 }),
+      );
     if (mode === 'loading') return new Promise<Response>(() => undefined);
     if (mode === 'missing' || failing)
       return Promise.resolve(
@@ -230,4 +234,60 @@ it('says when no facts were frozen into the version', async () => {
   setup();
   const facts = await screen.findByRole('region', { name: 'Facts in this version' });
   expect(facts).toHaveTextContent('No confirmed facts were frozen into this version.');
+});
+const frozenLogo: StrategyVersion['assets'][number] = {
+  file_id: 'logo',
+  revision: 3,
+  kind: 'photo',
+  name: 'Frozen.png',
+  mime_type: 'image/png',
+  sha256: '0'.repeat(64),
+};
+const withFiles: StrategyVersion = {
+  ...frozen,
+  assets: [
+    frozenLogo,
+    { ...frozenLogo, file_id: 'font', kind: 'font', name: 'Brand.ttf', mime_type: 'font/ttf' },
+  ],
+  sections: frozen.sections.map((section) => ({
+    ...section,
+    questions: section.questions.map((question) =>
+      question.question_id === 'X1' ? { ...question, value: { asset: 'logo' } } : question,
+    ),
+  })),
+};
+it('lists the files frozen into the version', async () => {
+  setup('success', '1', withFiles);
+  const files = within(await screen.findByRole('region', { name: 'Files in this version' }));
+  expect(files.getByText('2 files')).toBeVisible();
+  const items = files.getAllByRole('listitem');
+  expect(items).toHaveLength(2);
+  expect(items[0]).toHaveTextContent('Frozen.png');
+  expect(items[0]).toHaveTextContent('Image · PNG · Version 3');
+  expect(items[1]).toHaveTextContent('Brand.ttf');
+  expect(items[1]).toHaveTextContent('Font · TTF · Version 3');
+});
+it('previews a logo at the version’s frozen revision', async () => {
+  const { calls } = setup('success', '1', withFiles);
+  await screen.findByRole('region', { name: 'Files in this version' });
+  await waitFor(() => {
+    expect(calls).toContain(
+      `http://api.test/brands/${testBrand.id}/files/logo/revisions/3/download`,
+    );
+  });
+  expect(calls.every((url) => !url.endsWith('/files') && !url.endsWith('/files/logo'))).toBe(true);
+  expect(
+    calls
+      .filter((url) => url.includes('/files/'))
+      .every((url) => url.endsWith('/revisions/3/download')),
+  ).toBe(true);
+});
+it('says when a linked file is not in the version', async () => {
+  setup('success', '1', { ...withFiles, assets: [] });
+  expect(await screen.findByText('File not in this version')).toBeVisible();
+});
+it('says when no files were frozen into the version', async () => {
+  setup();
+  const files = await screen.findByRole('region', { name: 'Files in this version' });
+  expect(files).toHaveTextContent('No files were linked in this version.');
 });

@@ -23,6 +23,7 @@ import {
   valuesEqual,
 } from './answerValue';
 import { FieldControl, type FieldContext } from './FieldControl';
+import { assetSaveError } from './assetChoices';
 import { PerGroupList } from './PerGroupList';
 import { displayState, displayStateLabels } from './progress';
 import { StateBadge } from './StateBadge';
@@ -133,6 +134,18 @@ export function QuestionBlock({
       setError(message);
       section.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus();
       return;
+    }
+    if (context.assets?.archived) {
+      const message = assetSaveError(
+        question,
+        cleanValue(question, draft),
+        context.assets.archived,
+      );
+      if (message) {
+        setError(message);
+        section.current?.querySelector<HTMLSelectElement>('select[aria-invalid="true"]')?.focus();
+        return;
+      }
     }
     setPendingDecideLater(decideLater);
     const editWhenSent = lastEdit.current;

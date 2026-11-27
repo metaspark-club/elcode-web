@@ -8,14 +8,26 @@ export const materialTypes = {
   note: 'Pasted note',
 } satisfies Record<SourceFile['kind'], string>;
 
-export type UploadKind = Exclude<SourceFile['kind'], 'note' | 'font'>;
+export type UploadKind = Exclude<SourceFile['kind'], 'note'>;
 
 const extensions = {
   document: ['.pdf', '.docx', '.txt'],
   photo: ['.jpg', '.jpeg', '.png'],
+  font: ['.ttf', '.otf', '.woff', '.woff2'],
 } satisfies Record<UploadKind, string[]>;
 
-export const acceptedFiles = Object.values(extensions).flat().join(',');
+export function acceptFor(kind?: UploadKind): string {
+  return (kind ? extensions[kind] : Object.values(extensions).flat()).join(',');
+}
+export const acceptedFiles = acceptFor();
+export function isUploadKind(value: string): value is UploadKind {
+  return Object.hasOwn(extensions, value);
+}
+const kindMessages: Record<UploadKind, string> = {
+  document: 'Choose a PDF, DOCX or TXT file for Document.',
+  photo: 'Choose a JPEG or PNG file for Photo.',
+  font: 'Choose a TTF, OTF, WOFF or WOFF2 file for Font.',
+};
 export const maxNoteLength = 100_000;
 export const maxNameLength = 255;
 const maxFileSize = 20 * 1024 * 1024;
@@ -38,12 +50,10 @@ export function validateFile(file: File, kind: UploadKind): string | undefined {
   }
   const extension = fileExtension(file.name);
   if (!Object.values(extensions).some((allowed) => allowed.includes(extension))) {
-    return 'Unsupported file type. Choose PDF, DOCX, TXT, JPEG or PNG.';
+    return 'Unsupported file type. Choose PDF, DOCX, TXT, JPEG, PNG, TTF, OTF, WOFF or WOFF2.';
   }
   if (!extensions[kind].includes(extension)) {
-    return kind === 'document'
-      ? 'Choose a PDF, DOCX or TXT file for Document.'
-      : 'Choose a JPEG or PNG file for Photo.';
+    return kindMessages[kind];
   }
 }
 
