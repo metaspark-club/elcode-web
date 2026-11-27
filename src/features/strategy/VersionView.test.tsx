@@ -14,6 +14,7 @@ const frozen: StrategyVersion = {
   published_at: '2026-11-24T00:00:00Z',
   gaps: ['B1', '3.2'],
   facts: [],
+  assets: [],
   sections: [
     {
       section_id: 'basics',

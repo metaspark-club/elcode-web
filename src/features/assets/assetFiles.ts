@@ -4,10 +4,11 @@ import { ApiRequestError, type ApiClient } from '../../api/client';
 export const materialTypes = {
   document: 'Document',
   photo: 'Photo',
+  font: 'Font',
   note: 'Pasted note',
 } satisfies Record<SourceFile['kind'], string>;
 
-export type UploadKind = Exclude<SourceFile['kind'], 'note'>;
+export type UploadKind = Exclude<SourceFile['kind'], 'note' | 'font'>;
 
 const extensions = {
   document: ['.pdf', '.docx', '.txt'],

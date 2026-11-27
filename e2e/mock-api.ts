@@ -312,6 +312,7 @@ export async function mockStrategy(
           number,
           published_at: timestamp,
           sections,
+          assets: [],
           facts: facts
             .filter((fact) => fact.status === 'confirmed')
             .map((fact) => ({

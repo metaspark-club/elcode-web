@@ -41,7 +41,7 @@ export function hasValue(field: StrategyField, value: unknown): boolean {
     case 'fact':
       return typeof value === 'string' && value.trim() !== '';
     case 'asset':
-      return false;
+      return typeof value === 'string' && value.trim() !== '';
   }
 }
 /** True when the field is, or contains, a fact field. */
