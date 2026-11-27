@@ -2,17 +2,18 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useBlocker, useLocation, useParams } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { useFacts } from '../../api/facts';
+import { useAssets } from '../../api/assets';
 import { useStrategyAnswers, useStrategyQuestions } from '../../api/strategy';
 import { useStrategySuggestions, type StrategySuggestion } from '../../api/strategyAi';
 import { ButtonLink } from '../../app/ButtonLink';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { NotFound } from '../../app/ScreenPlaceholder';
-import { brandPath, factsLedgerPath, strategyPath } from '../../app/routes';
+import { assetLibraryFilePath, brandPath, factsLedgerPath, strategyPath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
 import { Icon } from '../../components/Icon/Icon';
 import { PageHeader } from '../../components/PageHeader/PageHeader';
-import { hasFactField } from './answerValue';
+import { hasAssetField, hasFactField } from './answerValue';
 import { referenceOptions } from './referenceOptions';
 import { QuestionBlock } from './QuestionBlock';
 import { ReviewAction } from './ReviewAction';
@@ -35,6 +36,13 @@ export function SectionEditor() {
       ?.questions.some((question) => question.fields.some(hasFactField)),
   );
   const facts = useFacts(client, brand.id, sectionHasFacts);
+  const sectionHasAssets = Boolean(
+    catalog.data?.sections
+      .find((section) => section.id === sectionId)
+      ?.questions.some((question) => question.fields.some(hasAssetField)),
+  );
+  const currentFiles = useAssets(client, brand.id, false, sectionHasAssets);
+  const archivedFiles = useAssets(client, brand.id, true, sectionHasAssets);
   const [dirtyQuestions, setDirtyQuestions] = useState(() => new Set<string>());
   const onDirtyChange = useCallback((questionId: string, dirty: boolean) => {
     setDirtyQuestions((previous) => {
@@ -168,6 +176,18 @@ export function SectionEditor() {
               }
               context={{
                 questionId: question.id,
+                assets: {
+                  brandId: brand.id,
+                  current: currentFiles.data,
+                  archived: archivedFiles.data,
+                  error: (currentFiles.error ?? archivedFiles.error)?.message ?? null,
+                  retry: () => {
+                    void currentFiles.refetch();
+                    void archivedFiles.refetch();
+                  },
+                  libraryPath: (fileId, archived) =>
+                    assetLibraryFilePath(brand.slug, fileId, archived),
+                },
                 referenceOptions: (target) =>
                   referenceOptions(catalog.data, saved.get(target.question_id), target),
                 facts: {

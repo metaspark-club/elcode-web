@@ -6,9 +6,11 @@ import { Button, IconButton } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
 import { isRecord, isRow, newRow } from './answerValue';
 import { factChoices, factNote, fillFromFact } from './factChoices';
+import { AssetPicker, type AssetContext } from './AssetPicker';
 import styles from './FieldControl.module.css';
 
 export interface FieldContext {
+  assets?: AssetContext;
   questionId: string;
   /** Saved rows of the target list, in row order. */
   referenceOptions(target: {
@@ -397,12 +399,14 @@ export function FieldControl({
       break;
     case 'asset':
       control = (
-        <>
-          <span>{label}</span>
-          <p className={styles.hint}>
-            Files come from the asset library in a later release, so use Decide later for now.
-          </p>
-        </>
+        <AssetPicker
+          id={id}
+          label={label}
+          accepts={field.accepts}
+          value={text}
+          onChange={onChange}
+          assets={context.assets}
+        />
       );
       break;
   }

@@ -1,4 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { ApiProvider } from '../../api/ApiProvider';
+import { createApiClient } from '../../api/client';
 import { expect, it } from 'vitest';
 import type { StrategyQuestion } from '../../api/strategy';
 import { AnswerView } from './AnswerView';
@@ -42,6 +44,7 @@ it('renders every field kind read-only', () => {
       }}
       resolveReference={(_, id) => (id === 'a' ? 'Owners' : 'Teams')}
       resolveFact={(id) => (id === 'secret-fact' ? 'Trusted by 120 studios.' : 'Unknown')}
+      resolveAsset={() => ({ name: 'Logo.png' })}
     />,
   );
   for (const text of [
@@ -89,6 +92,7 @@ it('shows No answer saved for an empty value', () => {
       value={{}}
       resolveReference={() => 'Removed entry'}
       resolveFact={() => 'Unknown'}
+      resolveAsset={() => ({ name: 'File not in the library' })}
     />,
   );
   expect(screen.getByText('No answer saved.')).toBeInTheDocument();
@@ -100,8 +104,47 @@ it('resolves references by row name and marks removed rows', () => {
       value={{ single: 'owner', multiple: ['owner', 'gone'] }}
       resolveReference={(_, id) => (id === 'owner' ? 'Business owners' : 'Removed entry')}
       resolveFact={() => 'Unknown'}
+      resolveAsset={() => ({ name: 'File not in the library' })}
     />,
   );
   expect(screen.getAllByText('Business owners')).toHaveLength(2);
   expect(screen.getByText('Removed entry')).toBeInTheDocument();
+});
+it('shows a linked file with its name and thumbnail', async () => {
+  const client = createApiClient('http://api.test', () =>
+    Promise.resolve(
+      Response.json({ download_url: 'https://storage.test/logo.png', expires_in: 300 }),
+    ),
+  );
+  render(
+    <ApiProvider client={client}>
+      <AnswerView
+        question={question}
+        value={{ asset: 'logo' }}
+        resolveReference={() => ''}
+        resolveFact={() => ''}
+        resolveAsset={() => ({
+          name: 'Logo.png',
+          kind: 'photo',
+          preview: { brandId: 'brand', fileId: 'logo', revision: 3 },
+        })}
+      />
+    </ApiProvider>,
+  );
+  expect(screen.getByText('Logo.png')).toBeVisible();
+  fireEvent.load(await screen.findByAltText('Logo.png'));
+  expect(screen.getByRole('img', { name: 'Logo.png' })).toBeVisible();
+});
+it('shows the resolver’s note after a linked file', () => {
+  render(
+    <AnswerView
+      question={question}
+      value={{ asset: 'font' }}
+      resolveReference={() => ''}
+      resolveFact={() => ''}
+      resolveAsset={() => ({ name: 'Brand.ttf', kind: 'font', note: 'Archived' })}
+    />,
+  );
+  expect(screen.getByText('Brand.ttf').nextSibling).toHaveTextContent('Archived');
+  expect(screen.getByText('TTF')).toBeVisible();
 });

@@ -9,12 +9,12 @@ export function FileTile({
   name,
   kind,
   preview,
-  large = false,
+  size = 'card',
 }: {
   name: string;
   kind: SourceFile['kind'];
   preview?: { brandId: string; fileId: string; revision: number | null };
-  large?: boolean;
+  size?: 'card' | 'large' | 'thumb';
 }) {
   const tile = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
@@ -47,7 +47,12 @@ export function FileTile({
     </div>
   );
   return (
-    <div className={large ? styles.largeTile : styles.tile} ref={tile}>
+    <div
+      className={
+        size === 'large' ? styles.largeTile : size === 'thumb' ? styles.thumbTile : styles.tile
+      }
+      ref={tile}
+    >
       {canPreview && visible ? (
         <PhotoPreview
           key={JSON.stringify([preview.brandId, preview.fileId, revision])}

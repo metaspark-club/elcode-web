@@ -3,15 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { SourceFile, SourceRevision, SourceUpload } from '../src/api/assets';
+import { thumbnailPng } from './fixtures';
 import { mockBrands } from './mock-api';
 
 const brandId = '019a8f00-0000-7000-8000-000000000001';
 const filesUrl = `http://localhost:3000/brands/${brandId}/files`;
 const storage = 'http://storage.test/originals';
-const thumbnailPng = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAABgAAAAQCAIAAACDRijCAAAAOUlEQVR4nGNYfPgkVRDDoDdoU5oj8WjoGvR0XzMaGhwGGdvbQNCQM0jT1h0ZkWQQskZ0g8hGw9ggAMyiQqe2cRP8AAAAAElFTkSuQmCC',
-  'base64',
-);
 const library = '/b/el-os/asset-library';
 const timestamp = '2026-11-24T00:00:00Z';
 const id = '019a8f00-0000-7000-8000-000000000050';

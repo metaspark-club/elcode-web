@@ -11,7 +11,8 @@ import {
 import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
 import {
-  acceptedFiles,
+  acceptFor,
+  isUploadKind,
   materialTypes,
   maxNameLength,
   maxNoteLength,
@@ -45,16 +46,18 @@ export function AddAssetsDialog({
   brandId,
   onClose,
   onSaved,
+  fixed,
 }: {
   brandId: string;
   onClose: () => void;
-  onSaved: (count: number) => void;
+  onSaved: (count: number, fileIds: string[]) => void;
+  fixed?: { kind: UploadKind; title: string; help: string; submit: string };
 }) {
   const client = useApiClient();
   const cache = useQueryClient();
   const id = useId();
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [kind, setKind] = useState<UploadKind>('document');
+  const [kind, setKind] = useState<UploadKind>(fixed?.kind ?? 'document');
   const [duplicates, setDuplicates] = useState(0);
   const [name, setName] = useState('');
   const [text, setText] = useState('');
@@ -81,7 +84,9 @@ export function AddAssetsDialog({
     setChecked(true);
     setFormError('');
     if (!pending.length && !wantsNote) {
-      setFormError('Choose a file or paste a note to add to the library.');
+      setFormError(
+        fixed ? 'Choose a file to upload.' : 'Choose a file or paste a note to add to the library.',
+      );
       return;
     }
     if (
@@ -157,11 +162,23 @@ export function AddAssetsDialog({
 
     await cache.invalidateQueries({ queryKey: assetsKey(brandId) });
     setBusy(false);
-    if (!failed) onSaved(entries.length + Number(wantsNote || noteStored));
+    if (!failed)
+      onSaved(
+        entries.length + Number(wantsNote || noteStored),
+        entries.flatMap(({ key }) => {
+          const attempt = attempts.get(key);
+          return attempt ? [attempt.fileId] : [];
+        }),
+      );
   }
 
   return (
-    <Dialog open title="Add files or notes" onClose={onClose} dismissDisabled={busy}>
+    <Dialog
+      open
+      title={fixed?.title ?? 'Add files or notes'}
+      onClose={onClose}
+      dismissDisabled={busy}
+    >
       <form
         className={styles.stack}
         onSubmit={(event) => {
@@ -169,16 +186,16 @@ export function AddAssetsDialog({
         }}
       >
         <p className={styles.help} id={`${id}-file-help`}>
-          Choose one or more files of the same material type, up to 20 MiB each. Documents can be
-          PDF, DOCX or TXT. Photos can be JPEG or PNG.
+          {fixed?.help ??
+            'Choose one or more files of the same material type, up to 20 MiB each. Documents can be PDF, DOCX or TXT. Photos can be JPEG or PNG. Fonts can be TTF, OTF, WOFF or WOFF2.'}
         </p>
         <div className={styles.formFields}>
           <label className={styles.field}>
             Choose files
             <input
               type="file"
-              multiple
-              accept={acceptedFiles}
+              multiple={!fixed}
+              accept={acceptFor(fixed?.kind)}
               aria-describedby={`${id}-file-help`}
               disabled={busy}
               onChange={(event) => {
@@ -194,20 +211,23 @@ export function AddAssetsDialog({
               }}
             />
           </label>
-          <label className={styles.field}>
-            Material type
-            <select
-              value={kind}
-              disabled={busy || pending.some(({ key }) => attempts.has(key))}
-              onChange={(event) => {
-                setKind(event.currentTarget.value === 'photo' ? 'photo' : 'document');
-                setFormError('');
-              }}
-            >
-              <option value="document">{materialTypes.document}</option>
-              <option value="photo">{materialTypes.photo}</option>
-            </select>
-          </label>
+          {!fixed ? (
+            <label className={styles.field}>
+              Material type
+              <select
+                value={kind}
+                disabled={busy || pending.some(({ key }) => attempts.has(key))}
+                onChange={(event) => {
+                  if (isUploadKind(event.currentTarget.value)) setKind(event.currentTarget.value);
+                  setFormError('');
+                }}
+              >
+                <option value="document">{materialTypes.document}</option>
+                <option value="photo">{materialTypes.photo}</option>
+                <option value="font">{materialTypes.font}</option>
+              </select>
+            </label>
+          ) : null}
         </div>
         {duplicates ? (
           <p className={styles.help} role="status">
@@ -237,48 +257,50 @@ export function AddAssetsDialog({
             })}
           </ul>
         ) : null}
-        <details className={styles.disclosure}>
-          <summary>Paste a note</summary>
-          <div className={styles.stack}>
-            <label className={styles.field}>
-              Note title
-              <input
-                maxLength={maxNameLength}
-                value={name}
-                disabled={busy || noteStored}
-                onChange={(event) => {
-                  setName(event.currentTarget.value);
-                  setNoteError('');
-                  setFormError('');
-                }}
-              />
-            </label>
-            <label className={styles.field}>
-              Original reference text
-              <textarea
-                rows={4}
-                maxLength={maxNoteLength}
-                value={text}
-                disabled={busy || noteStored}
-                onChange={(event) => {
-                  setText(event.currentTarget.value);
-                  setNoteError('');
-                  setFormError('');
-                }}
-              />
-            </label>
-            {noteValidation || noteError ? (
-              <p className={styles.errorText} role="alert">
-                {noteValidation || noteError}
-              </p>
-            ) : null}
-            {noteSaving || noteStored ? (
-              <p className={styles.help} role="status">
-                {noteStored ? 'Note stored' : 'Saving note…'}
-              </p>
-            ) : null}
-          </div>
-        </details>
+        {!fixed ? (
+          <details className={styles.disclosure}>
+            <summary>Paste a note</summary>
+            <div className={styles.stack}>
+              <label className={styles.field}>
+                Note title
+                <input
+                  maxLength={maxNameLength}
+                  value={name}
+                  disabled={busy || noteStored}
+                  onChange={(event) => {
+                    setName(event.currentTarget.value);
+                    setNoteError('');
+                    setFormError('');
+                  }}
+                />
+              </label>
+              <label className={styles.field}>
+                Original reference text
+                <textarea
+                  rows={4}
+                  maxLength={maxNoteLength}
+                  value={text}
+                  disabled={busy || noteStored}
+                  onChange={(event) => {
+                    setText(event.currentTarget.value);
+                    setNoteError('');
+                    setFormError('');
+                  }}
+                />
+              </label>
+              {noteValidation || noteError ? (
+                <p className={styles.errorText} role="alert">
+                  {noteValidation || noteError}
+                </p>
+              ) : null}
+              {noteSaving || noteStored ? (
+                <p className={styles.help} role="status">
+                  {noteStored ? 'Note stored' : 'Saving note…'}
+                </p>
+              ) : null}
+            </div>
+          </details>
+        ) : null}
         {formError ? (
           <p className={styles.error} role="alert">
             {formError}
@@ -286,7 +308,11 @@ export function AddAssetsDialog({
         ) : null}
         <div className={styles.actions}>
           <Button type="submit" variant="primary" disabled={busy}>
-            {busy ? 'Adding to library…' : 'Add to library'}
+            {busy
+              ? fixed
+                ? 'Uploading…'
+                : 'Adding to library…'
+              : (fixed?.submit ?? 'Add to library')}
           </Button>
           <Button onClick={onClose} disabled={busy}>
             Cancel

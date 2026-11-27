@@ -4,11 +4,17 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { ApiProvider, createQueryClient } from '../../api/ApiProvider';
 import { createApiClient } from '../../api/client';
+import type { SourceFile } from '../../api/assets';
 import type { SaveAnswerInput, StrategyAnswer } from '../../api/strategy';
 import { appRoutes } from '../../app/router';
 import { testBrand, testCatalog, untouched, testQuestion, testSection } from './testCatalog';
 
-function setup(section = 'basics', failure: 400 | 409 | null = null, held = false) {
+function setup(
+  section = 'basics',
+  failure: 400 | 409 | null = null,
+  held = false,
+  archived: SourceFile[] = [],
+) {
   let release = () => {};
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -20,8 +26,15 @@ function setup(section = 'basics', failure: 400 | 409 | null = null, held = fals
   }));
   let saved: StrategyAnswer = untouched('B1');
   const sent: Omit<SaveAnswerInput, 'questionId'>[] = [];
+  const fileRequests: string[] = [];
   const client = createApiClient('http://api.test', async (input) => {
     if (!(input instanceof Request)) throw new Error('Expected request');
+    if (new URL(input.url).pathname.endsWith('/files')) {
+      fileRequests.push(input.url);
+      return Response.json({
+        files: new URL(input.url).searchParams.get('archived') === 'true' ? archived : [],
+      });
+    }
     if (input.method === 'PUT') {
       const raw: unknown = await input.json();
       if (
@@ -87,7 +100,19 @@ function setup(section = 'basics', failure: 400 | 409 | null = null, held = fals
       });
     if (input.url.endsWith('/versions')) return Response.json({ versions: [] });
     return Response.json({
-      answers: [saved, ...testSection('s3').questions.map((q) => untouched(q.id))],
+      answers: [
+        saved,
+        ...testSection('s3').questions.map((q) =>
+          q.id === 'X1' && archived.length
+            ? {
+                ...untouched(q.id),
+                state: 'answered',
+                revision: 1,
+                value: { asset: archived[0]?.id },
+              }
+            : untouched(q.id),
+        ),
+      ],
     });
   });
   const router = createMemoryRouter(appRoutes, {
@@ -102,6 +127,7 @@ function setup(section = 'basics', failure: 400 | 409 | null = null, held = fals
     sent,
     router,
     release,
+    fileRequests,
     serverAnswer: () => {
       saved = {
         ...untouched('B1'),
@@ -112,6 +138,39 @@ function setup(section = 'basics', failure: 400 | 409 | null = null, held = fals
     },
   };
 }
+it('stops a save while a linked logo is archived, names the file and focuses its picker', async () => {
+  const logo: SourceFile = {
+    id: 'old-logo',
+    brand_id: testBrand.id,
+    kind: 'photo',
+    name: 'Old logo.png',
+    archived: true,
+    current_revision: 1,
+    created_at: '2026-11-28T00:00:00Z',
+    updated_at: '2026-11-28T00:00:00Z',
+  };
+  const { sent } = setup('s3', null, false, [logo]);
+  const block = within(await screen.findByRole('region', { name: 'Other controls' }));
+  const picker = await block.findByLabelText('Logo');
+  await userEvent.type(block.getByLabelText('Colour'), '#123456');
+  for (const action of ['Save', 'Decide later']) {
+    await userEvent.click(block.getByRole('button', { name: action }));
+    expect(await block.findByRole('alert')).toHaveTextContent('“Old logo.png” is archived.');
+    expect(picker).toHaveFocus();
+    expect(sent).toHaveLength(0);
+  }
+});
+it('loads current and archived files only for a section with asset fields', async () => {
+  const { fileRequests, router } = setup();
+  await basics();
+  expect(fileRequests).toHaveLength(0);
+  await router.navigate('/b/el-os/brand-strategy/s3');
+  await screen.findByLabelText('Logo');
+  expect(fileRequests.map((url) => new URL(url).searchParams.get('archived')).sort()).toEqual([
+    'false',
+    'true',
+  ]);
+});
 afterEach(() => vi.unstubAllGlobals());
 beforeAll(() =>
   Object.defineProperties(HTMLDialogElement.prototype, {

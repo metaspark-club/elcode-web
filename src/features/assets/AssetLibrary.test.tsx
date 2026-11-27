@@ -9,6 +9,7 @@ import { createApiClient } from '../../api/client';
 import { CurrentBrandProvider } from '../../app/CurrentBrand';
 import { AssetLibrary } from './AssetLibrary';
 import { trainingPhotoProposal } from '../../test/knowledgeFixtures';
+import { testCatalog } from '../strategy/testCatalog';
 
 const brand = {
   id: 'brand-one',
@@ -61,6 +62,8 @@ function renderLibrary(handle: (request: Request, url: URL) => Response | Promis
   const fetcher = vi.fn<typeof fetch>(async (input) => {
     if (!(input instanceof Request)) throw new Error('Expected a Request');
     const url = new URL(input.url);
+    if (url.pathname === '/strategy/questions') return Response.json(testCatalog);
+    if (url.pathname.endsWith('/strategy/answers')) return Response.json({ answers: [] });
     expect(url.pathname).toMatch(new RegExp(`^/brands/${brand.id}/(files|notes)(/|$)`));
     return handle(input, url);
   });
@@ -382,7 +385,7 @@ it('recovers from a list error', async () => {
   expect(await screen.findByRole('heading', { name: guide.name })).toBeVisible();
 });
 
-it('searches names and types, updates counts, clears selection on filters and opens the identity placeholder', async () => {
+it('searches names and types, updates counts, clears selection on filters and opens the identity summary', async () => {
   const { user } = renderLibrary(() => Response.json({ files: [guide, photo, note] }));
   expect(await screen.findByRole('list', { name: 'Files' })).toHaveTextContent('v1');
   expect(screen.getByText('items /', { exact: false })).toHaveTextContent('3 items / 0 selected');
@@ -401,7 +404,11 @@ it('searches names and types, updates counts, clears selection on filters and op
   await user.click(screen.getByRole('button', { name: 'Clear filters' }));
   expect(screen.getByText('items /', { exact: false })).toHaveTextContent('3 items / 0 selected');
   await user.click(screen.getByRole('button', { name: 'Logos, colours & fonts' }));
-  expect(screen.getByRole('heading', { name: 'Logos, colours & fonts' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Logos, colours & fonts' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Edit visual identity' })).toHaveAttribute(
+    'href',
+    '/b/brand-one/brand-strategy/s6',
+  );
   expect(screen.queryByRole('list', { name: 'Files' })).not.toBeInTheDocument();
 });
 
@@ -524,6 +531,65 @@ it('adds and reads a pasted note through its own route without a storage transfe
   const dialog = within(screen.getByRole('dialog', { name: note.name }));
   expect(await dialog.findByLabelText('Original reference text')).toHaveValue(original);
   expect(dialog.queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
+});
+
+it('uploads a font file with the Font material type', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  vi.stubGlobal('isSecureContext', true);
+  const storage = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }));
+  vi.stubGlobal('fetch', storage);
+  const font = { ...guide, id: 'font', kind: 'font', name: 'Brand.ttf' } satisfies SourceFile;
+  const upload = pendingUpload(font, 1);
+  const { user } = renderLibrary(async (request, url) => {
+    if (request.method === 'GET') return Response.json({ files: [] });
+    if (url.pathname === filesPath) {
+      expect(await request.json()).toMatchObject({ kind: 'font', name: font.name });
+      return Response.json(upload, { status: 201 });
+    }
+    return Response.json({ ...upload.revision, processing_state: 'stored' });
+  });
+  await openAdd(user);
+  await user.selectOptions(addDialog().getByLabelText('Material type'), 'font');
+  await user.upload(addDialog().getByLabelText('Choose files'), new File(['font'], font.name));
+  await user.click(addDialog().getByRole('button', { name: 'Add to library' }));
+  expect(await screen.findByText('1 item added to the library.')).toBeVisible();
+  expect(storage).toHaveBeenCalledWith(
+    upload.upload_url,
+    expect.objectContaining({ method: 'PUT' }),
+  );
+});
+
+it('replaces a font file with a new version', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  vi.stubGlobal('isSecureContext', true);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 })),
+  );
+  const font = { ...guide, id: 'font', kind: 'font', name: 'Brand.ttf' } satisfies SourceFile;
+  const next = pendingUpload(font, 2);
+  let replaced = false;
+  const { user } = renderLibrary(async (request, url) => {
+    if (url.pathname === filesPath) return Response.json({ files: [font] });
+    if (request.method === 'GET') return Response.json({ file: font, revisions: [revision] });
+    if (url.pathname.endsWith('/revisions')) {
+      expect(await request.json()).toMatchObject({
+        expected_revision: 1,
+        original_filename: 'New.woff2',
+      });
+      replaced = true;
+      return Response.json(next, { status: 201 });
+    }
+    return Response.json({ ...next.revision, processing_state: 'stored' });
+  });
+  await user.click(await screen.findByRole('button', { name: `File details for ${font.name}` }));
+  const dialog = within(screen.getByRole('dialog', { name: font.name }));
+  const input = await dialog.findByLabelText('Replacement original (up to 20 MiB)');
+  expect(input).toHaveAttribute('accept', '.ttf,.otf,.woff,.woff2');
+  await user.upload(input, new File(['font'], 'New.woff2'));
+  await user.click(dialog.getByRole('button', { name: 'Save new version' }));
+  expect(await dialog.findByText('Version 2 stored.')).toBeVisible();
+  expect(replaced).toBe(true);
 });
 
 it('shows history newest first and sends the version selected for replacement as the expected revision', async () => {

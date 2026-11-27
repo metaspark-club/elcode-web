@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { unwrap } from '../src/api/client';
 import { getStrategyQuestions } from '../src/api/strategy';
+import { gapLabel } from '../src/features/strategy/review';
+import { thumbnailPng } from '../e2e/fixtures';
 import { apiClient, createTestBrand, fillSections, sampleAnswer } from './strategy-helpers';
 
 test('A1: fill, prove with a fact, defer, review, publish v1, edit, publish v2; versions stay fixed and brands apart', async ({
@@ -35,7 +37,7 @@ test('A1: fill, prove with a fact, defer, review, publish v1, edit, publish v2; 
       body: { expected_revision: added.revision },
     }),
   );
-  await fillSections(client, brand.id, ['s1', 's2', 's4', 's5', 's6', 's7'], ['4.3', '7.2']);
+  await fillSections(client, brand.id, ['s1', 's2', 's4', 's5', 's6', 's7'], ['4.3', '6.2', '7.2']);
   const home = `/b/${brand.slug}/brand-strategy`;
   const block = (id: string) => page.locator(`[id="question-${id}"]`);
 
@@ -116,6 +118,25 @@ test('A1: fill, prove with a fact, defer, review, publish v1, edit, publish v2; 
     await expect(block('4.3')).toContainText('Answered');
   });
 
+  await test.step('Answer 6.2 by uploading a logo in place in the UI', async () => {
+    await page.goto(`${home}/s6`);
+    const row = block('6.2').getByRole('group', { name: 'Logos 1', exact: true });
+    await row.getByRole('button', { name: 'Upload a logo', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Upload a logo', exact: true });
+    await dialog
+      .getByLabel('Choose files')
+      .setInputFiles({ name: 'a1-logo.png', mimeType: 'image/png', buffer: thumbnailPng });
+    await dialog.getByRole('button', { name: 'Upload', exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(row.getByRole('combobox', { name: /Logo file/ })).toHaveValue(/.+/);
+    await expect(
+      row.getByRole('combobox', { name: /Logo file/ }).locator('option:checked'),
+    ).toHaveText('a1-logo.png');
+    await row.getByRole('combobox', { name: /Variant/ }).selectOption({ label: 'Primary' });
+    await block('6.2').getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(block('6.2')).toContainText('Answered');
+  });
+
   await test.step('Defer campaigns and review all seven sections in the UI', async () => {
     await page.goto(`${home}/s7`);
     await block('7.2').getByRole('button', { name: 'Decide later', exact: true }).click();
@@ -125,7 +146,7 @@ test('A1: fill, prove with a fact, defer, review, publish v1, edit, publish v2; 
       await page.getByRole('button', { name: 'Mark section reviewed', exact: true }).click();
       await expect(
         page.getByRole('button', {
-          name: ['s6', 's7'].includes(section.id) ? 'Reviewed with gaps' : 'Section reviewed',
+          name: section.id === 's7' ? 'Reviewed with gaps' : 'Section reviewed',
           exact: true,
         }),
       ).toBeDisabled();
@@ -150,7 +171,7 @@ test('A1: fill, prove with a fact, defer, review, publish v1, edit, publish v2; 
       versions
         .getByRole('listitem')
         .filter({ has: page.getByRole('link', { name: 'v1', exact: true }) }),
-    ).toContainText('2 gaps');
+    ).toContainText(gapLabel(1));
   });
 
   await page.getByRole('link', { name: 'v1', exact: true }).click();
@@ -163,7 +184,14 @@ test('A1: fill, prove with a fact, defer, review, publish v1, edit, publish v2; 
   await expect(block('5.4').getByText(firstOption.label, { exact: true })).toBeVisible();
   if (firstOption.value !== firstOption.label)
     await expect(block('5.4').getByText(firstOption.value, { exact: true })).toHaveCount(0);
-  for (const id of ['6.2', '7.2']) await expect(block(id)).toContainText('Left for later');
+  await expect(block('7.2')).toContainText('Left for later');
+  await expect(block('6.2')).toContainText('Answered');
+  await expect(block('6.2')).toContainText('a1-logo.png');
+  const v1Files = page
+    .getByRole('region', { name: 'Files in this version', exact: true })
+    .getByRole('listitem');
+  await expect(v1Files).toHaveCount(1);
+  await expect(v1Files).toContainText('a1-logo.png');
   await expect(block('4.3')).toContainText('Answered');
   await expect(block('4.3')).toContainText('120 studios trust us');
   await expect(block('4.3')).toContainText(proofFact);
@@ -173,6 +201,10 @@ test('A1: fill, prove with a fact, defer, review, publish v1, edit, publish v2; 
   await expect(v1Facts).toHaveCount(1);
   await expect(v1Facts).toContainText(proofFact);
   await expect(block('1.1')).toContainText(categoryText);
+  await block('6.2').scrollIntoViewIfNeeded();
+  await expect(block('6.2').getByRole('img', { name: 'a1-logo.png' })).toBeVisible();
+  await v1Files.scrollIntoViewIfNeeded();
+  await expect(v1Files.getByRole('img', { name: 'a1-logo.png' })).toBeVisible();
   const v1Text = await page.locator('main').textContent();
 
   await test.step('Edit category and answer the deferred campaign in the UI', async () => {
@@ -201,11 +233,7 @@ test('A1: fill, prove with a fact, defer, review, publish v1, edit, publish v2; 
     await page.goto(home);
     for (const section of sections.filter((section) => section.id !== 'basics')) {
       const card = page.locator(`ol > li > a[href$="/${section.id}"]`);
-      const status = ['s1', 's7'].includes(section.id)
-        ? 'Ready to review'
-        : section.id === 's6'
-          ? 'Reviewed with gaps'
-          : 'Reviewed';
+      const status = ['s1', 's7'].includes(section.id) ? 'Ready to review' : 'Reviewed';
       await expect(card.getByText(status, { exact: true })).toBeVisible();
     }
     await expect(page.getByText('Changes since v1', { exact: true })).toBeVisible();
@@ -240,8 +268,8 @@ test('A1: fill, prove with a fact, defer, review, publish v1, edit, publish v2; 
     await expect(page.getByText('No changes since v2', { exact: true })).toBeVisible();
     const versions = page.getByRole('list', { name: 'Published versions', exact: true });
     await expect(versions.getByRole('link')).toHaveText(['v2', 'v1']);
-    await expect(versions.getByRole('listitem').nth(0)).toContainText('1 gap');
-    await expect(versions.getByRole('listitem').nth(1)).toContainText('2 gaps');
+    await expect(versions.getByRole('listitem').nth(0)).toContainText(gapLabel(0));
+    await expect(versions.getByRole('listitem').nth(1)).toContainText(gapLabel(1));
   });
 
   await test.step('Read both fixed versions', async () => {
@@ -252,11 +280,21 @@ test('A1: fill, prove with a fact, defer, review, publish v1, edit, publish v2; 
     await expect(block('7.2')).toContainText('Spring launch');
     await expect(block('7.2')).toContainText('Statement (4.1)');
     await expect(block('4.3')).toContainText(proofFact);
+    await expect(block('6.2')).toContainText('a1-logo.png');
+    const v2Files = page
+      .getByRole('region', { name: 'Files in this version', exact: true })
+      .getByRole('listitem');
+    await expect(v2Files).toHaveCount(1);
+    await expect(v2Files).toContainText('a1-logo.png');
     await expect(
       page.getByRole('region', { name: 'Facts in this version', exact: true }),
     ).toContainText(proofFact);
     await page.goto(`${home}/versions/1`);
     await expect(page.getByRole('heading', { name: 'Strategy v1', exact: true })).toBeVisible();
+    await block('6.2').scrollIntoViewIfNeeded();
+    await expect(block('6.2').getByRole('img', { name: 'a1-logo.png' })).toBeVisible();
+    await v1Files.scrollIntoViewIfNeeded();
+    await expect(v1Files.getByRole('img', { name: 'a1-logo.png' })).toBeVisible();
     expect(await page.locator('main').textContent()).toBe(v1Text);
     await expect(block('1.1')).not.toContainText('Boutique fitness studios');
     await expect(block('7.2')).toContainText('Left for later');
