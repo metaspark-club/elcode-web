@@ -1,3 +1,4 @@
+import type { WorkspaceSettings, SettingsUpdate } from '../src/api/settings';
 import type { Page } from '@playwright/test';
 import catalog from './strategy-catalog.json' with { type: 'json' };
 import type { Fact } from '../src/api/facts';
@@ -26,6 +27,9 @@ const brands = [
 ];
 
 export async function mockBrands(page: Page, items = brands) {
+  // Every brand screen reads the workspace settings for its dates (D-32). A spec that
+  // needs other settings calls mockSettings again; the later route wins.
+  await mockSettings(page);
   await page.route('http://localhost:3000/brands', (route) =>
     route.fulfill({ json: { brands: items }, headers: { 'access-control-allow-origin': '*' } }),
   );
@@ -489,4 +493,59 @@ export async function mockStrategy(
     await route.fulfill({ json: { answers: [...answers.values()] }, headers });
   });
   return answers;
+}
+
+export async function mockSettings(
+  page: Page,
+  initial: WorkspaceSettings = {
+    timezone: 'Europe/London',
+    default_customer_action: 'message',
+    revision: 1,
+    updated_at: '2026-11-24T10:00:00Z',
+  },
+  options?: { conflictOnce?: WorkspaceSettings },
+) {
+  let current = { ...initial };
+  let conflicted = false;
+  await page.route('http://localhost:3000/settings', async (route) => {
+    const request = route.request();
+    const headers = {
+      'access-control-allow-origin': '*',
+      'access-control-allow-methods': 'GET, PUT',
+      'access-control-allow-headers': 'content-type',
+    };
+    if (request.method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers });
+      return;
+    }
+    if (request.method() === 'GET') {
+      await route.fulfill({ json: current, headers });
+      return;
+    }
+    const body = request.postDataJSON() as SettingsUpdate;
+    if (options?.conflictOnce && !conflicted) {
+      current = { ...options.conflictOnce };
+      conflicted = true;
+    } else if (body.expected_revision === current.revision) {
+      current = {
+        timezone: body.timezone,
+        default_customer_action: body.default_customer_action,
+        revision: current.revision + 1,
+        updated_at: '2026-11-24T10:01:00Z',
+      };
+      await route.fulfill({ json: current, headers });
+      return;
+    }
+    await route.fulfill({
+      status: 409,
+      headers,
+      json: {
+        error: {
+          code: 'REVISION_CONFLICT',
+          message: 'The settings have changed since they were loaded.',
+          request_id: 'settings-conflict',
+        },
+      },
+    });
+  });
 }

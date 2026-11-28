@@ -1,3 +1,4 @@
+import { DisplayTimeZoneProvider } from '../features/settings/DisplayTimeZone';
 import { Outlet, useParams } from 'react-router';
 import { useApiClient } from '../api/ApiProvider';
 import { useBrands } from '../api/brands';
@@ -37,7 +38,9 @@ export function BrandScope() {
     );
   return (
     <CurrentBrandProvider brand={brand}>
-      <Outlet />
+      <DisplayTimeZoneProvider>
+        <Outlet />
+      </DisplayTimeZoneProvider>
     </CurrentBrandProvider>
   );
 }

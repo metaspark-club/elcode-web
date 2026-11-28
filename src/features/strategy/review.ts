@@ -48,10 +48,12 @@ export function reviewedCount(pkg: StrategyPackage): number {
 export function gapLabel(count: number): string {
   return count === 0 ? 'No gaps' : count === 1 ? '1 gap' : `${String(count)} gaps`;
 }
-export function formatTimestamp(iso: string): string {
-  return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(
-    new Date(iso),
-  );
+export function formatTimestamp(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone,
+  }).format(new Date(iso));
 }
 export function formatDateValue(value: string): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(value)

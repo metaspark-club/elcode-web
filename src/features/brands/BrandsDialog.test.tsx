@@ -36,7 +36,18 @@ async function setup(
   const router = createMemoryRouter(appRoutes, { initialEntries: ['/b/el-os/settings'] });
   render(
     <ApiProvider
-      client={createApiClient('http://api.test', fetchImpl)}
+      client={createApiClient('http://api.test', (input, init) =>
+        input instanceof Request && input.url.endsWith('/settings')
+          ? Promise.resolve(
+              Response.json({
+                timezone: 'Europe/London',
+                default_customer_action: 'message',
+                revision: 1,
+                updated_at: '2026-11-24T10:00:00Z',
+              }),
+            )
+          : fetchImpl(input, init),
+      )}
       queryClient={createQueryClient()}
     >
       <RouterProvider router={router} />

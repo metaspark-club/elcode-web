@@ -1,3 +1,4 @@
+import { useDisplayTimeZone } from '../settings/DisplayTimeZone';
 import { Link, useParams } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { useStrategyQuestions, useStrategyVersion } from '../../api/strategy';
@@ -23,6 +24,7 @@ import { StateBadge } from './StateBadge';
 import styles from './VersionView.module.css';
 
 export function VersionView() {
+  const timeZone = useDisplayTimeZone();
   const client = useApiClient();
   const brand = useCurrentBrand();
   const { versionNumber } = useParams();
@@ -101,7 +103,7 @@ export function VersionView() {
       </Link>
       <PageHeader
         title={`Strategy v${String(frozen.number)}`}
-        description={`Published ${formatTimestamp(frozen.published_at)}. A published version never changes.`}
+        description={`Published ${formatTimestamp(frozen.published_at, timeZone)}. A published version never changes.`}
       />
       <p className={styles.notice}>
         This is a fixed copy. Edits in the working draft don’t change it.
