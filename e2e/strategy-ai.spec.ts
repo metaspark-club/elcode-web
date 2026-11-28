@@ -377,7 +377,9 @@ test('shows unreviewed citations after a review conflict and links to the cited 
   await expect(field).toBeFocused();
   await field.fill('Interviews suggest that customers look for size guidance.');
   await question.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(question.getByRole('status')).toHaveText('Saved');
+  // The evidence notice is a second status region until the save lands, so wait for
+  // exactly one status (the save state) reading "Saved" rather than a strict single match.
+  await expect(question.getByRole('status')).toHaveText(['Saved']);
   expect(api.saveBodies[0]).toMatchObject({ suggestion_id: plain.id, expected_revision: 0 });
 });
 
