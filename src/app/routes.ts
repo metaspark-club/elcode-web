@@ -121,6 +121,6 @@ export const screens = [
     icon: 'settings',
     emptyTitle: 'Settings are coming later',
     description:
-      'A later release will show the content language, time zone, post format and default customer action.',
+      'Workspace defaults for every brand: the time zone and the default customer action.',
   },
 ] as const satisfies readonly Screen[];

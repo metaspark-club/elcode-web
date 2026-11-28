@@ -34,6 +34,13 @@ function setup(
   if (options.unfinished) answers.splice(1);
   const client = createApiClient('http://api.test', async (input) => {
     if (!(input instanceof Request)) throw new Error('Expected Request');
+    if (input.url.endsWith('/settings'))
+      return Response.json({
+        timezone: 'Europe/London',
+        default_customer_action: 'message',
+        revision: 1,
+        updated_at: '2026-11-24T10:00:00Z',
+      });
     if (input.method === 'POST') {
       calls.sent.push(await input.json());
       if (options.code)

@@ -42,7 +42,7 @@ export const appRoutes: RouteObject[] = [
                 ) : path === intelligencePath ? (
                   <IntelligenceScreen />
                 ) : path === settingsPath ? (
-                  <SettingsScreen {...{ title, emptyTitle, description }} />
+                  <SettingsScreen title={title} />
                 ) : (
                   <ScreenPlaceholder {...{ title, emptyTitle, description }} />
                 ),

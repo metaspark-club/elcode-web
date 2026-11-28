@@ -1,3 +1,4 @@
+import { useDisplayTimeZone } from '../settings/DisplayTimeZone';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type SubmitEvent } from 'react';
 import { Link } from 'react-router';
@@ -48,6 +49,7 @@ export function AssetDetailsDialog({
   onClose: () => void;
   onCollectionChange: (file: SourceFile) => void;
 }) {
+  const timeZone = useDisplayTimeZone();
   const client = useApiClient();
   const { slug } = useCurrentBrand();
   const cache = useQueryClient();
@@ -244,7 +246,9 @@ export function AssetDetailsDialog({
                         {revision.original_filename ?? current.name}
                       </p>
                       <p className={styles.help}>
-                        <time dateTime={revision.updated_at}>{assetDate(revision.updated_at)}</time>
+                        <time dateTime={revision.updated_at}>
+                          {assetDate(revision.updated_at, timeZone)}
+                        </time>
                         {' · '}
                         {revision.processing_state === 'stored' ? 'Stored' : 'Pending upload'}
                       </p>

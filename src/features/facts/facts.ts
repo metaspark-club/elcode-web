@@ -85,3 +85,12 @@ const dateFormat = new Intl.DateTimeFormat('en', {
 export function formatDate(value: string) {
   return dateFormat.format(new Date(value));
 }
+
+export function formatAddedDate(value: string, timeZone: string) {
+  return new Intl.DateTimeFormat('en', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone,
+  }).format(new Date(value));
+}

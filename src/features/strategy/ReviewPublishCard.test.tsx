@@ -63,6 +63,13 @@ function setup(
   const calls = { package: 0, versions: 0, sent: [] as unknown[] };
   const client = createApiClient('http://api.test', async (input) => {
     if (!(input instanceof Request)) throw new Error('Expected Request');
+    if (input.url.endsWith('/settings'))
+      return Response.json({
+        timezone: 'Europe/London',
+        default_customer_action: 'message',
+        revision: 1,
+        updated_at: '2026-11-24T10:00:00Z',
+      });
     if (input.url.endsWith('/brands')) return Response.json({ brands: [testBrand] });
     if (input.url.endsWith('/questions')) return Response.json(catalog);
     if (input.url.endsWith('/package')) {
@@ -126,7 +133,7 @@ it('shows reviewed states on the cards and the latest version line', async () =>
   expect(within(list).getByText('Reviewed')).toBeInTheDocument();
   expect(within(list).getByText('Reviewed with gaps')).toBeInTheDocument();
   expect(
-    await screen.findByText(`Latest: v1, published ${formatTimestamp(published)}`),
+    await screen.findByText(`Latest: v1, published ${formatTimestamp(published, 'Europe/London')}`),
   ).toBeInTheDocument();
   expect(screen.getByText('Changes since v1')).toBeInTheDocument();
 });

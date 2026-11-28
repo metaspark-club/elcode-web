@@ -1,3 +1,4 @@
+import { useDisplayTimeZone } from '../settings/DisplayTimeZone';
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -30,6 +31,7 @@ function AssetCard({
   onSelect: (id: string) => void;
   onOpen: (file: SourceFile, trigger: HTMLButtonElement) => void;
 }) {
+  const timeZone = useDisplayTimeZone();
   return (
     <li className={styles.card} data-selected={selected}>
       <FileTile
@@ -53,7 +55,7 @@ function AssetCard({
         <h2 title={file.name}>{file.name}</h2>
         <div className={styles.version}>
           {file.current_revision === null ? null : <span>v{file.current_revision}</span>}
-          <time dateTime={file.updated_at}>{assetDate(file.updated_at)}</time>
+          <time dateTime={file.updated_at}>{assetDate(file.updated_at, timeZone)}</time>
           <span className={styles.badge}>
             {file.archived
               ? 'Archived'

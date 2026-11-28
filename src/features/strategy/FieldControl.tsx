@@ -1,3 +1,5 @@
+import { useDisplayTimeZone } from '../settings/DisplayTimeZone';
+import { todayIn } from '../settings/settings';
 import { useRef, type JSX } from 'react';
 import { Link } from 'react-router';
 import type { Fact } from '../../api/facts';
@@ -430,6 +432,7 @@ function FactPicker({
   onChange: (next: string | null, picked?: PickedFact) => void;
   facts: FieldContext['facts'];
 }): JSX.Element {
+  const timeZone = useDisplayTimeZone();
   const ledgerLink = facts ? (
     <Link className={styles.hintLink} to={facts.ledger}>
       Open Evidence &amp; facts
@@ -472,7 +475,7 @@ function FactPicker({
       </>
     );
   const linked = value ? facts.data.find((fact) => fact.id === value) : undefined;
-  const note = value ? factNote(linked, new Date().toISOString().slice(0, 10)) : null;
+  const note = value ? factNote(linked, todayIn(timeZone)) : null;
   const stale = Boolean(value) && linked?.status !== 'confirmed';
   return (
     <>

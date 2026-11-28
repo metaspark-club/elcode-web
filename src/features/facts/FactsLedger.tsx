@@ -1,3 +1,5 @@
+import { useDisplayTimeZone } from '../settings/DisplayTimeZone';
+import { todayIn } from '../settings/settings';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useApiClient } from '../../api/ApiProvider';
 import { useFacts, useWriteFact, type Fact } from '../../api/facts';
@@ -11,6 +13,7 @@ import {
   factStatuses,
   factTypes,
   formatDate,
+  formatAddedDate,
   hasRestrictedSource,
   optionValue,
   publicUses,
@@ -44,6 +47,7 @@ function LedgerRow({
   /** A restore is in flight; only one runs at a time so each result is reported. */
   restoreBusy: boolean;
 }) {
+  const timeZone = useDisplayTimeZone();
   const validity = dateStatus(fact, today);
   const support = supportFor(fact.type, fact.support_level);
   const statementId = useId();
@@ -96,7 +100,7 @@ function LedgerRow({
           </>
         )}
         <span className={styles.detail}>
-          Added <time dateTime={fact.created_at}>{formatDate(fact.created_at)}</time>
+          Added <time dateTime={fact.created_at}>{formatAddedDate(fact.created_at, timeZone)}</time>
         </span>
         {fact.valid_from ? (
           <span className={styles.detail}>
@@ -181,7 +185,8 @@ export function FactsLedger({ brandId }: { brandId: string }) {
   const returnFocus = useRef<HTMLElement | null>(null);
   const problemMessage = useRef<HTMLParagraphElement>(null);
   const id = useId();
-  const today = new Date().toISOString().slice(0, 10);
+  const timeZone = useDisplayTimeZone();
+  const today = todayIn(timeZone);
   const visible = status ? facts.data?.filter((fact) => fact.status === status) : facts.data;
   const publicCount = facts.data?.filter((fact) => countsAsPublicProof(fact, today)).length ?? 0;
 

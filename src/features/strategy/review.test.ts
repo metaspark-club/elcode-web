@@ -3,6 +3,7 @@ import {
   cardState,
   firstUnfinishedQuestion,
   formatDateValue,
+  formatTimestamp,
   gapLabel,
   sectionRevisions,
 } from './review';
@@ -50,4 +51,9 @@ it('gapLabel and formatDateValue', () => {
   expect([0, 1, 3].map(gapLabel)).toEqual(['No gaps', '1 gap', '3 gaps']);
   expect(formatDateValue('2026-11-24')).toBe('24 Nov 2026');
   expect(formatDateValue('Later')).toBe('Later');
+});
+
+it('formats timestamps in the workspace timezone', () => {
+  expect(formatTimestamp('2026-07-01T23:30:00Z', 'Europe/London')).toContain('2 Jul 2026');
+  expect(formatTimestamp('2026-11-24T21:00:00Z', 'Asia/Riyadh')).toContain('25 Nov 2026');
 });

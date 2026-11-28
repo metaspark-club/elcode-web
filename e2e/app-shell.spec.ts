@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mockBrands, mockStrategy } from './mock-api';
+import { mockBrands, mockSettings, mockStrategy } from './mock-api';
 
 test.beforeEach(async ({ page }) => {
   await mockBrands(page);
+  await mockSettings(page);
   await mockStrategy(page);
   await mockEmptyDashboard(page);
   await page.route('http://localhost:3000/brands/*/files?archived=false', (route) =>
@@ -400,6 +401,7 @@ test('loads all eight bundled font faces without external requests or console er
     return new URL(url).origin === baseURL ? route.continue() : route.abort();
   });
   await mockBrands(page);
+  await mockSettings(page);
   await mockEmptyDashboard(page);
   page.on('response', (response) => {
     if (response.request().resourceType() === 'font') {
