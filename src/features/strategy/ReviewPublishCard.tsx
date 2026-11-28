@@ -1,3 +1,4 @@
+import { useDisplayTimeZone } from '../settings/DisplayTimeZone';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router';
@@ -38,6 +39,7 @@ export function ReviewPublishCard({
   pkg: UseQueryResult<StrategyPackage, ApiRequestError>;
   exportLink: ReactNode;
 }): JSX.Element {
+  const timeZone = useDisplayTimeZone();
   const client = useApiClient();
   const { hash } = useLocation();
   const details = useRef<HTMLDetailsElement>(null);
@@ -223,7 +225,7 @@ export function ReviewPublishCard({
               {versions.data.map((version) => (
                 <li key={version.number}>
                   <Link to={strategyVersionPath(brandSlug, version.number)}>v{version.number}</Link>
-                  <span>Published {formatTimestamp(version.published_at)}</span>
+                  <span>Published {formatTimestamp(version.published_at, timeZone)}</span>
                   <span>{gapLabel(version.gap_count)}</span>
                 </li>
               ))}

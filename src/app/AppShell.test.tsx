@@ -47,6 +47,15 @@ function renderShell(path = '/b/el-os') {
       <ApiProvider
         queryClient={queryClient}
         client={createApiClient('http://api.test', (input) => {
+          if (input instanceof Request && input.url === 'http://api.test/settings')
+            return Promise.resolve(
+              Response.json({
+                timezone: 'Europe/London',
+                default_customer_action: 'message',
+                revision: 1,
+                updated_at: '2026-11-24T10:00:00Z',
+              }),
+            );
           if (input instanceof Request && input.url === 'http://api.test/brands')
             return Promise.resolve(Response.json({ brands: [brand] }));
           if (input instanceof Request && input.url.endsWith('/strategy/questions'))
@@ -113,6 +122,9 @@ it.each(expectedScreens)('renders the %s destination %s at %s', async (_group, t
   } else if (path === '/asset-library') {
     const empty = within(await main.findByRole('region', { name: 'No files yet' }));
     expect(empty.getByRole('button', { name: 'Add files or notes' })).toBeInTheDocument();
+  } else if (path === '/settings') {
+    expect(await main.findByRole('heading', { name: 'Workspace defaults' })).toBeInTheDocument();
+    expect(main.getByRole('heading', { name: 'System check' })).toBeInTheDocument();
   } else {
     const placeholder = within(main.getByRole('region', { name: emptyTitle }));
     expect(placeholder.getByRole('heading', { level: 2 })).toBeInTheDocument();

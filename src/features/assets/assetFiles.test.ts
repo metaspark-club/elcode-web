@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiRequestError } from '../../api/client';
-import { acceptFor, uploadError, validateFile } from './assetFiles';
+import { assetDate, acceptFor, uploadError, validateFile } from './assetFiles';
 
 it('accepts TTF, OTF, WOFF and WOFF2 files for Font', () => {
   for (const extension of ['ttf', 'otf', 'woff', 'woff2']) {
@@ -85,4 +85,9 @@ describe('uploadError', () => {
 
     expect(uploadError(new ApiRequestError(message, null, null, null))).toBe(message);
   });
+});
+
+it('formats asset timestamps in the workspace timezone', () => {
+  expect(assetDate('2026-11-24T23:30:00Z', 'Africa/Cairo')).toBe('Nov 25, 2026');
+  expect(assetDate('2026-11-24T23:30:00Z', 'Europe/London')).toBe('Nov 24, 2026');
 });

@@ -141,8 +141,6 @@ export function uploadError(error: unknown) {
   return error instanceof Error ? error.message : 'Couldn’t save the file. Try again.';
 }
 
-const dateFormat = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
-
-export function assetDate(date: string) {
-  return dateFormat.format(new Date(date));
+export function assetDate(date: string, timeZone: string) {
+  return new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone }).format(new Date(date));
 }

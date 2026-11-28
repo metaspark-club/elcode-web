@@ -1,3 +1,4 @@
+import { useDisplayTimeZone } from '../settings/DisplayTimeZone';
 import { Link } from 'react-router';
 import { useApiClient, useApiConfig } from '../../api/ApiProvider';
 import {
@@ -23,6 +24,7 @@ import { SuggestAnswers } from './SuggestAnswers';
 import styles from './StrategyHome.module.css';
 
 export function StrategyHome() {
+  const timeZone = useDisplayTimeZone();
   const client = useApiClient();
   const { baseUrl } = useApiConfig();
   const brand = useCurrentBrand();
@@ -92,7 +94,7 @@ export function StrategyHome() {
             <>
               <span>
                 Latest: v{pkg.data.latest_version.number}, published{' '}
-                {formatTimestamp(pkg.data.latest_version.published_at)}
+                {formatTimestamp(pkg.data.latest_version.published_at, timeZone)}
               </span>
               <span>
                 {pkg.data.draft_changed ? 'Changes' : 'No changes'} since v

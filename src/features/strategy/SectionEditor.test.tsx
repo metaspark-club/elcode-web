@@ -29,6 +29,13 @@ function setup(
   const fileRequests: string[] = [];
   const client = createApiClient('http://api.test', async (input) => {
     if (!(input instanceof Request)) throw new Error('Expected request');
+    if (input.url.endsWith('/settings'))
+      return Response.json({
+        timezone: 'Europe/London',
+        default_customer_action: 'message',
+        revision: 1,
+        updated_at: '2026-11-24T10:00:00Z',
+      });
     if (new URL(input.url).pathname.endsWith('/files')) {
       fileRequests.push(input.url);
       return Response.json({

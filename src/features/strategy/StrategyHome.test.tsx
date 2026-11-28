@@ -30,6 +30,15 @@ function setup(
   let failing = mode === 'error';
   const client = createApiClient('http://api.test', (input) => {
     if (!(input instanceof Request)) throw new Error('Expected Request');
+    if (input.url.endsWith('/settings'))
+      return Promise.resolve(
+        Response.json({
+          timezone: 'Europe/London',
+          default_customer_action: 'message',
+          revision: 1,
+          updated_at: '2026-11-24T10:00:00Z',
+        }),
+      );
     if (input.url.endsWith('/brands'))
       return Promise.resolve(Response.json({ brands: [testBrand] }));
     if (input.url.endsWith('/export.md') && exportStrategy) return exportStrategy(input);
