@@ -8,6 +8,9 @@ export function brandPath(slug: string, screenPath: string = dashboardPath): str
   return `/b/${encodeURIComponent(slug)}${screenPath === dashboardPath ? '' : screenPath}`;
 }
 export const contentStudioPath = '/content-studio';
+export function postPath(slug: string, postId: string): string {
+  return `${brandPath(slug, contentStudioPath)}/posts/${encodeURIComponent(postId)}`;
+}
 export const strategyPath = '/brand-strategy';
 export function strategySectionPath(slug: string, sectionId: string): string {
   return `${brandPath(slug, strategyPath)}/${encodeURIComponent(sectionId)}`;
@@ -92,9 +95,8 @@ export const screens = [
     path: contentStudioPath,
     title: 'Content studio',
     icon: 'studio',
-    emptyTitle: 'No drafts yet',
-    description:
-      'In a later release, you’ll be able to brief a post, review captions and create visuals here.',
+    emptyTitle: 'No posts yet',
+    description: 'Brief a post from a published strategy version, then review its captions.',
   },
   {
     group: 'Create',

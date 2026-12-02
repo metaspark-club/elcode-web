@@ -76,6 +76,10 @@ function renderShell(path = '/b/el-os') {
             return Promise.resolve(Response.json({ items: [], next_cursor: null }));
           if (input instanceof Request && input.url.endsWith('/review-queue/files'))
             return Promise.resolve(Response.json({ files: [] }));
+          if (input instanceof Request && input.url.endsWith('/posts'))
+            return Promise.resolve(Response.json({ posts: [] }));
+          if (input instanceof Request && input.url.endsWith('/strategy/versions'))
+            return Promise.resolve(Response.json({ versions: [] }));
           throw new Error('Unexpected API request');
         })}
       >
@@ -122,6 +126,10 @@ it.each(expectedScreens)('renders the %s destination %s at %s', async (_group, t
   } else if (path === '/asset-library') {
     const empty = within(await main.findByRole('region', { name: 'No files yet' }));
     expect(empty.getByRole('button', { name: 'Add files or notes' })).toBeInTheDocument();
+  } else if (path === '/content-studio') {
+    expect(
+      await main.findByRole('heading', { name: 'Publish a strategy version first' }),
+    ).toBeInTheDocument();
   } else if (path === '/settings') {
     expect(await main.findByRole('heading', { name: 'Workspace defaults' })).toBeInTheDocument();
     expect(main.getByRole('heading', { name: 'System check' })).toBeInTheDocument();

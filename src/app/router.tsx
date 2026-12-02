@@ -5,6 +5,7 @@ import { BrandScope } from './BrandScope';
 import {
   assetLibraryPath,
   brandRoutePath,
+  contentStudioPath,
   dashboardPath,
   intelligencePath,
   screens,
@@ -19,6 +20,8 @@ import { SettingsScreen } from './SettingsScreen';
 import { IntelligenceScreen } from './IntelligenceScreen';
 import { AssetLibrary } from '../features/assets/AssetLibrary';
 import { Dashboard } from '../features/knowledge/Dashboard';
+import { PostList } from '../features/content/PostList';
+import { PostPage } from '../features/content/PostPage';
 
 export const appRoutes: RouteObject[] = [
   { path: '/', element: <BrandsHome /> },
@@ -41,6 +44,8 @@ export const appRoutes: RouteObject[] = [
                   <AssetLibrary />
                 ) : path === intelligencePath ? (
                   <IntelligenceScreen />
+                ) : path === contentStudioPath ? (
+                  <PostList />
                 ) : path === settingsPath ? (
                   <SettingsScreen title={title} />
                 ) : (
@@ -62,6 +67,12 @@ export const appRoutes: RouteObject[] = [
             path: 'brand-strategy/versions/:versionNumber',
             element: <VersionView />,
             handle: { screen: strategyPath },
+          },
+          {
+            id: '/content-studio/posts/:postId',
+            path: 'content-studio/posts/:postId',
+            element: <PostPage />,
+            handle: { screen: contentStudioPath },
           },
           { path: '*', element: <NotFound /> },
         ],
