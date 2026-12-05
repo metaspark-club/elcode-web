@@ -11,6 +11,7 @@ import { evidencePath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
 import buttonStyles from '../../components/Button/Button.module.css';
 import { Dialog } from '../../components/Dialog/Dialog';
+import { useFocusAfterClose } from '../../components/Dialog/useFocusAfterClose';
 import { EmptyState } from '../../components/EmptyState/EmptyState';
 import formStyles from '../facts/FactDialog.module.css';
 import styles from './Ingestion.module.css';
@@ -180,6 +181,7 @@ export function ProcessingScreen({
   const heading = useRef<HTMLHeadingElement>(null);
   const pasteTrigger = useRef<HTMLButtonElement>(null);
   const [paste, setPaste] = useState<ProcessingFile>();
+  const focusAfterClose = useFocusAfterClose(paste !== undefined);
   const [notice, setNotice] = useState('');
   const conflict = retry.error?.status === 409;
 
@@ -190,9 +192,9 @@ export function ProcessingScreen({
 
   function closePaste() {
     setPaste(undefined);
-    requestAnimationFrame(() => {
+    focusAfterClose(() => {
       const trigger = pasteTrigger.current;
-      (trigger?.isConnected ? trigger : heading.current)?.focus({ preventScroll: true });
+      return trigger?.isConnected ? trigger : heading.current;
     });
   }
 

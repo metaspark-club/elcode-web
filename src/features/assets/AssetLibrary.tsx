@@ -6,6 +6,7 @@ import { useApiClient } from '../../api/ApiProvider';
 import { assetsKey, setAssetArchived, useAssets, type SourceFile } from '../../api/assets';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { Button } from '../../components/Button/Button';
+import { useFocusAfterClose } from '../../components/Dialog/useFocusAfterClose';
 import { EmptyState } from '../../components/EmptyState/EmptyState';
 import { Icon } from '../../components/Icon/Icon';
 import { PageHeader } from '../../components/PageHeader/PageHeader';
@@ -99,6 +100,7 @@ function BrandAssetLibrary({ brandId, brandSlug }: { brandId: string; brandSlug:
   const collectionControl = useRef<HTMLSelectElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const [dialog, setDialog] = useState<SourceFile | 'add' | null>(null);
+  const focusAfterClose = useFocusAfterClose(dialog !== null);
   const [search, setSearch] = useState('');
   const [selection, setSelection] = useState<string[]>([]);
   const [selectionScope, setSelectionScope] = useState(params.toString());
@@ -152,10 +154,7 @@ function BrandAssetLibrary({ brandId, brandSlug }: { brandId: string; brandSlug:
   function close(removed = false) {
     const button = trigger.current;
     setDialog(null);
-    requestAnimationFrame(() => {
-      const destination = !removed && button?.isConnected ? button : addButton.current;
-      destination?.focus({ preventScroll: true });
-    });
+    focusAfterClose(() => (!removed && button?.isConnected ? button : addButton.current));
   }
 
   async function changeSelected() {
