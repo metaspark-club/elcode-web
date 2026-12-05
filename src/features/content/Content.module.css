@@ -1,0 +1,312 @@
+/* Content studio: the post list and the brief page (DS §17.1–17.2). */
+
+.posts {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ink);
+  background: var(--surface);
+  list-style: none;
+}
+.post {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-8) var(--space-24);
+  padding: var(--space-20) var(--space-24);
+}
+.post + .post {
+  border-block-start: 1px solid var(--grid-line);
+}
+.post:hover {
+  background: var(--table-row-hover);
+}
+.postName {
+  font-size: var(--type-section-size);
+  line-height: var(--type-section-line);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.postName a {
+  color: inherit;
+  text-decoration: none;
+}
+.postName a:hover {
+  text-decoration: underline;
+}
+.postName a:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--type-helper-size);
+  line-height: var(--type-helper-line);
+}
+.postStatus {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  justify-self: end;
+}
+
+/* Brief status badges reuse the semantic state colours. */
+.badge {
+  display: inline-block;
+  max-inline-size: 100%;
+  padding: 0 var(--space-8);
+  border: 1px solid var(--review-border);
+  background: var(--review-bg);
+  color: var(--review-ink);
+  font-size: var(--type-helper-size);
+  line-height: var(--type-button-line);
+}
+.badge[data-complete='true'] {
+  border-color: var(--confirmed-border);
+  background: var(--confirmed-bg);
+  color: var(--confirmed-ink);
+}
+
+/* Four-stage sequence: the brief is current; later stages unlock in later tasks. */
+.stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-24);
+  margin: 0 0 var(--layout-gap);
+  padding: 0;
+  list-style: none;
+}
+.stage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding-block-end: var(--space-8);
+  border-block-end: 2px solid transparent;
+  color: var(--disabled-ink);
+  font-weight: var(--weight-semibold);
+}
+.stage[aria-current='step'] {
+  border-block-end-color: var(--ink);
+  color: var(--ink);
+}
+.marker {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 21px;
+  block-size: 21px;
+  border: 1px solid currentcolor;
+  font-size: var(--type-helper-size);
+  line-height: 1;
+}
+.stage[aria-current='step'] .marker {
+  border-color: var(--ink);
+  background: var(--lime);
+}
+
+.back {
+  display: inline-flex;
+  margin-block-end: var(--space-16);
+  color: var(--ink);
+}
+.back:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr);
+  gap: var(--space-24);
+  align-items: start;
+}
+.card {
+  min-inline-size: 0;
+  padding: var(--layout-card-padding);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.card h2 {
+  font-size: var(--type-section-size);
+  line-height: var(--type-section-line);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-20);
+  margin-block-start: var(--space-24);
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-20);
+}
+.field {
+  display: grid;
+  align-content: start;
+  gap: var(--layout-field-gap);
+  min-inline-size: 0;
+}
+.field label,
+.fixed dt,
+.legend {
+  font-weight: var(--weight-semibold);
+}
+.field :is(select, input) {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--control-height);
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+.field :is(select, input):focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+.field :is(select, input)[aria-invalid='true'] {
+  border-color: var(--conflict-border);
+}
+.field :is(select, input):disabled {
+  border-color: var(--disabled-border);
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
+}
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--type-helper-size);
+  line-height: var(--type-helper-line);
+}
+.fieldError {
+  margin: 0;
+  color: var(--conflict-ink);
+  font-size: var(--type-helper-size);
+  line-height: var(--type-helper-line);
+}
+.fixed {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-20);
+  margin: 0;
+}
+.fixed dd {
+  margin: var(--space-8) 0 0;
+}
+
+.prices {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.legend {
+  padding: 0;
+}
+.priceRow {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(96px, 0.8fr) auto;
+  align-items: end;
+  gap: var(--space-12);
+  margin-block-start: var(--space-16);
+}
+.priceRow + .priceRow {
+  padding-block-start: var(--space-16);
+  border-block-start: 1px solid var(--grid-line);
+}
+.priceError {
+  grid-column: 1 / -1;
+}
+.priceActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  margin-block-start: var(--space-16);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+.dialogActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-12);
+  margin-block-start: var(--space-24);
+}
+.muted {
+  margin: 0;
+  color: var(--muted);
+  line-height: var(--type-description-line);
+}
+.notice {
+  margin: 0;
+  padding: var(--space-16);
+  border: 1px solid var(--conflict-border);
+  background: var(--conflict-bg);
+  color: var(--conflict-ink);
+  overflow-wrap: anywhere;
+}
+.note {
+  margin: var(--space-24) 0 0;
+  padding: var(--space-16);
+  border: 1px solid var(--ink);
+  border-inline-start-width: 4px;
+  background: var(--bg);
+  font-size: var(--type-button-size);
+  line-height: var(--type-body-line);
+}
+.status {
+  display: grid;
+  gap: var(--space-12);
+  margin-block-start: var(--space-16);
+}
+.missingList {
+  margin: 0;
+  padding-inline-start: var(--space-20);
+}
+.dialogBody {
+  display: grid;
+  gap: var(--space-16);
+}
+
+@media (max-width: 1000px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .pair,
+  .fixed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .post {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-16);
+  }
+  .postStatus {
+    grid-row: auto;
+    grid-column: auto;
+    justify-self: start;
+  }
+  .priceRow {
+    grid-template-columns: minmax(0, 1fr) minmax(96px, 0.8fr);
+  }
+  .priceRow .priceItem {
+    grid-column: 1 / -1;
+  }
+  .priceRow > button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
