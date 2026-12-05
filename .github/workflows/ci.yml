@@ -1,10 +1,13 @@
 name: CI
 
+# Minutes are limited on GitHub Free: CI runs on pull requests only (a PR run already tests the
+# merge result), never for Markdown-only changes, and on demand from the Actions tab.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ['**/*.md']
   workflow_call:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -51,31 +54,13 @@ jobs:
           ELCODE_API_DESCRIPTION: elcode-api/openapi/elcode-api.openapi.json
       - run: pnpm build
 
-  e2e:
-    name: Chromium production smoke tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: pnpm
-          registry-url: https://npm.pkg.github.com
-          scope: '@elcode-org'
-      - run: pnpm install --frozen-lockfile
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
-
   stack-e2e:
-    name: Full stack end to end
+    name: Chromium smoke tests and full stack end to end
+    # Heavy job: only after the quick checks pass, and not for draft pull requests.
+    needs: checks
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       DATABASE_URL: postgresql://elcode:local-only-password@127.0.0.1:5432/elcode
@@ -133,6 +118,17 @@ jobs:
           registry-url: https://npm.pkg.github.com
           scope: '@elcode-org'
       - run: pnpm install --frozen-lockfile
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm exec playwright install --with-deps chromium
+      # Before the API starts: the smoke tests mock http://localhost:3000, the app's default.
+      - run: pnpm test:e2e
+        env:
+          VITE_API_BASE_URL: ''
+      - run: pnpm install --frozen-lockfile
         working-directory: elcode-api
       - name: Configure persistent Redis with no eviction
         run: |
@@ -162,8 +158,6 @@ jobs:
         run: |
           curl --fail --silent --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:3000/health/ready
           curl --silent --output /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/v1/operations/ready-check
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e:stack
       - name: Stack diagnostics
         if: failure()
