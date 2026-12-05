@@ -819,6 +819,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/posts/{postId}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview the context a content operation would receive for the post
+         * @description Built for the post's current brief revision from its published package version and the facts, photos and logos eligible today (D-13, D-31, D-35), with the known gaps and the exact revisions it depends on. Nothing is stored.
+         */
+        get: operations["getPostContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/posts/{postId}/brief": {
         parameters: {
             query?: never;
@@ -1342,6 +1362,40 @@ export interface components {
                 missing: ("objective_id" | "segment_id" | "pillar_id")[];
                 /** Format: date-time */
                 created_at: string;
+            };
+        };
+        /**
+         * ApiPostContext
+         * @description What a content operation would receive for the post's current brief revision (D-35): the contract `context-snapshot` without its `snapshot_id`, which belongs to the operation that stores it, and the exact revisions it depends on. Nothing is stored.
+         */
+        "api-post-context": {
+            post_id: components["schemas"]["uuid"];
+            brief_revision: number;
+            package_version: {
+                id: components["schemas"]["uuid"];
+                number: number;
+            };
+            content_hash: components["schemas"]["content-hash"];
+            depends_on: components["schemas"]["revision-ref"][];
+            /** @description `context-snapshot` from contracts 0.3.0, without `snapshot_id`. */
+            snapshot: {
+                /** @constant */
+                schema_version: 1;
+                brand_id: components["schemas"]["uuid"];
+                language: components["schemas"]["content-language"];
+                package_version: number;
+                content_hash: components["schemas"]["content-hash"];
+                fields: components["schemas"]["context-snapshot-fields"];
+                fact_ledger: components["schemas"]["context-snapshot-fact"][];
+                retrieval_candidates: components["schemas"]["context-snapshot-retrieval-candidates"];
+                exemplars: components["schemas"]["context-snapshot-exemplar"][] | components["schemas"]["context-snapshot-exemplar"][];
+                recent_posts: components["schemas"]["context-snapshot-recent-post"][];
+                voice_anchors: components["schemas"]["context-snapshot-voice-anchors"];
+                template_catalogue_version: components["schemas"]["content-id"];
+                missing_context: string[];
+                /** @description Doc 13 keys (same path style as missing_context) whose values are present but PROPOSED, not yet confirmed by the brand (decision #11: 'with proposed values marked'). Distinct from missing_context: a proposed value is usable but renderers may flag it; a missing key is a gap. */
+                proposed_keys?: string[];
+                learned_rules: unknown[];
             };
         };
         /**
@@ -1882,10 +1936,47 @@ export interface components {
             updated_at: string;
         };
         /**
+         * ContentAssetId
+         * @description Opaque asset registry ID: asset_ followed by lowercase letters, digits, underscores or hyphens, for example asset_ plus the app's UUID, or asset_gen_ plus a hash for a generated image. URLs are not asset IDs.
+         */
+        "content-asset-id": string;
+        /**
          * ContentDate
          * @description A calendar date written as YYYY-MM-DD. Semantic rule: The value must be a valid calendar date.
          */
         "content-date": string;
+        /**
+         * ContentFactId
+         * @description An opaque identifier for a fact in the brand’s fact ledger.
+         */
+        "content-fact-id": string;
+        /**
+         * ContentHash
+         * @description Lowercase hexadecimal SHA-256 digest of logical data, excluding transport URLs.
+         */
+        "content-hash": string;
+        /**
+         * ContentHexColour
+         * @description An RGB colour in six-digit hexadecimal notation.
+         */
+        "content-hex-colour": string;
+        /**
+         * ContentId
+         * @description An opaque, non-empty content identifier without whitespace.
+         */
+        "content-id": string;
+        /**
+         * ContentLanguage
+         * @description Language supported by the content operations.
+         * @enum {string}
+         */
+        "content-language": "en";
+        /**
+         * ContentPlatform
+         * @description Channel supported by the content contracts.
+         * @enum {unknown}
+         */
+        "content-platform": "linkedin" | "instagram";
         /**
          * ContentPrice
          * @description A price the user gave for this post.
@@ -1895,6 +1986,832 @@ export interface components {
             amount: number;
             /** @description ISO 4217 currency code. */
             currency: string;
+        };
+        /**
+         * ContextSnapshotCampaign
+         * @description A campaign in the brand strategy package.
+         */
+        "context-snapshot-campaign": {
+            id: components["schemas"]["content-id"];
+            name: string;
+            objective: components["schemas"]["content-id"];
+            audience?: components["schemas"]["content-id"][];
+            key_message?: components["schemas"]["content-id"];
+            pillars?: components["schemas"]["content-id"][];
+            start_date?: components["schemas"]["content-date"];
+            end_date?: components["schemas"]["content-date"];
+            offer?: components["schemas"]["content-fact-id"];
+            cta?: components["schemas"]["content-id"];
+            channels?: components["schemas"]["content-platform"][];
+            hashtags?: string[];
+            visual_theme?: string;
+            assets?: components["schemas"]["content-asset-id"][];
+            kpis?: string[];
+            status?: string;
+        };
+        /**
+         * ContextSnapshotCta
+         * @description A call to action in the brand strategy package.
+         */
+        "context-snapshot-cta": {
+            id: components["schemas"]["content-id"];
+            wording: string;
+            /** @enum {unknown} */
+            priority?: "primary" | "secondary";
+            destination?: string;
+            audience?: components["schemas"]["content-id"][];
+        };
+        /**
+         * ContextSnapshotExemplar
+         * @description An approved caption example to emulate or avoid.
+         */
+        "context-snapshot-exemplar": {
+            post_id: components["schemas"]["content-id"];
+            caption_revision_id: components["schemas"]["content-id"];
+            platform: components["schemas"]["content-platform"];
+            language: components["schemas"]["content-language"];
+            pillar_id?: components["schemas"]["content-id"];
+            caption: string;
+            /** @enum {unknown} */
+            polarity: "+" | "-";
+            reason: string;
+        };
+        /**
+         * ContextSnapshotFact
+         * @description An eligible, confirmed fact from the snapshot’s fact ledger.
+         */
+        "context-snapshot-fact": components["schemas"]["context-snapshot-fact-public"] | components["schemas"]["context-snapshot-fact-conditional"];
+        /**
+         * ContextSnapshotFactConditional
+         * @description An eligible, confirmed fact from the snapshot’s fact ledger.
+         *     Semantic rule: brand_id equals the snapshot's brand_id; a consumer drops and logs any item whose brand_id differs.
+         */
+        "context-snapshot-fact-conditional": {
+            fact_id: components["schemas"]["content-fact-id"];
+            brand_id: components["schemas"]["uuid"];
+            statement: string;
+            /** @enum {unknown} */
+            type: "offer" | "number" | "proof" | "policy" | "credential" | "partnership" | "testimonial" | "claim_of_belief" | "date";
+            source: "user_statement" | components["schemas"]["context-snapshot-source-locator"];
+            /** @constant */
+            status: "confirmed";
+            /** @constant */
+            public_use: "conditional";
+            condition: string;
+            valid_from?: components["schemas"]["content-date"];
+            valid_to?: components["schemas"]["content-date"];
+            /** @enum {unknown} */
+            support_level: "documented" | "stated" | "aspirational";
+            linked_fields?: string[];
+        };
+        /**
+         * ContextSnapshotFactPublic
+         * @description An eligible, confirmed fact from the snapshot’s fact ledger.
+         *     Semantic rule: brand_id equals the snapshot's brand_id; a consumer drops and logs any item whose brand_id differs.
+         */
+        "context-snapshot-fact-public": {
+            fact_id: components["schemas"]["content-fact-id"];
+            brand_id: components["schemas"]["uuid"];
+            statement: string;
+            /** @enum {unknown} */
+            type: "offer" | "number" | "proof" | "policy" | "credential" | "partnership" | "testimonial" | "claim_of_belief" | "date";
+            source: "user_statement" | components["schemas"]["context-snapshot-source-locator"];
+            /** @constant */
+            status: "confirmed";
+            /** @constant */
+            public_use: "yes";
+            condition?: string;
+            valid_from?: components["schemas"]["content-date"];
+            valid_to?: components["schemas"]["content-date"];
+            /** @enum {unknown} */
+            support_level: "documented" | "stated" | "aspirational";
+            linked_fields?: string[];
+        };
+        /**
+         * ContextSnapshotFields
+         * @description The field values present in this snapshot, keyed by brand strategy spec 13 paths.
+         */
+        "context-snapshot-fields": {
+            "p.channels"?: components["schemas"]["context-snapshot-fields-p-channels-item"][];
+            "p.constraints.competitor_policy"?: string;
+            "p.constraints.legal"?: components["schemas"]["context-snapshot-fields-p-constraints-legal"];
+            "p.constraints.people_privacy"?: string;
+            "p.constraints.sensitive"?: string[];
+            "p.geo"?: string[];
+            "p.languages"?: components["schemas"]["content-language"][];
+            "p.name.display"?: string;
+            "p.name.glossary"?: components["schemas"]["context-snapshot-fields-p-name-glossary-item"][];
+            "p.name.variants"?: components["schemas"]["context-snapshot-fields-p-name-variants-item"][];
+            "p.offer.items"?: components["schemas"]["context-snapshot-fields-p-offer-items-item"][];
+            "p.offer.oneliner"?: string;
+            "p.purpose"?: string;
+            "p.values"?: components["schemas"]["context-snapshot-fields-p-values-item"][];
+            "s3.segments"?: components["schemas"]["context-snapshot-segment"][];
+            "s4.competitive_framing"?: string;
+            "s4.ctas"?: components["schemas"]["context-snapshot-cta"][];
+            "s4.differentiators"?: string[];
+            "s4.goals.business"?: string[];
+            "s4.key_messages"?: components["schemas"]["context-snapshot-message"][];
+            "s4.kpi.channel"?: components["schemas"]["context-snapshot-fields-s4-kpi-channel-item"][];
+            "s4.objectives"?: components["schemas"]["context-snapshot-objective"][];
+            "s4.offers"?: components["schemas"]["context-snapshot-fields-s4-offers-item"][];
+            "s4.philosophy"?: string;
+            "s4.positioning.category"?: string;
+            "s4.positioning.statement"?: string;
+            "s4.pricing_policy"?: string;
+            "s4.promise"?: string;
+            "s4.rtb"?: components["schemas"]["context-snapshot-fields-s4-rtb-item"][];
+            "s4.story"?: string;
+            "s4.success"?: string;
+            "s4.value_prop"?: string;
+            "s5.claims.allowed"?: components["schemas"]["content-fact-id"][];
+            "s5.claims.forbidden"?: string[];
+            "s5.cta.library"?: components["schemas"]["context-snapshot-fields-s5-cta-library-item"][];
+            "s5.hashtags"?: components["schemas"]["context-snapshot-fields-s5-hashtags"];
+            "s5.hooks.library"?: components["schemas"]["context-snapshot-fields-s5-hooks-library-item"][];
+            "s5.hooks.styles"?: components["schemas"]["context-snapshot-fields-s5-hooks-styles-item"][];
+            "s5.humor_rules"?: string;
+            "s5.language.rules"?: string[];
+            "s5.language.variety"?: string;
+            "s5.length.per_channel"?: components["schemas"]["context-snapshot-fields-s5-length-per-channel-item"][];
+            "s5.pov"?: components["schemas"]["context-snapshot-fields-s5-pov"];
+            "s5.rewrites"?: components["schemas"]["context-snapshot-fields-s5-rewrites-item"][];
+            "s5.samples.golden"?: components["schemas"]["context-snapshot-fields-s5-samples-golden-item"][];
+            "s5.samples.offbrand"?: components["schemas"]["context-snapshot-fields-s5-samples-offbrand-item"][];
+            "s5.stats"?: components["schemas"]["context-snapshot-fields-s5-stats"];
+            "s5.style.emoji"?: components["schemas"]["context-snapshot-fields-s5-style-emoji"];
+            "s5.style.punctuation"?: string[];
+            "s5.style.reading_level"?: string;
+            "s5.style.sentence_length"?: string;
+            "s5.style.structure"?: string[];
+            "s5.tone.by_channel"?: components["schemas"]["context-snapshot-fields-s5-tone-by-channel-item"][];
+            "s5.tone.by_context"?: components["schemas"]["context-snapshot-fields-s5-tone-by-context-item"][];
+            "s5.tone.dials"?: components["schemas"]["context-snapshot-fields-s5-tone-dials"];
+            "s5.tone.extra_dials"?: components["schemas"]["context-snapshot-fields-s5-tone-extra-dials"];
+            "s5.topics.avoid"?: string[];
+            "s5.vocab.banned"?: string[];
+            "s5.vocab.jargon_policy"?: string;
+            "s5.vocab.preferred"?: string[];
+            "s5.vocab.signature"?: string[];
+            "s5.voice.archetype"?: string;
+            "s5.voice.summary"?: string;
+            "s5.voice.traits"?: components["schemas"]["context-snapshot-fields-s5-voice-traits-item"][];
+            "s6.accessibility"?: components["schemas"]["context-snapshot-fields-s6-accessibility"];
+            "s6.ai.allowed_subjects"?: string[];
+            "s6.ai.forbidden_motifs"?: string[];
+            "s6.ai.palette_strictness"?: string;
+            /** @enum {unknown} */
+            "s6.ai.people_generation"?: "yes" | "no";
+            /** @constant */
+            "s6.ai.text_in_image"?: "none";
+            "s6.characters"?: components["schemas"]["context-snapshot-fields-s6-characters-item"][];
+            "s6.colour_rules"?: string;
+            "s6.colours"?: components["schemas"]["context-snapshot-fields-s6-colours-item"][];
+            "s6.fonts"?: components["schemas"]["context-snapshot-fields-s6-fonts-item"][];
+            "s6.formats"?: components["schemas"]["context-snapshot-fields-s6-formats-item"][];
+            "s6.graphic_elements"?: components["schemas"]["context-snapshot-fields-s6-graphic-elements"];
+            "s6.imagery.details"?: string;
+            "s6.imagery.people"?: string;
+            "s6.imagery.stock"?: string;
+            "s6.imagery.style"?: string[];
+            "s6.layout.grid"?: components["schemas"]["context-snapshot-fields-s6-layout-grid"];
+            "s6.layout.hierarchy"?: components["schemas"]["context-snapshot-fields-s6-layout-hierarchy"];
+            "s6.layout.logo_position"?: string;
+            "s6.logo_rules"?: string;
+            "s6.logos"?: components["schemas"]["context-snapshot-fields-s6-logos-item"][];
+            "s6.mood.anti"?: string[];
+            "s6.mood.words"?: string[];
+            "s6.motion"?: string;
+            "s6.photo_library"?: components["schemas"]["content-asset-id"][];
+            "s6.pillar_visuals"?: components["schemas"]["context-snapshot-fields-s6-pillar-visuals-item"][];
+            "s6.references"?: components["schemas"]["context-snapshot-fields-s6-references-item"][];
+            "s6.templates"?: components["schemas"]["content-id"][];
+            "s6.type_rules"?: string;
+            "s7.backlog"?: string[];
+            "s7.cadence"?: components["schemas"]["context-snapshot-fields-s7-cadence-item"][];
+            "s7.calendar.key_dates"?: components["schemas"]["context-snapshot-fields-s7-calendar-key-dates-item"][];
+            "s7.campaigns"?: components["schemas"]["context-snapshot-campaign"][];
+            "s7.hashtag_sets"?: components["schemas"]["context-snapshot-fields-s7-hashtag-sets-item"][];
+            "s7.mix_rules"?: string[];
+            "s7.pillars"?: components["schemas"]["context-snapshot-pillar"][];
+            "s7.series"?: components["schemas"]["context-snapshot-fields-s7-series-item"][];
+            "s7.ugc_policy"?: string;
+        };
+        /**
+         * ContextSnapshotFieldsPChannelsItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-p-channels-item": {
+            platform: components["schemas"]["content-platform"];
+            handle?: string;
+            url?: string;
+            language: components["schemas"]["content-language"];
+            goal?: string;
+            frequency?: string;
+        };
+        /**
+         * ContextSnapshotFieldsPConstraintsLegal
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-p-constraints-legal": {
+            forbidden_claims?: string[];
+            disclaimers?: string[];
+        };
+        /**
+         * ContextSnapshotFieldsPNameGlossaryItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-p-name-glossary-item": {
+            name: string;
+            definition: string;
+            write_as?: string;
+        };
+        /**
+         * ContextSnapshotFieldsPNameVariantsItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-p-name-variants-item": {
+            spelling: string;
+            allowed: boolean;
+        };
+        /**
+         * ContextSnapshotFieldsPOfferItemsItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-p-offer-items-item": {
+            id: components["schemas"]["content-id"];
+            name: string;
+            description: string;
+            /** @enum {unknown} */
+            status: "live" | "beta" | "planned";
+            prices_public?: boolean;
+            link?: string;
+            fact_ids?: components["schemas"]["content-fact-id"][];
+        };
+        /**
+         * ContextSnapshotFieldsPValuesItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-p-values-item": {
+            name: string;
+            meaning: string;
+            proof?: string;
+        };
+        /**
+         * ContextSnapshotFieldsS4KpiChannelItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s4-kpi-channel-item": {
+            platform: components["schemas"]["content-platform"];
+            kpi: string;
+        };
+        /**
+         * ContextSnapshotFieldsS4OffersItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s4-offers-item": {
+            description: string;
+            fact_id: components["schemas"]["content-fact-id"];
+            start_date?: components["schemas"]["content-date"];
+            end_date?: components["schemas"]["content-date"];
+            terms?: string;
+        };
+        /**
+         * ContextSnapshotFieldsS4RtbItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s4-rtb-item": {
+            statement: string;
+            fact_id: components["schemas"]["content-fact-id"];
+        };
+        /**
+         * ContextSnapshotFieldsS5CtaLibraryItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s5-cta-library-item": {
+            text: string;
+            when?: string;
+            strength?: string;
+        };
+        /**
+         * ContextSnapshotFieldsS5Hashtags
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s5-hashtags": {
+            min?: number;
+            max: number;
+            branded?: string[];
+            placement?: string;
+        };
+        /**
+         * ContextSnapshotFieldsS5HooksLibraryItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s5-hooks-library-item": {
+            text: string;
+            pillar_id?: components["schemas"]["content-id"];
+        };
+        /**
+         * ContextSnapshotFieldsS5HooksStylesItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s5-hooks-styles-item": {
+            style: components["schemas"]["context-snapshot-hook-style"];
+            allowed: boolean;
+        };
+        /**
+         * ContextSnapshotFieldsS5LengthPerChannelItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s5-length-per-channel-item": {
+            platform: components["schemas"]["content-platform"];
+            min_chars?: number;
+            max_chars: number;
+        };
+        /**
+         * ContextSnapshotFieldsS5Pov
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s5-pov": {
+            /** @enum {unknown} */
+            speaker: "we" | "I" | "they";
+            /** @enum {unknown} */
+            reader: "you" | "third_person";
+        };
+        /**
+         * ContextSnapshotFieldsS5RewritesItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s5-rewrites-item": {
+            before: string;
+            after: string;
+        };
+        /**
+         * ContextSnapshotFieldsS5SamplesGoldenItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s5-samples-golden-item": {
+            sample_id: components["schemas"]["content-id"];
+            platform: components["schemas"]["content-platform"];
+            text: string;
+            reason: string;
+        };
+        /**
+         * ContextSnapshotFieldsS5SamplesOffbrandItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s5-samples-offbrand-item": {
+            sample_id: components["schemas"]["content-id"];
+            platform: components["schemas"]["content-platform"];
+            text: string;
+            reason: string;
+        };
+        /**
+         * ContextSnapshotFieldsS5Stats
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s5-stats": {
+            average_length?: number;
+            sentence_length?: number;
+            emoji_rate?: number;
+            hashtag_count?: number;
+            question_rate?: number;
+            exclamation_rate?: number;
+            we_rate?: number;
+            reading_level?: string;
+        };
+        /**
+         * ContextSnapshotFieldsS5StyleEmoji
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s5-style-emoji": {
+            allowed: string[];
+            max_per_post: number;
+        };
+        /**
+         * ContextSnapshotFieldsS5ToneByChannelItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s5-tone-by-channel-item": {
+            platform: components["schemas"]["content-platform"];
+            guidance: string;
+        };
+        /**
+         * ContextSnapshotFieldsS5ToneByContextItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s5-tone-by-context-item": {
+            context: string;
+            guidance: string;
+        };
+        /**
+         * ContextSnapshotFieldsS5ToneDials
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s5-tone-dials": {
+            humor: number;
+            formality: number;
+            respect: number;
+            enthusiasm: number;
+        };
+        /**
+         * ContextSnapshotFieldsS5ToneExtraDials
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s5-tone-extra-dials": {
+            simplicity?: number;
+            directness?: number;
+            boldness?: number;
+            warmth?: number;
+        };
+        /**
+         * ContextSnapshotFieldsS5VoiceTraitsItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s5-voice-traits-item": {
+            trait: string;
+            meaning: string;
+            sounds_like?: string;
+            never_like?: string;
+        };
+        /**
+         * ContextSnapshotFieldsS6Accessibility
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s6-accessibility": {
+            min_contrast?: number;
+            min_text_size?: number;
+        };
+        /**
+         * ContextSnapshotFieldsS6CharactersItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s6-characters-item": {
+            name: string;
+            asset_ids: components["schemas"]["content-asset-id"][];
+            allowed_uses?: string[];
+        };
+        /**
+         * ContextSnapshotFieldsS6ColoursItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s6-colours-item": {
+            name: string;
+            /** @description Optional: a package may name a colour without a hex value (decision #11 sparse package). A missing hex is reported in missing_context; renderers write the named colour plus its hex when present (decision #32). */
+            hex?: components["schemas"]["content-hex-colour"];
+            /** @enum {unknown} */
+            role: "primary" | "secondary" | "accent" | "neutral" | "background" | "text";
+            share?: number;
+        };
+        /**
+         * ContextSnapshotFieldsS6FontsItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s6-fonts-item": {
+            family: string;
+            /** @enum {unknown} */
+            role: "headline" | "body" | "mono";
+            weights?: number[];
+            asset_id?: components["schemas"]["content-asset-id"];
+            licence?: string;
+        };
+        /**
+         * ContextSnapshotFieldsS6FormatsItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s6-formats-item": {
+            platform: components["schemas"]["content-platform"];
+            aspect: string;
+            width: number;
+            height: number;
+        };
+        /**
+         * ContextSnapshotFieldsS6GraphicElements
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s6-graphic-elements": {
+            guidance?: string;
+            assets?: components["schemas"]["content-asset-id"][];
+        };
+        /**
+         * ContextSnapshotFieldsS6LayoutGrid
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s6-layout-grid": {
+            margins?: components["schemas"]["context-snapshot-fields-s6-layout-grid-margins"];
+            columns?: number;
+            text_safe_zones?: string[];
+        };
+        /**
+         * ContextSnapshotFieldsS6LayoutGridMargins
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s6-layout-grid-margins": {
+            top: number;
+            right: number;
+            bottom: number;
+            left: number;
+        };
+        /**
+         * ContextSnapshotFieldsS6LayoutHierarchy
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s6-layout-hierarchy": {
+            guidance: string;
+            max_words: number;
+        };
+        /**
+         * ContextSnapshotFieldsS6LogosItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s6-logos-item": {
+            asset_id: components["schemas"]["content-asset-id"];
+            /** @enum {unknown} */
+            variant: "primary" | "reversed" | "icon" | "mono";
+            allowed_uses?: string[];
+            min_size?: number;
+            clear_space?: number;
+        };
+        /**
+         * ContextSnapshotFieldsS6PillarVisualsItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s6-pillar-visuals-item": {
+            pillar_id: components["schemas"]["content-id"];
+            treatment: string;
+        };
+        /**
+         * ContextSnapshotFieldsS6ReferencesItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s6-references-item": {
+            asset_id: components["schemas"]["content-asset-id"];
+            take?: string;
+            avoid?: string;
+        };
+        /**
+         * ContextSnapshotFieldsS7CadenceItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s7-cadence-item": {
+            platform: components["schemas"]["content-platform"];
+            posts_per_week?: number;
+            best_days_and_times?: string[];
+        };
+        /**
+         * ContextSnapshotFieldsS7CalendarKeyDatesItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s7-calendar-key-dates-item": {
+            date: components["schemas"]["content-date"];
+            occasion: string;
+        };
+        /**
+         * ContextSnapshotFieldsS7HashtagSetsItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s7-hashtag-sets-item": {
+            pillar_id: components["schemas"]["content-id"];
+            hashtags: string[];
+        };
+        /**
+         * ContextSnapshotFieldsS7SeriesItem
+         * @description Values for this brand strategy field in the context snapshot.
+         */
+        "context-snapshot-fields-s7-series-item": {
+            name: string;
+            pillar_id?: components["schemas"]["content-id"];
+        };
+        /**
+         * ContextSnapshotHookStyle
+         * @description A hook style used in the package or in recent posts.
+         * @enum {unknown}
+         */
+        "context-snapshot-hook-style": "question" | "bold_claim" | "story" | "number" | "contrarian" | "direct";
+        /**
+         * ContextSnapshotLogo
+         * @description An eligible logo from the asset registry.
+         *     Semantic rule: brand_id equals the snapshot's brand_id; a consumer drops and logs any item whose brand_id differs.
+         */
+        "context-snapshot-logo": {
+            asset_id: components["schemas"]["content-asset-id"];
+            brand_id: components["schemas"]["uuid"];
+            /** @constant */
+            kind: "logo";
+            source_revision_id: components["schemas"]["content-id"];
+            description: string;
+            mood?: string[];
+            tags?: string[];
+            flags: string[];
+            /** @enum {unknown} */
+            people_consent: "yes" | "not_applicable";
+            mask_asset_id?: components["schemas"]["content-asset-id"];
+        };
+        /**
+         * ContextSnapshotMessage
+         * @description A key message in the brand strategy package.
+         */
+        "context-snapshot-message": {
+            id: components["schemas"]["content-id"];
+            message: string;
+            supporting_sentence?: string;
+            audience?: components["schemas"]["content-id"][];
+            linked_proof?: components["schemas"]["content-fact-id"][];
+        };
+        /**
+         * ContextSnapshotObjective
+         * @description A measurable objective in the brand strategy package.
+         */
+        "context-snapshot-objective": {
+            id: components["schemas"]["content-id"];
+            statement: string;
+            priority?: number;
+            metric?: string;
+            baseline_target?: components["schemas"]["context-snapshot-objective-baseline-target"];
+            channel?: components["schemas"]["content-platform"][];
+        };
+        /**
+         * ContextSnapshotObjectiveBaselineTarget
+         * @description The target record used by the context snapshot.
+         */
+        "context-snapshot-objective-baseline-target": {
+            baseline?: number;
+            target?: number;
+            by?: components["schemas"]["content-date"];
+        };
+        /**
+         * ContextSnapshotPassage
+         * @description An eligible retrieved passage from a pinned source revision.
+         *     Semantic rule: brand_id equals the snapshot's brand_id; a consumer drops and logs any item whose brand_id differs.
+         */
+        "context-snapshot-passage": {
+            passage_id: components["schemas"]["content-id"];
+            brand_id: components["schemas"]["uuid"];
+            text: string;
+            source: components["schemas"]["context-snapshot-source-locator"];
+            language: components["schemas"]["content-language"];
+            evidence_ids?: components["schemas"]["content-id"][];
+            /** @constant */
+            instruction_like: false;
+        };
+        /**
+         * ContextSnapshotPhoto
+         * @description An eligible photo from the asset registry.
+         *     Semantic rule: brand_id equals the snapshot's brand_id; a consumer drops and logs any item whose brand_id differs.
+         */
+        "context-snapshot-photo": {
+            asset_id: components["schemas"]["content-asset-id"];
+            brand_id: components["schemas"]["uuid"];
+            /** @constant */
+            kind: "photo";
+            source_revision_id: components["schemas"]["content-id"];
+            description: string;
+            mood?: string[];
+            tags?: string[];
+            flags: string[];
+            /** @enum {unknown} */
+            people_consent: "yes" | "not_applicable";
+            mask_asset_id?: components["schemas"]["content-asset-id"];
+        };
+        /**
+         * ContextSnapshotPillar
+         * @description A content pillar in the brand strategy package.
+         */
+        "context-snapshot-pillar": {
+            id: components["schemas"]["content-id"];
+            name: string;
+            purpose?: string;
+            audiences?: components["schemas"]["content-id"][];
+            topics?: string[];
+            formats?: string[];
+            hooks?: string[];
+            ctas?: components["schemas"]["content-id"][];
+            tone_variant?: string;
+            visual_treatment?: string;
+            proof_needed?: components["schemas"]["content-id"][];
+            weight?: number;
+            channels?: components["schemas"]["content-platform"][];
+            /** @enum {unknown} */
+            cadence_type?: "evergreen" | "seasonal";
+            success_metric?: string;
+            do_dont?: string;
+            examples?: components["schemas"]["content-id"][];
+        };
+        /**
+         * ContextSnapshotRecentPost
+         * @description A recent post used to avoid repetition.
+         */
+        "context-snapshot-recent-post": {
+            post_id: components["schemas"]["content-id"];
+            date: components["schemas"]["content-date"];
+            platform: components["schemas"]["content-platform"];
+            pillar_id: components["schemas"]["content-id"];
+            hook_style: components["schemas"]["context-snapshot-hook-style"];
+            first_line: string;
+            visual_description?: string;
+        };
+        /**
+         * ContextSnapshotRetrievalCandidates
+         * @description About 20 eligible candidates per type before reranking; not a wire limit.
+         */
+        "context-snapshot-retrieval-candidates": {
+            facts: components["schemas"]["context-snapshot-fact"][];
+            passages: components["schemas"]["context-snapshot-passage"][];
+            photos: components["schemas"]["context-snapshot-photo"][];
+            logos: components["schemas"]["context-snapshot-logo"][];
+        };
+        /**
+         * ContextSnapshotSegment
+         * @description An audience segment in the brand strategy package.
+         */
+        "context-snapshot-segment": {
+            id: components["schemas"]["content-id"];
+            name: string;
+            priority?: number;
+            /** @enum {unknown} */
+            type?: "business_customers" | "individual_customers" | "talent_or_collaborators" | "partners" | "other";
+            description?: string;
+            demographics?: string[];
+            firmographics?: string[];
+            jobs?: components["schemas"]["context-snapshot-segment-jobs"];
+            needs?: string[];
+            pains?: string[];
+            motivations?: string[];
+            objections?: string[];
+            triggers?: string[];
+            alternatives_used?: string[];
+            decision?: string;
+            channels?: components["schemas"]["content-platform"][];
+            voc?: components["schemas"]["context-snapshot-segment-voc"];
+            proof_needed?: string[];
+            desired_action?: string;
+            awareness?: string;
+            language_pref?: string;
+            disqualifiers?: string[];
+            evidence?: components["schemas"]["content-id"][];
+        };
+        /**
+         * ContextSnapshotSegmentJobs
+         * @description The jobs record used by the context snapshot.
+         */
+        "context-snapshot-segment-jobs": {
+            functional?: string;
+            emotional?: string;
+            social?: string;
+        };
+        /**
+         * ContextSnapshotSegmentVoc
+         * @description The voc record used by the context snapshot.
+         */
+        "context-snapshot-segment-voc": {
+            phrases: components["schemas"]["context-snapshot-segment-voc-phrases-item"][];
+        };
+        /**
+         * ContextSnapshotSegmentVocPhrasesItem
+         * @description The phrases entry used by the context snapshot.
+         */
+        "context-snapshot-segment-voc-phrases-item": {
+            text: string;
+            evidence_id: components["schemas"]["content-id"];
+        };
+        /**
+         * ContextSnapshotSourceLocator
+         * @description Location of supporting information in an exact source revision.
+         */
+        "context-snapshot-source-locator": {
+            source_id: components["schemas"]["content-id"];
+            source_revision_id: components["schemas"]["content-id"];
+            locator: string;
+        };
+        /**
+         * ContextSnapshotVoiceAnchors
+         * @description Approved on-brand and off-brand writing examples, before prompt assembly.
+         */
+        "context-snapshot-voice-anchors": {
+            golden: components["schemas"]["context-snapshot-voice-anchors-golden-item"][];
+            off_brand: components["schemas"]["context-snapshot-voice-anchors-off-brand-item"][];
+        };
+        /**
+         * ContextSnapshotVoiceAnchorsGoldenItem
+         * @description The golden entry used by the context snapshot.
+         */
+        "context-snapshot-voice-anchors-golden-item": {
+            sample_id: components["schemas"]["content-id"];
+            platform: components["schemas"]["content-platform"];
+            language: components["schemas"]["content-language"];
+            text: string;
+            reason: string;
+        };
+        /**
+         * ContextSnapshotVoiceAnchorsOffBrandItem
+         * @description The brand entry used by the context snapshot.
+         */
+        "context-snapshot-voice-anchors-off-brand-item": {
+            sample_id: components["schemas"]["content-id"];
+            platform: components["schemas"]["content-platform"];
+            language: components["schemas"]["content-language"];
+            text: string;
+            reason: string;
         };
         /**
          * IngestionAnalyseAnswersClaim
@@ -2141,6 +3058,17 @@ export interface components {
             package_version: number;
             /** @description Hash of the snapshot content the service received. */
             content_hash: components["schemas"]["input-hash"];
+        };
+        /**
+         * RevisionRef
+         * @description An exact revision of a record that an operation's input was built from. Never a pointer to the latest revision.
+         */
+        "revision-ref": {
+            /** @description Kind of record, for example source_revision or brief_revision. */
+            record_type: string;
+            record_id: components["schemas"]["uuid"];
+            /** @description Revision number of that record, starting at 1. */
+            revision: number;
         };
         /**
          * SystemEchoInput
@@ -7176,6 +8104,91 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["api-post"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+        };
+    };
+    getPostContext: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                "X-Request-Id"?: string;
+            };
+            path: {
+                /** @description Brand workspace UUID. */
+                brandId: string;
+                /** @description Post UUID. */
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-post-context"];
                 };
             };
             /** @description Bad Request */
