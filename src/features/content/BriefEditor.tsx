@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useRef, useState, type SubmitEvent } from 'react';
-import { Link, useBlocker } from 'react-router';
+import { Link } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { postQueryKey, useSaveBrief, type Post } from '../../api/posts';
 import type { CustomerAction } from '../../api/settings';
@@ -37,7 +37,15 @@ import styles from './Content.module.css';
 const required: ReadonlySet<RowField> = new Set(['objective_id', 'segment_id', 'pillar_id']);
 
 /** The brief form and its status card; every save is one new brief revision (D-33, D-34). */
-export function BriefEditor({ post }: { post: Post }) {
+export function BriefEditor({
+  post,
+  onContinue,
+  onNavigationWarning,
+}: {
+  post: Post;
+  onContinue: () => void;
+  onNavigationWarning: (warning: string | null) => void;
+}) {
   const id = useId();
   const client = useApiClient();
   const cache = useQueryClient();
@@ -65,17 +73,14 @@ export function BriefEditor({ post }: { post: Post }) {
   const priceProblems = validatePrices(draft.prices);
   const busy = save.isPending || checkingVersion;
 
-  const blocker = useBlocker(changed || save.isPending);
+  const navigationWarning = save.isPending
+    ? 'Your brief is still saving. If you leave now, it may still be saved.'
+    : changed
+      ? 'Your changes to this brief aren’t saved.'
+      : null;
   useEffect(() => {
-    if (!changed && !save.isPending) return;
-    function preventUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-    }
-    window.addEventListener('beforeunload', preventUnload);
-    return () => {
-      window.removeEventListener('beforeunload', preventUnload);
-    };
-  }, [changed, save.isPending]);
+    onNavigationWarning(navigationWarning);
+  }, [navigationWarning, onNavigationWarning]);
 
   function update(patch: Partial<BriefDraft>) {
     setEdits({ draft: { ...draft, ...patch }, base: edits?.base ?? post.brief.revision });
@@ -302,6 +307,9 @@ export function BriefEditor({ post }: { post: Post }) {
             <p className={styles.muted} role="status">
               {saved ? `Saved as revision ${String(post.brief.revision)}.` : ''}
             </p>
+            {saved && post.brief.complete ? (
+              <Button onClick={onContinue}>Continue to caption review</Button>
+            ) : null}
           </div>
           {save.error ? (
             <p role="alert" className={styles.notice}>
@@ -339,8 +347,7 @@ export function BriefEditor({ post }: { post: Post }) {
           </p>
         </div>
         <p className={styles.note}>
-          Saving the brief doesn’t approve anything. You approve the exact caption in the next
-          stage.
+          Open Caption review to write options from the saved brief and approve the exact caption.
         </p>
       </aside>
 
@@ -354,38 +361,6 @@ export function BriefEditor({ post }: { post: Post }) {
             setMove(null);
           }}
         />
-      ) : null}
-      {blocker.state === 'blocked' ? (
-        <Dialog
-          open
-          title="Leave without saving?"
-          onClose={() => {
-            blocker.reset();
-          }}
-        >
-          <p>
-            {save.isPending
-              ? 'Your brief is still saving. If you leave now, it may still be saved.'
-              : 'Your changes to this brief aren’t saved.'}
-          </p>
-          <div className={styles.dialogActions}>
-            <Button
-              onClick={() => {
-                blocker.reset();
-              }}
-            >
-              Stay
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                blocker.proceed();
-              }}
-            >
-              Leave without saving
-            </Button>
-          </div>
-        </Dialog>
       ) : null}
     </div>
   );

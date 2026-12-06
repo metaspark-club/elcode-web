@@ -1,3 +1,4 @@
+import type { CaptionAction, PostCaptions } from '../api/captions';
 import type { Post, SaveBriefInput } from '../api/posts';
 import type { StrategyVersion } from '../api/strategy';
 import { testBrand } from '../features/strategy/testCatalog';
@@ -7,6 +8,9 @@ export interface FakeContentApi {
   posts: Post[];
   versions: StrategyVersion[];
   saves: SaveBriefInput[];
+  captions: Map<string, PostCaptions>;
+  captionActions: CaptionAction[];
+  nextCaptionRun: Pick<NonNullable<PostCaptions['generation']>, 'state' | 'failure' | 'result'>;
   /** The next brief save answers with this error instead. */
   failNextSave: (status: number, code: string, message?: string) => void;
   /** Someone else saves a revision of the post. */
@@ -30,6 +34,31 @@ export function fakeContentApi(versions: StrategyVersion[], posts: Post[] = []):
     posts,
     versions,
     saves: [],
+    captions: new Map(),
+    captionActions: [],
+    nextCaptionRun: {
+      state: 'succeeded',
+      failure: null,
+      result: {
+        candidates: [
+          {
+            id: 'first',
+            title: 'Start with a trial',
+            caption: 'Try a morning session.\nMake time for #Training today.',
+            hashtags: ['training', '#FreeTrial', 'morning'],
+            recommended: true,
+            voice_score: 8,
+            claims: [
+              { text: 'Morning sessions', support: 'Sessions start at 7 am' },
+              { text: 'Try a session', support: null },
+            ],
+          },
+        ],
+        question: null,
+        needs_input: [],
+        warnings: ['Check the trial dates.'],
+      },
+    },
     failNextSave: (status, code, message) => {
       failure = error(status, code, message);
     },
@@ -95,6 +124,70 @@ export function fakeContentApi(versions: StrategyVersion[], posts: Post[] = []):
         };
         api.posts = [post, ...api.posts];
         return Response.json(post, { status: 201 });
+      }
+      const captionMatch = new RegExp(
+        `^${base}/posts/([^/]+)/(captions|caption|caption/approve)$`,
+      ).exec(path);
+      if (captionMatch) {
+        const post = api.posts.find(({ id }) => id === captionMatch[1]);
+        if (!post) return error(404, 'NOT_FOUND');
+        const current = api.captions.get(post.id) ?? {
+          post_state: post.state,
+          brief_revision: post.brief.revision,
+          generation: null,
+          caption: null,
+        };
+        current.brief_revision = post.brief.revision;
+        api.captions.set(post.id, current);
+        if (input.method === 'GET') {
+          if (current.generation?.state === 'queued') {
+            Object.assign(current.generation, api.nextCaptionRun);
+          }
+          return Response.json(current);
+        }
+        if (captionMatch[2] === 'captions') {
+          const body = (await input.json()) as Extract<CaptionAction, { kind: 'generate' }>['body'];
+          api.captionActions.push({ kind: 'generate', body });
+          if (body.expected_brief_revision !== post.brief.revision)
+            return error(409, 'REVISION_CONFLICT');
+          if (!post.brief.complete) return error(400, 'BRIEF_INCOMPLETE');
+          if (current.generation?.state === 'queued' || current.generation?.state === 'running')
+            return error(409, 'CAPTIONS_IN_PROGRESS');
+          current.generation = {
+            operation_id: crypto.randomUUID(),
+            state: 'queued',
+            brief_revision: post.brief.revision,
+            result: null,
+            failure: null,
+          };
+          if (current.caption?.approved) {
+            current.caption.revision += 1;
+            current.caption.approved = false;
+            current.post_state = post.state = 'drafting';
+          }
+          return Response.json(current, { status: 202 });
+        }
+        const body = (await input.json()) as Extract<CaptionAction, { kind: 'save' }>['body'];
+        const revision = current.caption?.revision ?? 0;
+        if (captionMatch[2] === 'caption') {
+          api.captionActions.push({ kind: 'save', body });
+          if (revision !== body.expected_revision) return error(409, 'REVISION_CONFLICT');
+          current.caption = {
+            revision: revision + 1,
+            brief_revision: post.brief.revision,
+            text: body.text,
+            approved: false,
+          };
+        } else {
+          api.captionActions.push({ kind: 'approve', body });
+          if (!current.caption || revision !== body.expected_revision)
+            return error(409, 'REVISION_CONFLICT');
+          current.caption = { ...current.caption, revision: revision + 1, approved: true };
+        }
+        current.post_state = post.state = current.caption.approved
+          ? 'caption_approved'
+          : 'drafting';
+        return Response.json(current);
       }
       const postMatch = new RegExp(`^${base}/posts/([^/]+)(/brief)?$`).exec(path);
       if (postMatch) {

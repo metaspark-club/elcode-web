@@ -1,4 +1,4 @@
-/* Content studio: the post list and the brief page (DS §17.1–17.2). */
+/* Content studio (DS §17.1–17.3). */
 
 .posts {
   display: grid;
@@ -70,7 +70,6 @@
   color: var(--confirmed-ink);
 }
 
-/* Four-stage sequence: the brief is current; later stages unlock in later tasks. */
 .stages {
   display: flex;
   flex-wrap: wrap;
@@ -83,10 +82,24 @@
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  padding-block-end: var(--space-8);
+  min-block-size: var(--control-height);
+  padding: 0 0 var(--space-8);
+  border: 0;
   border-block-end: 2px solid transparent;
-  color: var(--disabled-ink);
+  background: transparent;
+  color: var(--ink);
   font-weight: var(--weight-semibold);
+  text-align: start;
+}
+.stage:disabled {
+  color: var(--disabled-ink);
+}
+.stage:enabled:hover {
+  border-block-end-color: var(--ink);
+}
+.stage:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
 }
 .stage[aria-current='step'] {
   border-block-end-color: var(--ink);
@@ -156,7 +169,7 @@
 .legend {
   font-weight: var(--weight-semibold);
 }
-.field :is(select, input) {
+.field :is(select, input, textarea) {
   inline-size: 100%;
   min-inline-size: 0;
   min-block-size: var(--control-height);
@@ -166,14 +179,14 @@
   background: var(--surface);
   color: var(--ink);
 }
-.field :is(select, input):focus-visible {
+.field :is(select, input, textarea):focus-visible {
   outline: var(--focus-width) solid var(--focus-color);
   outline-offset: var(--focus-offset);
 }
-.field :is(select, input)[aria-invalid='true'] {
+.field :is(select, input, textarea)[aria-invalid='true'] {
   border-color: var(--conflict-border);
 }
-.field :is(select, input):disabled {
+.field :is(select, input, textarea):disabled {
   border-color: var(--disabled-border);
   background: var(--disabled-bg);
   color: var(--disabled-ink);
@@ -280,8 +293,54 @@
   gap: var(--space-16);
 }
 
+.captionReview {
+  display: grid;
+  gap: var(--space-24);
+}
+.captionReview :is(h3, h4) {
+  font-size: var(--type-button-size);
+  line-height: var(--type-button-line);
+}
+.captionReview .note {
+  margin-block-start: 0;
+}
+.captionForm {
+  display: grid;
+  gap: var(--space-16);
+}
+.captionReview textarea {
+  resize: vertical;
+}
+.captionText {
+  min-block-size: 144px;
+}
+.candidates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-24);
+}
+.candidate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+.candidateCopy {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: var(--type-body-size);
+  line-height: var(--type-description-line);
+}
+.candidateAction {
+  margin-block-start: auto;
+}
+
 @media (max-width: 1000px) {
   .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 850px) {
+  .candidates {
     grid-template-columns: minmax(0, 1fr);
   }
 }

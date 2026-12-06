@@ -26,6 +26,10 @@ export function postQueryKey(
   return ['brands', brandId, 'posts', postId];
 }
 
+export function captionsQueryKey(brandId: string, postId: string) {
+  return [...postQueryKey(brandId, postId), 'captions'] as const;
+}
+
 export function usePosts(
   client: ApiClient,
   brandId: string,
@@ -89,7 +93,10 @@ export function useSaveBrief(
       ),
     onSuccess: (post) => {
       cache.setQueryData(postQueryKey(brandId, postId), post);
-      return cache.invalidateQueries({ queryKey: postsQueryKey(brandId), exact: true });
+      return Promise.all([
+        cache.invalidateQueries({ queryKey: postsQueryKey(brandId), exact: true }),
+        cache.invalidateQueries({ queryKey: captionsQueryKey(brandId, postId) }),
+      ]);
     },
     onError: (error) => {
       if (error.status === 409 && error.code === 'REVISION_CONFLICT')
