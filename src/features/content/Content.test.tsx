@@ -107,7 +107,7 @@ it('creates a post on the latest version and opens its brief', async () => {
   );
   expect(screen.getByLabelText('Customer action')).toHaveValue('message');
   expect(screen.getByText('Needs objective, audience group, pillar')).toBeInTheDocument();
-  expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Content brief');
+  expect(screen.getByRole('button', { name: 'Content brief', current: 'step' })).toBeEnabled();
 });
 
 it('loads the brief with row labels and detail lines, and saves the full brief', async () => {
