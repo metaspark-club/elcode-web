@@ -9,6 +9,7 @@ import {
   type EvidenceStatus,
 } from '../../api/ingestion';
 import { Button } from '../../components/Button/Button';
+import { useFocusAfterClose } from '../../components/Dialog/useFocusAfterClose';
 import { EmptyState } from '../../components/EmptyState/EmptyState';
 import { factTypes, optionValue, supportLevels } from '../facts/facts';
 import { EvidenceDialog, type ReviewAction } from './EvidenceDialog';
@@ -235,6 +236,7 @@ export function EvidenceReview({
     ready,
   );
   const [decision, setDecision] = useState<{ action: ReviewAction; item: EvidenceItem }>();
+  const focusAfterClose = useFocusAfterClose(decision !== undefined);
   const [notice, setNotice] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -264,11 +266,9 @@ export function EvidenceReview({
 
   function close(restoreTrigger = true) {
     setDecision(undefined);
-    requestAnimationFrame(() => {
+    focusAfterClose(() => {
       const target = trigger.current;
-      (restoreTrigger && target?.isConnected ? target : heading.current)?.focus({
-        preventScroll: true,
-      });
+      return restoreTrigger && target?.isConnected ? target : heading.current;
     });
   }
 
