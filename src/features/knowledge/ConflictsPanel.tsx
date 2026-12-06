@@ -3,6 +3,7 @@ import { useApiClient } from '../../api/ApiProvider';
 import { useConflicts, useDecideConflict, type FactConflict } from '../../api/knowledge';
 import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
+import { useFocusAfterClose } from '../../components/Dialog/useFocusAfterClose';
 import { KnowledgeCheck } from './KnowledgeCheck';
 import styles from './Knowledge.module.css';
 
@@ -189,6 +190,7 @@ export function ConflictsPanel({ brandId }: { brandId: string }) {
   const query = useConflicts(useApiClient(), brandId);
   const [decision, setDecision] = useState<{ conflict: FactConflict; mode: Decision } | null>(null);
   const [notice, setNotice] = useState('');
+  const focusAfterClose = useFocusAfterClose(decision !== null);
   const heading = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -199,11 +201,9 @@ export function ConflictsPanel({ brandId }: { brandId: string }) {
   function close(message?: string) {
     setDecision(null);
     if (message) setNotice(message);
-    requestAnimationFrame(() => {
-      (message || !trigger.current?.isConnected ? heading.current : trigger.current)?.focus({
-        preventScroll: true,
-      });
-    });
+    focusAfterClose(() =>
+      message || !trigger.current?.isConnected ? heading.current : trigger.current,
+    );
   }
 
   return (
