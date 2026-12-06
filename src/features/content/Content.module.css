@@ -369,3 +369,63 @@
     justify-self: start;
   }
 }
+
+.keptFacts,
+.rewrite {
+  display: grid;
+  gap: var(--space-12);
+  margin-block-start: var(--space-24);
+  padding-block-start: var(--space-24);
+  border-block-start: 1px solid var(--border);
+}
+.keptFacts h3,
+.rewrite h3 {
+  margin: 0;
+}
+.inlineLink {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.inlineLink:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+.quote {
+  overflow-wrap: anywhere;
+}
+.options {
+  display: grid;
+  gap: var(--space-16);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.option {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-16);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-24);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.choice legend {
+  margin-block-end: var(--space-12);
+  padding: 0;
+}
+.choice label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-block-size: var(--control-height);
+}
+.choice input:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}

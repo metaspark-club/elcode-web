@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mockBrands } from './mock-api';
-import { pillarRow, testPost, testVersion } from '../src/test/contentFixtures';
+import { pillarRow, testFact, testPost, testVersion } from '../src/test/contentFixtures';
 import { fakeContentApi, type FakeContentApi } from '../src/test/fakeContentApi';
 
 const headers = {
@@ -9,11 +9,11 @@ const headers = {
   'access-control-allow-headers': 'content-type, x-request-id',
 };
 
-/** Serves the brand's posts and strategy versions from the in-memory content API. */
+/** Serves the brand's posts, facts and strategy versions from the in-memory content API. */
 async function mockContent(page: Page, api: FakeContentApi) {
   await mockBrands(page);
   await page.route(
-    /^http:\/\/localhost:3000\/brands\/[^/]+\/(posts|strategy\/versions)/,
+    /^http:\/\/localhost:3000\/brands\/[^/]+\/(posts|strategy\/versions|facts)/,
     async (route) => {
       const request = route.request();
       if (request.method() === 'OPTIONS') {
@@ -135,3 +135,63 @@ test('fits at 375 px and works with the keyboard', async ({ page }) => {
   await leave.getByRole('button', { name: 'Stay' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Spring trial' })).toBeVisible();
 });
+
+for (const width of [1440, 375]) {
+  test(`reviews captions, rewrites the hook and sees a refused approval at ${String(width)} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const post = testPost({
+      objective_id: 'obj-1',
+      segment_id: 'seg-1',
+      pillar_id: 'pil-1',
+      complete: true,
+      missing: [],
+    });
+    const api = fakeContentApi([testVersion(1)], [post]);
+    api.facts = [testFact('fact-1', 'Sessions start at 7 am')];
+    await mockContent(page, api);
+    await page.goto(`/b/el-os/content-studio/posts/${post.id}`);
+    await page.getByRole('button', { name: 'Caption review' }).click();
+    await page.getByRole('button', { name: 'Write captions' }).click();
+    await page.getByRole('button', { name: 'Use this caption' }).click();
+    await expect(page.getByText('Sessions start at 7 am').last()).toBeVisible();
+    await expect(page.getByText('Approval pending')).toBeVisible();
+
+    // Select the first line, then ask for a rewrite of it.
+    const editor = page.getByLabel('Caption text');
+    await editor.evaluate((element: HTMLTextAreaElement) => {
+      element.setSelectionRange(0, 'Try a morning session.'.length);
+    });
+    await page.getByRole('button', { name: 'Rewrite hook or CTA' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Rewrite hook or CTA' });
+    await expect(dialog.getByLabel('Text to rewrite')).toHaveValue('Try a morning session.');
+    await dialog.getByLabel('What should change?').fill('Warmer, shorter');
+    await dialog.getByRole('button', { name: 'Write options' }).click();
+    await expect(dialog).toBeHidden();
+    const options = page.getByRole('list', { name: 'Rewrite options' });
+    await expect(options.getByRole('listitem').filter({ hasText: 'Mornings are' })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await page.screenshot({
+      path: `test-results/screenshots/caption-rewrite-${String(width)}.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+    await options.getByRole('button', { name: 'Use option 1' }).click();
+    await expect(editor).toHaveValue(/^Mornings are for you\./);
+    await expect(page.getByText(/written for an earlier version of the caption/)).toBeVisible();
+
+    api.refuse.approve = {
+      status: 409,
+      code: 'CLAIM_NOT_ELIGIBLE',
+      message:
+        'This caption states facts that can no longer be used in posts: “Sessions start at 7 am”. Edit the caption, then approve it.',
+    };
+    await page.getByRole('button', { name: 'Approve caption' }).click();
+    await expect(page.getByRole('alert')).toContainText('“Sessions start at 7 am”');
+    api.refuse = {};
+    await page.getByRole('button', { name: 'Approve caption' }).click();
+    await expect(page.getByText('Approved', { exact: true })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+  });
+}

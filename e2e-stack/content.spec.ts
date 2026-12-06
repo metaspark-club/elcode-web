@@ -73,3 +73,50 @@ test('creates a post and saves a complete brief with a price', async ({ page }) 
   await page.getByRole('link', { name: 'All posts' }).click();
   await expect(page.getByRole('list', { name: 'Posts' })).toContainText('Stack brief');
 });
+
+test('writes captions through the mock AI, rewrites the hook and approves the caption', async ({
+  page,
+}) => {
+  const brand = await createTestBrand(client, 'Captions');
+  await publishWithRows(brand.id);
+  await page.goto(`/b/${brand.slug}/content-studio`);
+  await page.getByRole('button', { name: 'New post' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New post' });
+  await dialog.getByLabel('Post name').fill('Stack captions');
+  await dialog.getByRole('button', { name: 'Create post' }).click();
+  await page.getByLabel('Objective').selectOption({ index: 1 });
+  await page.getByLabel('Audience group').selectOption({ index: 1 });
+  await page.getByLabel('Pillar').selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Save brief' }).click();
+  await page.getByRole('button', { name: 'Continue to caption review' }).click();
+
+  await page.getByRole('button', { name: 'Write captions' }).click();
+  await page.getByRole('button', { name: 'Use this caption' }).first().click();
+  await expect(page.getByText('Approval pending')).toBeVisible();
+  const editor = page.getByLabel('Caption text');
+  const saved = await editor.inputValue();
+
+  await page.getByRole('button', { name: 'Rewrite hook or CTA' }).click();
+  const rewrite = page.getByRole('dialog', { name: 'Rewrite hook or CTA' });
+  const hook = await rewrite.getByLabel('Text to rewrite').inputValue();
+  expect(hook.length).toBeGreaterThan(0);
+  await rewrite.getByLabel('What should change?').fill('Make it warmer');
+  await rewrite.getByRole('button', { name: 'Write options' }).click();
+  await expect(rewrite).toBeHidden();
+
+  const options = page.getByRole('list', { name: 'Rewrite options' });
+  const first = options.getByRole('listitem').first();
+  await expect(first).toBeVisible();
+  await options.getByRole('button', { name: 'Use option 1' }).click();
+  await expect(page.getByText(/written for an earlier version of the caption/)).toBeVisible();
+  const applied = await editor.inputValue();
+  expect(applied).not.toBe(saved);
+  expect(applied).not.toContain(hook);
+
+  await page.getByRole('button', { name: 'Approve caption' }).click();
+  await expect(page.getByText('Approved', { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Caption review' }).click();
+  await expect(page.getByText('Approved', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Caption text')).toHaveValue(applied);
+});

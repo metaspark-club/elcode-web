@@ -1,3 +1,4 @@
+import type { Fact } from '../api/facts';
 import type { Post } from '../api/posts';
 import type { StrategyVersion } from '../api/strategy';
 
@@ -102,5 +103,30 @@ export function testPost(overrides: Partial<Post['brief']> = {}, name = 'Spring 
     state: 'drafting',
     created_at: '2026-12-02T10:00:00Z',
     brief,
+  };
+}
+
+/** A confirmed fact; `eligible` says whether it can be used in posts today. */
+export function testFact(id: string, statement: string, eligible = true): Fact {
+  return {
+    id,
+    brand_id: '019a8f00-0000-7000-8000-000000000001',
+    statement,
+    type: 'number',
+    source: 'user_statement',
+    evidence_id: null,
+    needs_recheck: false,
+    status: 'confirmed',
+    public_use: eligible ? 'yes' : 'internal',
+    condition: null,
+    valid_from: null,
+    valid_to: null,
+    support_level: 'stated',
+    linked_fields: [],
+    revision: 1,
+    created_at: '2026-11-24T00:00:00Z',
+    updated_at: '2026-11-24T00:00:00Z',
+    eligible_now: eligible,
+    in_conflict: false,
   };
 }
