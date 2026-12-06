@@ -1,4 +1,5 @@
-import type { CaptionAction, PostCaptions } from '../api/captions';
+import type { CaptionAction, CaptionRewrite, PostCaptions } from '../api/captions';
+import type { Fact } from '../api/facts';
 import type { Post, SaveBriefInput } from '../api/posts';
 import type { StrategyVersion } from '../api/strategy';
 import { testBrand } from '../features/strategy/testCatalog';
@@ -11,6 +12,15 @@ export interface FakeContentApi {
   captions: Map<string, PostCaptions>;
   captionActions: CaptionAction[];
   nextCaptionRun: Pick<NonNullable<PostCaptions['generation']>, 'state' | 'failure' | 'result'>;
+  /** What the next rewrite becomes when it is polled after being queued. */
+  nextRewrite: Pick<CaptionRewrite, 'state' | 'failure' | 'result'>;
+  /** The facts each generated candidate states, kept when it is saved with `candidate`. */
+  candidateFacts: Record<string, string[]>;
+  facts: Fact[];
+  /** These caption requests answer with the given error instead. */
+  refuse: Partial<
+    Record<'generate' | 'apply' | 'approve', { status: number; code: string; message: string }>
+  >;
   /** The next brief save answers with this error instead. */
   failNextSave: (status: number, code: string, message?: string) => void;
   /** Someone else saves a revision of the post. */
@@ -59,6 +69,26 @@ export function fakeContentApi(versions: StrategyVersion[], posts: Post[] = []):
         warnings: ['Check the trial dates.'],
       },
     },
+    nextRewrite: {
+      state: 'succeeded',
+      failure: null,
+      result: {
+        options: [
+          { text: 'Mornings are for you.', why: 'Shorter and warmer.', facts: [] },
+          {
+            text: 'Start at 7 am, done by 8.',
+            why: 'States the class time.',
+            facts: ['Sessions start at 7 am'],
+          },
+          { text: 'Your best hour starts early.', why: 'A softer promise.', facts: [] },
+        ],
+        needs_input: [],
+        warnings: [],
+      },
+    },
+    candidateFacts: { first: ['fact-1'] },
+    facts: [],
+    refuse: {},
     failNextSave: (status, code, message) => {
       failure = error(status, code, message);
     },
@@ -79,6 +109,7 @@ export function fakeContentApi(versions: StrategyVersion[], posts: Post[] = []):
         });
       if (path === '/brands') return Response.json({ brands: [testBrand] });
       const base = `/brands/${testBrand.id}`;
+      if (path === `${base}/facts`) return Response.json({ facts: api.facts });
       if (path === `${base}/strategy/versions`)
         return Response.json({
           versions: [...api.versions].reverse().map(({ id, number, published_at }) => ({
@@ -126,7 +157,7 @@ export function fakeContentApi(versions: StrategyVersion[], posts: Post[] = []):
         return Response.json(post, { status: 201 });
       }
       const captionMatch = new RegExp(
-        `^${base}/posts/([^/]+)/(captions|caption|caption/approve)$`,
+        `^${base}/posts/([^/]+)/(captions|captions/cancel|caption|caption/approve|caption/rewrites|caption/rewrites/([^/]+)/(apply|cancel))$`,
       ).exec(path);
       if (captionMatch) {
         const post = api.posts.find(({ id }) => id === captionMatch[1]);
@@ -136,23 +167,95 @@ export function fakeContentApi(versions: StrategyVersion[], posts: Post[] = []):
           brief_revision: post.brief.revision,
           generation: null,
           caption: null,
+          rewrite: null,
         };
         current.brief_revision = post.brief.revision;
         api.captions.set(post.id, current);
+        const running = (state: string | undefined) => state === 'queued' || state === 'running';
+        const route = captionMatch[2];
         if (input.method === 'GET') {
           if (current.generation?.state === 'queued') {
             Object.assign(current.generation, api.nextCaptionRun);
           }
+          if (current.rewrite?.state === 'queued') Object.assign(current.rewrite, api.nextRewrite);
           return Response.json(current);
         }
-        if (captionMatch[2] === 'captions') {
+        if (route === 'captions/cancel') {
+          api.captionActions.push({ kind: 'cancel' });
+          if (!current.generation) return error(404, 'NOT_FOUND');
+          if (current.generation.state === 'cancelled') return Response.json(current);
+          if (!running(current.generation.state))
+            return error(409, 'OPERATION_FINISHED', 'This request has already finished.');
+          current.generation.state = 'cancelled';
+          return Response.json(current);
+        }
+        const rewriteId = captionMatch[3];
+        if (rewriteId && captionMatch[4] === 'cancel') {
+          api.captionActions.push({ kind: 'cancelRewrite', rewriteId });
+          if (current.rewrite?.id !== rewriteId) return error(404, 'NOT_FOUND');
+          if (current.rewrite.state === 'cancelled') return Response.json(current);
+          if (!running(current.rewrite.state))
+            return error(409, 'OPERATION_FINISHED', 'This request has already finished.');
+          current.rewrite.state = 'cancelled';
+          return Response.json(current);
+        }
+        const revision = current.caption?.revision ?? 0;
+        if (rewriteId) {
+          const body = (await input.json()) as Extract<CaptionAction, { kind: 'apply' }>['body'];
+          api.captionActions.push({ kind: 'apply', rewriteId, body });
+          if (api.refuse.apply) {
+            const { status, code, message } = api.refuse.apply;
+            return error(status, code, message);
+          }
+          const rewrite = current.rewrite;
+          if (rewrite?.id !== rewriteId) return error(404, 'NOT_FOUND');
+          if (!current.caption || revision !== body.expected_revision)
+            return error(409, 'REVISION_CONFLICT');
+          const option = rewrite.result?.options[body.option];
+          if (rewrite.state !== 'succeeded' || rewrite.caption_revision !== revision || !option)
+            return error(409, 'REWRITE_NOT_AVAILABLE', 'These options are not ready.');
+          current.caption = {
+            ...current.caption,
+            revision: revision + 1,
+            text: current.caption.text.replace(rewrite.current_text, () => option.text.trim()),
+            approved: false,
+          };
+          current.post_state = post.state = 'drafting';
+          return Response.json(current);
+        }
+        if (route === 'caption/rewrites') {
+          const body = (await input.json()) as Extract<CaptionAction, { kind: 'rewrite' }>['body'];
+          api.captionActions.push({ kind: 'rewrite', body });
+          if (!current.caption)
+            return error(400, 'NO_CAPTION', 'Save a caption before asking for a rewrite.');
+          if (revision !== body.expected_revision) return error(409, 'REVISION_CONFLICT');
+          if (!current.caption.text.includes(body.current_text))
+            return error(400, 'REWRITE_TARGET_INVALID', 'That text is not in the saved caption.');
+          if (running(current.rewrite?.state))
+            return error(409, 'REWRITE_IN_PROGRESS', 'Options are already being written.');
+          current.rewrite = {
+            id: crypto.randomUUID(),
+            operation_id: crypto.randomUUID(),
+            state: 'queued',
+            caption_revision: revision,
+            field_role: body.field_role,
+            current_text: body.current_text,
+            failure: null,
+            result: null,
+          };
+          return Response.json(current, { status: 202 });
+        }
+        if (route === 'captions') {
           const body = (await input.json()) as Extract<CaptionAction, { kind: 'generate' }>['body'];
           api.captionActions.push({ kind: 'generate', body });
+          if (api.refuse.generate) {
+            const { status, code, message } = api.refuse.generate;
+            return error(status, code, message);
+          }
           if (body.expected_brief_revision !== post.brief.revision)
             return error(409, 'REVISION_CONFLICT');
           if (!post.brief.complete) return error(400, 'BRIEF_INCOMPLETE');
-          if (current.generation?.state === 'queued' || current.generation?.state === 'running')
-            return error(409, 'CAPTIONS_IN_PROGRESS');
+          if (running(current.generation?.state)) return error(409, 'CAPTIONS_IN_PROGRESS');
           current.generation = {
             operation_id: crypto.randomUUID(),
             state: 'queued',
@@ -167,9 +270,8 @@ export function fakeContentApi(versions: StrategyVersion[], posts: Post[] = []):
           }
           return Response.json(current, { status: 202 });
         }
-        const body = (await input.json()) as Extract<CaptionAction, { kind: 'save' }>['body'];
-        const revision = current.caption?.revision ?? 0;
-        if (captionMatch[2] === 'caption') {
+        if (route === 'caption') {
+          const body = (await input.json()) as Extract<CaptionAction, { kind: 'save' }>['body'];
           api.captionActions.push({ kind: 'save', body });
           if (revision !== body.expected_revision) return error(409, 'REVISION_CONFLICT');
           current.caption = {
@@ -177,11 +279,19 @@ export function fakeContentApi(versions: StrategyVersion[], posts: Post[] = []):
             brief_revision: post.brief.revision,
             text: body.text,
             approved: false,
+            fact_ids: body.candidate
+              ? (api.candidateFacts[body.candidate.candidate_id] ?? [])
+              : (current.caption?.fact_ids ?? []),
           };
         } else {
+          const body = (await input.json()) as Extract<CaptionAction, { kind: 'approve' }>['body'];
           api.captionActions.push({ kind: 'approve', body });
           if (!current.caption || revision !== body.expected_revision)
             return error(409, 'REVISION_CONFLICT');
+          if (api.refuse.approve) {
+            const { status, code, message } = api.refuse.approve;
+            return error(status, code, message);
+          }
           current.caption = { ...current.caption, revision: revision + 1, approved: true };
         }
         current.post_state = post.state = current.caption.approved

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useApiClient } from '../../api/ApiProvider';
 import {
   captionsInProgress,
@@ -10,11 +10,14 @@ import {
   type CaptionCandidate,
   type PostCaptions,
 } from '../../api/captions';
+import { factsKey } from '../../api/facts';
 import { captionsQueryKey, type Post } from '../../api/posts';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
 import { missingSentence } from './BriefStatus';
+import { CaptionRewritePanel, type RewriteRun } from './CaptionRewrite';
+import { KeptFacts } from './KeptFacts';
 import styles from './Content.module.css';
 
 const captionLimit = 2200;
@@ -38,7 +41,11 @@ function candidateText(candidate: CaptionCandidate) {
   return [candidate.caption.trim(), additions.join(' ')].filter(Boolean).join('\n\n');
 }
 
-type Replacement = { kind: 'generate' } | { kind: 'candidate'; text: string };
+type Replacement =
+  | { kind: 'generate'; instructions: string }
+  | { kind: 'candidate'; text: string; operationId: string; candidateId: string };
+
+const rewriteKinds = new Set<CaptionAction['kind']>(['rewrite', 'apply', 'cancelRewrite']);
 
 export function Captions({
   post,
@@ -55,9 +62,16 @@ export function Captions({
   const action = useCaptionAction(client, brand.id, post.id);
   const [edits, setEdits] = useState<{ text: string; base: number } | null>(null);
   const [instructions, setInstructions] = useState('');
+  const [answer, setAnswer] = useState('');
+  const captionField = useRef<HTMLTextAreaElement>(null);
   const [replacement, setReplacement] = useState<Replacement | null>(null);
 
-  const { caption = null, generation = null, brief_revision: briefRevision } = query.data ?? {};
+  const {
+    caption = null,
+    generation = null,
+    rewrite = null,
+    brief_revision: briefRevision,
+  } = query.data ?? {};
   const savedText = caption?.text ?? '';
   const text = edits?.text ?? savedText;
   const changed = text !== savedText;
@@ -79,12 +93,21 @@ export function Captions({
     onNavigationWarning(navigationWarning);
   }, [navigationWarning, onNavigationWarning]);
 
-  function run(next: CaptionAction) {
+  function run(next: CaptionAction, onSuccess?: () => void) {
     action.mutate(next, {
       onSuccess: () => {
-        setEdits(null);
+        // Only actions that replace the caption text drop unsaved edits.
+        if (next.kind === 'save' || next.kind === 'approve' || next.kind === 'apply')
+          setEdits(null);
+        if (next.kind === 'generate') {
+          setEdits(null);
+          setAnswer('');
+        }
+        onSuccess?.();
       },
       onError: (error) => {
+        if (next.kind === 'approve' && error.code === 'CLAIM_NOT_ELIGIBLE')
+          void cache.invalidateQueries({ queryKey: factsKey(brand.id) });
         if (next.kind !== 'save' || !isRevisionConflict(error)) return;
         const key = captionsQueryKey(brand.id, post.id);
         const current = cache.getQueryData<PostCaptions>(key);
@@ -100,7 +123,7 @@ export function Captions({
   function replace(next: Replacement) {
     setReplacement(null);
     if (next.kind === 'generate') {
-      const direction = instructions.trim();
+      const direction = next.instructions.trim();
       run({
         kind: 'generate',
         body: {
@@ -109,10 +132,18 @@ export function Captions({
         },
       });
     } else if (next.text.length > captionLimit) {
+      // Too long to save as it is: open it for editing. Saved after editing, it keeps the previous facts.
       action.reset();
       setEdits({ text: next.text, base: revision });
     } else {
-      run({ kind: 'save', body: { expected_revision: revision, text: next.text } });
+      run({
+        kind: 'save',
+        body: {
+          expected_revision: revision,
+          text: next.text,
+          candidate: { operation_id: next.operationId, candidate_id: next.candidateId },
+        },
+      });
     }
   }
 
@@ -124,17 +155,32 @@ export function Captions({
   const failureMessage =
     generation?.failure ||
     (generation?.state === 'cancelled'
-      ? 'Caption writing was cancelled.'
+      ? 'Caption writing was stopped.'
       : 'Caption writing failed.');
+  const actionKind = action.error ? action.variables.kind : null;
   const actionError = action.error
     ? isRevisionConflict(action.error)
-      ? action.variables.kind === 'generate'
+      ? actionKind === 'generate'
         ? 'The saved brief changed. Review the current brief before writing captions again.'
-        : changed
+        : changed && actionKind === 'save'
           ? 'The saved caption changed. Your text is kept. Review it before saving again.'
           : 'The saved caption changed. Review the latest caption and try again.'
       : action.error.message
     : null;
+  const captionsError = actionKind === 'generate' || actionKind === 'cancel' ? actionError : null;
+  const rewriteError = actionKind && rewriteKinds.has(actionKind) ? actionError : null;
+  const formError = actionKind === 'save' || actionKind === 'approve' ? actionError : null;
+  const rewriteRun: RewriteRun = {
+    request: (body, onSent) => {
+      run({ kind: 'rewrite', body: { expected_revision: revision, ...body } }, onSent);
+    },
+    apply: (rewriteId, option) => {
+      run({ kind: 'apply', rewriteId, body: { expected_revision: revision, option } });
+    },
+    stop: (rewriteId) => {
+      run({ kind: 'cancelRewrite', rewriteId });
+    },
+  };
 
   return (
     <section className={styles.captionReview} aria-labelledby={id + '-review'}>
@@ -160,21 +206,70 @@ export function Captions({
             <p className={styles.note}>The brief changed since these options were requested.</p>
           ) : null}
           {writing || (busy && action.variables.kind === 'generate') ? (
-            <p className={styles.muted} role="status">
-              Writing captions. This can take a few minutes.
-            </p>
+            <div className={styles.actions}>
+              <p className={styles.muted} role="status">
+                Writing captions. This can take a few minutes.
+              </p>
+              {writing ? (
+                <Button
+                  disabled={writesDisabled}
+                  onClick={() => {
+                    run({ kind: 'cancel' });
+                  }}
+                >
+                  Stop
+                </Button>
+              ) : null}
+            </div>
           ) : null}
-          {failed ? (
+          {generation?.state === 'failed' ? (
             <p className={styles.notice} role="alert">
               {failureMessage}
             </p>
           ) : null}
-          {actionError && action.variables?.kind === 'generate' ? (
+          {generation?.state === 'cancelled' ? (
+            <p className={styles.note}>{failureMessage}</p>
+          ) : null}
+          {captionsError ? (
             <p className={styles.notice} role="alert">
-              {actionError}
+              {captionsError}
             </p>
           ) : null}
-          {result?.question ? <p>{result.question}</p> : null}
+          {result?.question && post.brief.complete && !writing ? (
+            <form
+              className={styles.captionForm}
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!answer.trim()) return;
+                requestReplacement({ kind: 'generate', instructions: answer });
+              }}
+            >
+              <div className={styles.field}>
+                <label htmlFor={id + '-answer'}>{result.question}</label>
+                <textarea
+                  id={id + '-answer'}
+                  aria-describedby={id + '-answer-hint'}
+                  value={answer}
+                  maxLength={instructionsLimit}
+                  rows={2}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setAnswer(event.currentTarget.value);
+                  }}
+                />
+                <p className={styles.hint} id={id + '-answer-hint'}>
+                  The AI asked this before writing. Your answer is used to write new options.
+                </p>
+              </div>
+              <div className={styles.actions}>
+                <Button type="submit" disabled={writesDisabled || !answer.trim()}>
+                  Answer and write options
+                </Button>
+              </div>
+            </form>
+          ) : result?.question ? (
+            <p>{result.question}</p>
+          ) : null}
           {result?.needs_input.length ? (
             <CaptionList title="Input needed" items={result.needs_input} />
           ) : null}
@@ -193,7 +288,7 @@ export function Captions({
                 className={styles.captionForm}
                 onSubmit={(event) => {
                   event.preventDefault();
-                  requestReplacement({ kind: 'generate' });
+                  requestReplacement({ kind: 'generate', instructions });
                 }}
               >
                 <div className={styles.field}>
@@ -225,7 +320,7 @@ export function Captions({
                   variant="primary"
                   disabled={writesDisabled}
                   onClick={() => {
-                    requestReplacement({ kind: 'generate' });
+                    requestReplacement({ kind: 'generate', instructions: '' });
                   }}
                 >
                   Write captions
@@ -247,7 +342,13 @@ export function Captions({
               candidate={candidate}
               disabled={writesDisabled}
               onUse={() => {
-                requestReplacement({ kind: 'candidate', text: candidateText(candidate) });
+                if (!generation) return;
+                requestReplacement({
+                  kind: 'candidate',
+                  text: candidateText(candidate),
+                  operationId: generation.operation_id,
+                  candidateId: candidate.id,
+                });
               }}
             />
           ))}
@@ -290,6 +391,7 @@ export function Captions({
             <div className={styles.field}>
               <label htmlFor={id + '-caption'}>Caption text</label>
               <textarea
+                ref={captionField}
                 id={id + '-caption'}
                 className={styles.captionText}
                 aria-describedby={
@@ -341,12 +443,34 @@ export function Captions({
               </Button>
               {changed ? <p className={styles.muted}>You have unsaved caption changes.</p> : null}
             </div>
-            {actionError && action.variables?.kind !== 'generate' ? (
+            {formError ? (
               <p className={styles.notice} role="alert">
-                {actionError}
+                {formError}
               </p>
             ) : null}
           </form>
+          {caption ? <KeptFacts factIds={caption.fact_ids} /> : null}
+          {caption ? (
+            <CaptionRewritePanel
+              caption={caption}
+              rewrite={rewrite}
+              disabled={writesDisabled}
+              blockedReason={
+                changed ? 'Save or undo your caption changes before rewriting part of it.' : null
+              }
+              requestError={action.variables?.kind === 'rewrite' ? rewriteError : null}
+              error={action.variables?.kind === 'rewrite' ? null : rewriteError}
+              readSelection={() => {
+                const field = captionField.current;
+                if (!field) return '';
+                return field.value.slice(field.selectionStart, field.selectionEnd);
+              }}
+              onDialogOpen={() => {
+                if (action.variables?.kind === 'rewrite') action.reset();
+              }}
+              run={rewriteRun}
+            />
+          ) : null}
         </section>
       ) : null}
 
