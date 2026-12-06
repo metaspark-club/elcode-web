@@ -57,7 +57,7 @@ test('creates a post, fills in its brief and saves it', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Create post' }).click();
 
   await expect(page.getByRole('heading', { level: 1, name: 'Spring trial week' })).toBeVisible();
-  await expect(page.getByRole('listitem').filter({ hasText: 'Content brief' })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Content brief' })).toHaveAttribute(
     'aria-current',
     'step',
   );
