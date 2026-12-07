@@ -49,7 +49,9 @@ test('renders the injected design as a canvas-sized PNG', async ({ page }) => {
   );
 
   await page.goto('/render/design');
-  await expect(page.locator('body')).toHaveAttribute('data-render-state', 'ready');
+  await expect(page.locator('body')).toHaveAttribute('data-render-state', 'ready', {
+    timeout: 15_000,
+  });
   await expect(page.locator('text')).toHaveText('Export render');
   const poster = page.locator('#root > div > svg');
   expect(await poster.boundingBox()).toEqual({ x: 0, y: 0, width, height });

@@ -115,6 +115,16 @@ export async function loadDesignRender(): Promise<RenderResult> {
   }
 }
 
+function imagePainted(image: SVGImageElement): Promise<unknown> {
+  // Browsers have SVGImageElement.decode(); TypeScript's DOM types and jsdom do not.
+  const { decode } = image as SVGImageElement & { decode?: () => Promise<void> };
+  if (decode) return decode.call(image);
+  return new Promise((resolve, reject) => {
+    image.addEventListener('load', resolve, { once: true });
+    image.addEventListener('error', reject, { once: true });
+  });
+}
+
 function failRender(error: string) {
   document.body.dataset.renderError = error;
   document.body.dataset.renderState = 'failed';
@@ -129,34 +139,29 @@ export function DesignRenderPage() {
     if ('error' in result) failRender(result.error);
     if (!node) return clearRenderState;
 
-    // The SVG can load its image references separately from the preloader.
-    const pending = new Set<EventTarget>(node.querySelectorAll('image'));
+    // The SVG loads its image references separately from the preloader. decode() settles even
+    // when the load event already fired or never fires (images inside masks).
     let frame = 0;
-    function waitForPaint() {
-      frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(() => {
-          document.body.dataset.renderState = 'ready';
-        });
-      });
-    }
-    function onLoad(event: Event) {
-      if (event.target && pending.delete(event.target) && pending.size === 0) waitForPaint();
-    }
-    function onError(event: Event) {
-      if (!event.target || !pending.has(event.target)) return;
-      pending.clear();
-      cancelAnimationFrame(frame);
-      if (node) node.hidden = true;
-      failRender('Could not paint an image');
-    }
+    let cancelled = false;
     node.hidden = false;
-    node.addEventListener('load', onLoad, true);
-    node.addEventListener('error', onError, true);
-    if (pending.size === 0) waitForPaint();
+    void Promise.all(Array.from(node.querySelectorAll('image'), imagePainted)).then(
+      () => {
+        if (cancelled) return;
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => {
+            document.body.dataset.renderState = 'ready';
+          });
+        });
+      },
+      () => {
+        if (cancelled) return;
+        node.hidden = true;
+        failRender('Could not paint an image');
+      },
+    );
 
     return () => {
-      node.removeEventListener('load', onLoad, true);
-      node.removeEventListener('error', onError, true);
+      cancelled = true;
       cancelAnimationFrame(frame);
       clearRenderState();
     };

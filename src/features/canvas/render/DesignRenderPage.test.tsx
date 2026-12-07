@@ -129,7 +129,10 @@ it('decodes assets, lays out text after fonts are ready, and waits two frames af
 
   paintFrame();
   expect(document.body.dataset.renderState).toBeUndefined();
-  fireEvent.load(artwork);
+  await act(async () => {
+    fireEvent.load(artwork);
+    await Promise.resolve();
+  });
   paintFrame();
   expect(document.body.dataset.renderState).toBeUndefined();
   paintFrame();
@@ -218,7 +221,10 @@ it('fails if the SVG cannot load a previously decoded image', async () => {
     if (!artwork) throw new Error('Waiting for the poster image');
     return artwork;
   });
-  fireEvent.error(artwork);
+  await act(async () => {
+    fireEvent.error(artwork);
+    await Promise.resolve();
+  });
   paintFrame();
   paintFrame();
   expect(document.body).toHaveAttribute('data-render-state', 'failed');
