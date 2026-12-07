@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiProvider, createQueryClient } from '../api/ApiProvider';
@@ -11,9 +12,16 @@ const brand = {
   name: 'EL-OS',
   created_at: '2026-11-23T00:00:00Z',
 };
+const settings = {
+  timezone: 'Europe/London',
+  default_customer_action: 'message',
+  revision: 1,
+  updated_at: '2026-11-24T10:00:00Z',
+};
 function setup(
   path: string,
   fetchImpl: typeof fetch = () => Promise.resolve(Response.json({ brands: [brand] })),
+  settingsImpl: () => Promise<Response> = () => Promise.resolve(Response.json(settings)),
 ) {
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
@@ -26,14 +34,7 @@ function setup(
     <ApiProvider
       client={createApiClient('http://api.test', (input, init) =>
         input instanceof Request && input.url.endsWith('/settings')
-          ? Promise.resolve(
-              Response.json({
-                timezone: 'Europe/London',
-                default_customer_action: 'message',
-                revision: 1,
-                updated_at: '2026-11-24T10:00:00Z',
-              }),
-            )
+          ? settingsImpl()
           : fetchImpl(input, init),
       )}
       queryClient={queryClient}
@@ -86,4 +87,53 @@ it('keeps the brand screens when a background refresh of the brands fails', asyn
   expect(queryClient.getQueryState(['brands'])?.status).toBe('error');
   expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
   expect(screen.queryByText('Couldn’t load brands')).not.toBeInTheDocument();
+});
+
+function settingsError() {
+  return Response.json(
+    { error: { code: 'HTTP_ERROR', message: 'Settings are down', request_id: 'r' } },
+    { status: 503 },
+  );
+}
+
+it('waits for the workspace settings before showing a brand screen', async () => {
+  let answer: (response: Response) => void = () => undefined;
+  setup(
+    '/b/el-os',
+    undefined,
+    () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+  );
+  expect(await screen.findByText('Loading workspace settings…')).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Dashboard' })).not.toBeInTheDocument();
+  answer(Response.json(settings));
+  await screen.findByRole('heading', { name: 'Dashboard' });
+});
+
+it('says when the workspace settings fail to load, and recovers with Try again', async () => {
+  let calls = 0;
+  setup('/b/el-os', undefined, () => {
+    calls += 1;
+    return Promise.resolve(calls === 1 ? settingsError() : Response.json(settings));
+  });
+  await screen.findByRole('heading', { name: 'Couldn’t load workspace settings' });
+  expect(screen.getByText('Settings are down')).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Dashboard' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await screen.findByRole('heading', { name: 'Dashboard' });
+});
+
+it('keeps the brand screens when a background refresh of the settings fails', async () => {
+  let calls = 0;
+  const queryClient = setup('/b/el-os', undefined, () => {
+    calls += 1;
+    return Promise.resolve(calls === 1 ? Response.json(settings) : settingsError());
+  });
+  await screen.findByRole('heading', { name: 'Dashboard' });
+  await act(() => queryClient.refetchQueries({ queryKey: ['settings'] }));
+  expect(queryClient.getQueryState(['settings'])?.status).toBe('error');
+  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
+  expect(screen.queryByText('Couldn’t load workspace settings')).not.toBeInTheDocument();
 });

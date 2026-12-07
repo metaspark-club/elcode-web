@@ -1,6 +1,6 @@
 import type { Fact } from '../../api/facts';
 import type { StrategyField } from '../../api/strategy';
-import { dateStatus, factStatuses, hasRestrictedSource, publicUses } from '../facts/facts';
+import { dateStatus, factStatuses, publicUses } from '../facts/facts';
 
 export interface FactChoice {
   id: string;
@@ -38,7 +38,6 @@ export function factNote(fact: Fact | undefined, today: string): string | null {
   const posts = 'The proof stays in the strategy, but it can’t appear in posts';
   if (fact.public_use === 'internal') return `Internal only. ${posts}.`;
   if (fact.needs_recheck) return `This fact is waiting for a re-check. ${posts} until then.`;
-  if (hasRestrictedSource(fact)) return `This fact’s source file is restricted. ${posts}.`;
   const dates = dateStatus(fact, today);
   if (dates === 'Expired') return `This fact has expired. ${posts}.`;
   if (dates === 'Not yet valid') return `This fact is not valid yet. ${posts} until then.`;

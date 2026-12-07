@@ -7,6 +7,7 @@ import { testCatalog } from '../features/strategy/testCatalog';
 import { appRoutes } from './router';
 import { brandPath, screens } from './routes';
 import { brandsQueryKey } from '../api/brands';
+import { settingsKey } from '../api/settings';
 import { ApiProvider, createQueryClient } from '../api/ApiProvider';
 import { createApiClient } from '../api/client';
 
@@ -41,6 +42,12 @@ const brand = {
 function renderShell(path = '/b/el-os') {
   const queryClient = createQueryClient();
   queryClient.setQueryData(brandsQueryKey, [brand]);
+  queryClient.setQueryData(settingsKey, {
+    timezone: 'Europe/London',
+    default_customer_action: 'message',
+    revision: 1,
+    updated_at: '2026-11-24T10:00:00Z',
+  });
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   const result = render(
     <StrictMode>

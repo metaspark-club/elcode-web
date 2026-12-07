@@ -3,11 +3,21 @@ import { assetsKey } from './assets';
 import { unwrap, type ApiClient, type ApiRequestError } from './client';
 import { cacheFact, factsKey } from './facts';
 import { pollIntervalMs } from './polling';
-import { isSourceArchived, type ConfirmEvidence, type EvidenceItem } from './reviewCompatibility';
-import type { components } from './schema.gen';
+import type { components, operations } from './schema.gen';
 
 export type ProcessingFile = components['schemas']['api-processing-file'];
-export type { ConfirmEvidence, EvidenceItem } from './reviewCompatibility';
+export type EvidenceItem = components['schemas']['api-evidence-item'];
+export type ConfirmEvidence =
+  operations['confirmEvidence']['requestBody']['content']['application/json'];
+
+export function isSourceArchived(error: ApiRequestError | null) {
+  return error?.status === 409 && error.code === 'SOURCE_ARCHIVED';
+}
+
+export function isConditionDecisionRequired(error: ApiRequestError | null) {
+  return error?.status === 400 && error.code === 'CONDITION_DECISION_REQUIRED';
+}
+
 export type EvidenceStatus = EvidenceItem['status'];
 type EvidencePage = { items: EvidenceItem[]; next_cursor: string | null };
 type EvidenceList = { status: EvidenceStatus | 'archived'; version: number | null };

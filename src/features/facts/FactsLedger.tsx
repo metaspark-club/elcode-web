@@ -7,6 +7,7 @@ import { Button } from '../../components/Button/Button';
 import { EmptyState } from '../../components/EmptyState/EmptyState';
 import { FactDialog, type FactAction } from './FactDialog';
 import {
+  blockedFromPosts,
   countsAsPublicProof,
   dateStatus,
   factSourceLabel,
@@ -14,7 +15,6 @@ import {
   factTypes,
   formatDate,
   formatAddedDate,
-  hasRestrictedSource,
   optionValue,
   publicUses,
   supportFor,
@@ -75,6 +75,11 @@ function LedgerRow({
             Needs re-check
           </span>
         ) : null}
+        {blockedFromPosts(fact) ? (
+          <span className={styles.badge} data-status="date">
+            Not usable in posts
+          </span>
+        ) : null}
       </td>
       <td>
         {publicUses[fact.public_use]}
@@ -92,11 +97,6 @@ function LedgerRow({
             <span className={styles.detail}>
               <q>{fact.source.quote}</q>
             </span>
-            {hasRestrictedSource(fact) ? (
-              <span className={styles.badge} data-status="date">
-                Source restricted
-              </span>
-            ) : null}
           </>
         )}
         <span className={styles.detail}>
@@ -188,7 +188,7 @@ export function FactsLedger({ brandId }: { brandId: string }) {
   const timeZone = useDisplayTimeZone();
   const today = todayIn(timeZone);
   const visible = status ? facts.data?.filter((fact) => fact.status === status) : facts.data;
-  const publicCount = facts.data?.filter((fact) => countsAsPublicProof(fact, today)).length ?? 0;
+  const publicCount = facts.data?.filter((fact) => countsAsPublicProof(fact)).length ?? 0;
 
   useLayoutEffect(() => {
     if (action || retiring) return;
@@ -292,8 +292,7 @@ export function FactsLedger({ brandId }: { brandId: string }) {
               {publicCount === 1 ? 'publicly usable fact' : 'publicly usable facts'}
             </p>
             <p className={styles.detail}>
-              Counts confirmed facts with eligible sources, valid dates, unconditional public use
-              and factual support.
+              Counts facts usable in posts today with unconditional public use and factual support.
             </p>
           </div>
         ) : null}

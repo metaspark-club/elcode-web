@@ -1,5 +1,4 @@
 import type { TimeZone, CustomerAction } from '../../api/settings';
-export const defaultTimeZone: TimeZone = 'Europe/London';
 export const timeZoneLabels: Record<TimeZone, string> = {
   'Europe/London': 'London (Europe/London)',
   'Europe/Dublin': 'Dublin (Europe/Dublin)',

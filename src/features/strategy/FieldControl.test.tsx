@@ -13,6 +13,7 @@ import type { StrategyField } from '../../api/strategy';
 import { isRow } from './answerValue';
 import { FieldControl, type FieldContext } from './FieldControl';
 import { testQuestion } from './testCatalog';
+import { WorkspaceTimeZone } from '../../test/workspaceTimeZone';
 
 const controls = testQuestion('X1').fields;
 const context = {
@@ -39,7 +40,7 @@ function setup(field: StrategyField, value?: unknown, options = context.referenc
       />
     );
   }
-  render(<Harness />);
+  render(<Harness />, { wrapper: WorkspaceTimeZone });
   return changed;
 }
 function control(key: string) {
@@ -241,7 +242,7 @@ describe('asset picker', () => {
         </ApiProvider>
       );
     }
-    render(<Harness />);
+    render(<Harness />, { wrapper: WorkspaceTimeZone });
     return { changed, retry, fetcher };
   }
   it('lists the brand’s logos and saves the picked id', async () => {
@@ -442,7 +443,7 @@ describe('fact picker', () => {
         </MemoryRouter>
       );
     }
-    render(<Harness />);
+    render(<Harness />, { wrapper: WorkspaceTimeZone });
     return { changed, retry };
   }
 

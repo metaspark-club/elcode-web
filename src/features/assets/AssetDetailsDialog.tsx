@@ -4,6 +4,7 @@ import { useState, type SubmitEvent } from 'react';
 import { Link } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { ApiRequestError } from '../../api/client';
+import { factsKey } from '../../api/facts';
 import {
   assetsKey,
   createAssetRevision,
@@ -101,6 +102,8 @@ export function AssetDetailsDialog({
       }
     } finally {
       await cache.invalidateQueries({ queryKey: assetsKey(brandId) });
+      // The file's facts may change whether they can be used in posts (D-31).
+      void cache.invalidateQueries({ queryKey: factsKey(brandId) });
       setBusy('');
     }
   }
@@ -113,6 +116,8 @@ export function AssetDetailsDialog({
     try {
       const changed = await setAssetArchived(client, brandId, current.id, !current.archived);
       await cache.invalidateQueries({ queryKey: assetsKey(brandId) });
+      // The file's facts may change whether they can be used in posts (D-31).
+      void cache.invalidateQueries({ queryKey: factsKey(brandId) });
       onCollectionChange(changed);
     } catch (failure) {
       setError(uploadError(failure));
