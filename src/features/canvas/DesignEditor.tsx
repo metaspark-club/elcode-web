@@ -225,7 +225,7 @@ function EditorSession({
         closeRestore(true);
         setNotice(`Version ${String(version.number)} restored to the draft.`);
       } else {
-        const { number, caption_revision_id, created_at } = await freezeDesign(
+        const { number, caption_revision_id, created_at, render } = await freezeDesign(
           client,
           target,
           flushed.revision,
@@ -237,7 +237,7 @@ function EditorSession({
             previous && {
               ...previous,
               versions: [
-                { number, caption_revision_id, created_at },
+                { number, caption_revision_id, created_at, render },
                 ...previous.versions.filter((v) => v.number !== number),
               ],
             },

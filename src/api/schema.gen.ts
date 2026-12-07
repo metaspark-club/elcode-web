@@ -1125,7 +1125,7 @@ export interface paths {
         put?: never;
         /**
          * Freeze the current draft as the next immutable design version
-         * @description The draft revision stays the same. Returns 409 REVISION_CONFLICT for a stale draft revision or 409 DESIGN_NOT_EDITABLE when the post cannot be edited.
+         * @description Queues a PNG export and keeps the same draft revision. Returns 409 REVISION_CONFLICT for a stale draft revision or 409 DESIGN_NOT_EDITABLE when the post cannot be edited.
          */
         post: operations["freezeDesignVersion"];
         delete?: never;
@@ -1145,6 +1145,26 @@ export interface paths {
         get: operations["getDesignVersion"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/posts/{postId}/design/versions/{number}/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry a failed PNG export
+         * @description Returns 409 DESIGN_RENDER_NOT_FAILED if the current render is not failed.
+         */
+        post: operations["retryDesignRender"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1450,6 +1470,7 @@ export interface components {
                 number: components["schemas"]["api-design-version"]["number"];
                 caption_revision_id: components["schemas"]["api-design-version"]["caption_revision_id"];
                 created_at: components["schemas"]["api-design-version"]["created_at"];
+                render: components["schemas"]["api-design-render"];
             }[];
         };
         /** ApiDesignGeneration */
@@ -1471,6 +1492,18 @@ export interface components {
             } | null;
         };
         /**
+         * ApiDesignRender
+         * @description Status of the PNG export for a frozen design version.
+         */
+        "api-design-render": {
+            /** @enum {string} */
+            state: "queued" | "running" | "succeeded" | "failed";
+            /** @description Reason for a failed export. */
+            failure: string | null;
+            /** @description Download URL for a successful PNG export. Expires in five minutes. */
+            download_url?: string;
+        } & (unknown & unknown);
+        /**
          * ApiDesignVersion
          * @description An immutable snapshot of a post's design and the caption it was made for.
          */
@@ -1480,6 +1513,7 @@ export interface components {
             caption_revision_id: components["schemas"]["uuid"];
             /** Format: date-time */
             created_at: string;
+            render: components["schemas"]["api-design-render"];
         };
         /**
          * ApiError
@@ -10618,6 +10652,104 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+        };
+    };
+    retryDesignRender: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                "X-Request-Id"?: string;
+            };
+            path: {
+                /** @description Brand workspace UUID. */
+                brandId: string;
+                /** @description Post UUID. */
+                postId: string;
+                /** @description Frozen design version number, starting at 1. */
+                number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-design-render"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
                     "X-Request-Id"?: string;

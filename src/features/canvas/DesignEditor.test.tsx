@@ -77,7 +77,14 @@ function setup({ editor = false, viewer = false } = {}) {
           caption_changed: false,
           draft_revision: 4,
           document: poster(),
-          versions: [{ number: 1, caption_revision_id: captionId, created_at: date }],
+          versions: [
+            {
+              number: 1,
+              caption_revision_id: captionId,
+              created_at: date,
+              render: { state: 'queued', failure: null },
+            },
+          ],
         } satisfies DesignDraft)
       : (null as DesignDraft | null),
     generation: null as DesignGeneration['generation'],
@@ -199,7 +206,12 @@ function setup({ editor = false, viewer = false } = {}) {
       api.freezes.push(body);
       if (body.expected_revision !== api.draft.draft_revision)
         return error(409, 'REVISION_CONFLICT');
-      const version = { number: 2, caption_revision_id: captionId, created_at: date };
+      const version = {
+        number: 2,
+        caption_revision_id: captionId,
+        created_at: date,
+        render: { state: 'queued' as const, failure: null },
+      };
       api.draft = { ...api.draft, versions: [version, ...api.draft.versions] };
       return Response.json({ ...version, document: api.draft.document }, { status: 201 });
     }
