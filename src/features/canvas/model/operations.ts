@@ -7,6 +7,7 @@ import type {
   DesignLayer,
   DesignPolygonProps,
   DesignShapeProps,
+  DesignShadow,
   DesignTextProps,
 } from '@elcode-org/contracts';
 import bboxSchema from '@elcode-org/contracts/schemas/design-bbox.json';
@@ -99,12 +100,28 @@ export function reorderLayer(
     front: last,
     back: 1,
   }[direction];
-  if (index === target) return document;
+  return moveLayerToIndex(document, index, target);
+}
+
+function moveLayerToIndex(document: DesignDocument, index: number, target: number): DesignDocument {
+  const layer = document.layers[index];
+  if (!layer || index === target) return document;
 
   const layers: DesignDocument['layers'] = [...document.layers];
   layers.splice(index, 1);
   layers.splice(target, 0, { ...layer, last_changed_by: 'user' });
   return { ...document, layers };
+}
+
+export function reorderLayerTo(
+  document: DesignDocument,
+  id: string,
+  targetId: string,
+): DesignDocument {
+  const index = document.layers.findIndex((layer) => layer.id === id);
+  const target = document.layers.findIndex((layer) => layer.id === targetId);
+  if (index < 1 || target < 0 || document.layers[index]?.locked) return document;
+  return moveLayerToIndex(document, index, Math.max(1, target));
 }
 
 function normalizeBbox(bbox: DesignBbox, previous: DesignBbox): DesignBbox {
@@ -347,8 +364,15 @@ export function patchLayerProps(
     if (layer.locked) return layer;
     if (layer.type === 'text' && patch.type === 'text') {
       const props = mergeProps(layer.props, patch.props);
-      if (textLayoutKeys.some((key) => layer.props[key] !== props[key])) delete props.lines;
-      if (props.lines && !equalValues(props.lines, layer.props.lines)) {
+      if (
+        !Object.hasOwn(patch.props, 'lines') &&
+        textLayoutKeys.some((key) => layer.props[key] !== props[key])
+      )
+        delete props.lines;
+      if (
+        props.lines &&
+        (props.text !== layer.props.text || !equalValues(props.lines, layer.props.lines))
+      ) {
         const words = (text: string) => text.trim().replace(/\s+/gu, ' ');
         if (words(props.lines.join(' ')) !== words(props.text)) return layer;
       }
@@ -405,6 +429,49 @@ export function setName(
     if (name === undefined) delete renamed.name;
     return renamed;
   });
+}
+
+export function setShadow(document: DesignDocument, id: string, shadow: DesignShadow | undefined) {
+  return updateLayer(document, id, (layer) => {
+    if (layer.locked) return layer;
+    const next = { ...layer, shadow };
+    if (!shadow) delete next.shadow;
+    return next;
+  });
+}
+
+export function setLayersOpacity(
+  document: DesignDocument,
+  ids: readonly string[],
+  opacity: number,
+) {
+  return [...new Set(ids)].reduce((next, id) => {
+    const type = next.layers.find((layer) => layer.id === id)?.type;
+    return type ? patchLayerProps(next, id, { type, props: { opacity } }) : next;
+  }, document);
+}
+
+export function setLayersColour(document: DesignDocument, ids: readonly string[], colour: string) {
+  return [...new Set(ids)].reduce((next, id) => {
+    const layer = next.layers.find((layer) => layer.id === id);
+    if (layer?.type === 'text')
+      return patchLayerProps(next, id, { type: 'text', props: { colour } });
+    if (layer?.type !== 'shape') return next;
+    const { kind, stroke, gradient } = layer.props;
+    return patchLayerProps(next, id, {
+      type: 'shape',
+      props: {
+        fill: colour,
+        ...(kind === 'line' && stroke && { stroke: { ...stroke, colour } }),
+        ...(gradient && {
+          gradient: {
+            ...gradient,
+            stops: gradient.stops.map((stop) => ({ ...stop, colour })) as typeof gradient.stops,
+          },
+        }),
+      },
+    });
+  }, document);
 }
 
 export function replaceAsset(

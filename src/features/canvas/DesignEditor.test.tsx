@@ -105,6 +105,7 @@ function setup({ editor = false, viewer = false } = {}) {
     if (!(input instanceof Request)) throw new Error('Expected a Request');
     const url = new URL(input.url);
     const path = url.pathname;
+    if (path === `${base}/strategy/answers`) return Response.json({ answers: [] });
     if (path === `${base}/files`) {
       return Response.json({
         files: [approvedPhoto, referencePhoto].map((id) => ({
@@ -501,6 +502,36 @@ it('opens a view-only design with no write controls', async () => {
   expect(screen.getByRole('textbox', { name: 'Text content' })).toHaveAttribute('readonly');
   expect(screen.queryByRole('button', { name: 'Save version' })).not.toBeInTheDocument();
   expect(api.saves).toEqual([]);
+});
+
+it('adds, renames, reorders, duplicates, hides, locks and removes a layer', async () => {
+  const { user } = setup({ editor: true });
+  const add = await screen.findByRole('group', { name: 'Add layer' });
+  await user.click(within(add).getByRole('button', { name: 'Ribbon' }));
+  const layers = screen.getByRole('region', { name: 'Layers' });
+  const ribbon = within(layers).getByRole('button', { name: 'Ribbon' });
+  expect(ribbon).toHaveAttribute('aria-pressed', 'true');
+  await user.dblClick(ribbon);
+  const name = within(layers).getByRole('textbox', { name: 'Rename layer' });
+  await user.clear(name);
+  await user.type(name, 'Offer ribbon{Enter}');
+  const handle = within(layers).getByRole('button', { name: 'Reorder Offer ribbon' });
+  await user.click(handle);
+  await user.keyboard('{ArrowDown}');
+  expect(within(layers).getAllByRole('listitem')[1]).toHaveTextContent('Offer ribbon');
+  await user.click(within(layers).getByRole('button', { name: 'Duplicate' }));
+  expect(within(layers).getAllByRole('button', { name: 'Offer ribbon' })).toHaveLength(2);
+  await user.click(within(layers).getByRole('button', { name: 'Hide' }));
+  expect(within(layers).getByRole('button', { name: 'Offer ribbon Hidden' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await user.click(within(layers).getByRole('button', { name: 'Show' }));
+  await user.click(within(layers).getByRole('button', { name: 'Lock' }));
+  expect(within(layers).queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+  await user.click(within(layers).getByRole('button', { name: 'Unlock' }));
+  await user.click(within(layers).getByRole('button', { name: 'Delete' }));
+  expect(within(layers).getAllByRole('button', { name: 'Offer ribbon' })).toHaveLength(1);
 });
 
 it('offers text-only editing on narrow screens', async () => {

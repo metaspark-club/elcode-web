@@ -212,6 +212,25 @@ describe('DesignScene', () => {
     },
   );
 
+  it('paints a line gradient with the configured stroke width', () => {
+    const { document } = artwork();
+    const ellipse = document.layers.find((layer) => layer.id === 'ellipse');
+    const line = document.layers.find((layer) => layer.id === 'line');
+    if (line?.type !== 'shape' || ellipse?.type !== 'shape' || !ellipse.props.gradient)
+      throw new Error('Missing gradient and line fixtures');
+    line.props.gradient = ellipse.props.gradient;
+    const { container } = render(
+      <DesignScene document={document} images={assets} fonts={emptyFonts} />,
+    );
+    const artworkLine = byLayer(container, 'line');
+    const gradient = artworkLine.querySelector('linearGradient');
+    expect(artworkLine.querySelector('line')).toHaveAttribute(
+      'stroke',
+      `url(#${gradient?.id ?? ''})`,
+    );
+    expect(artworkLine.querySelector('line')).toHaveAttribute('stroke-width', '7');
+  });
+
   it('renders stored lines as positioned SVG text and preserves whitespace and case', () => {
     const { document } = artwork();
     const measure = vi.fn(() => 1);

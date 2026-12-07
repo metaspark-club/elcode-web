@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { validate } from '@elcode-org/contracts';
 import type { DesignDraft, saveDesign } from '../src/api/designs';
 import { postDesignPath } from '../src/app/routes';
 import { createShapeLayer } from '../src/features/canvas/model/layers';
@@ -40,6 +41,26 @@ async function mockEditor(page: Page) {
     'access-control-allow-headers': 'content-type, x-request-id',
   };
   await mockBrands(page);
+  await page.route(`http://localhost:3000/brands/${post.brand_id}/strategy/answers`, (route) =>
+    route.fulfill({
+      json: {
+        answers: [
+          {
+            question_id: '6.3',
+            state: 'answered',
+            revision: 1,
+            updated_at: null,
+            value: {
+              's6.colours': [
+                { id: 'accent', name: 'Studio purple', hex: '#6e2abc', role: 'accent' },
+              ],
+            },
+          },
+        ],
+      },
+      headers,
+    }),
+  );
   await page.route(/^http:\/\/localhost:3000\/brands\/[^/]+\/posts/, async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -50,6 +71,7 @@ async function mockEditor(page: Page) {
     if (path === `${design}/draft` && request.method() === 'PUT') {
       const update = request.postDataJSON() as Parameters<typeof saveDesign>[2];
       expect(update.expected_revision).toBe(draft.draft_revision);
+      expect(validate('design-document', update.document)).toEqual({ valid: true });
       draft = {
         ...draft,
         document: update.document as DesignDraft['document'],
@@ -112,5 +134,64 @@ test('rotates a layer, multi-selects, aligns and undoes in the editor', async ({
   await stage.focus();
   await page.keyboard.press('Control+z');
   await expect(squareArt).not.toHaveAttribute('transform', /.+/);
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+});
+
+test('adds a shape, edits its gradient, reorders layers and adds text', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const post = await mockEditor(page);
+  await page.goto(postDesignPath('el-os', post.id));
+  const stage = page.getByRole('group', { name: 'Poster' });
+  const add = page.getByRole('group', { name: 'Add layer' });
+  await add.getByRole('button', { name: 'Rectangle' }).click();
+  await expect(page.getByRole('button', { name: 'Rectangle', exact: true }).last()).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const shape = stage.locator('[data-layer-id="layer_shape"]');
+  await expect(shape.locator('rect')).toHaveAttribute('x', '420');
+  await expect(shape.locator('rect')).toHaveAttribute('y', '595');
+
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  await inspector.getByLabel('Fill type').selectOption('gradient');
+  const angle = inspector.getByRole('spinbutton', { name: 'Gradient angle' });
+  await angle.fill('45');
+  await angle.press('Enter');
+  await inspector.getByText('Stop 1 colour', { exact: true }).click();
+  await inspector.getByRole('button', { name: 'Studio purple (#6e2abc)' }).click();
+  const gradient = shape.locator('linearGradient');
+  await expect(shape.locator('rect')).toHaveAttribute('fill', /^url\(#.+-gradient\)$/);
+  await expect(gradient.locator('stop').first()).toHaveAttribute('stop-color', '#6e2abc');
+  await expect.poll(async () => Number(await gradient.getAttribute('x1'))).toBeCloseTo(440);
+  const area = inspector.getByRole('group', { name: 'Saturation and value' });
+  const areaBox = await area.boundingBox();
+  if (!areaBox) throw new Error('Picker must be visible');
+  await page.mouse.move(areaBox.x + areaBox.width * 0.2, areaBox.y + areaBox.height * 0.2);
+  await page.mouse.down();
+  await page.mouse.move(areaBox.x + areaBox.width * 0.7, areaBox.y + areaBox.height * 0.5, {
+    steps: 4,
+  });
+  await page.mouse.up();
+  await expect(gradient.locator('stop').first()).not.toHaveAttribute('stop-color', '#6e2abc');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(gradient.locator('stop').first()).toHaveAttribute('stop-color', '#6e2abc');
+
+  const layers = page.getByRole('region', { name: 'Layers' });
+  const handle = layers.getByRole('button', { name: 'Reorder Rectangle' });
+  await handle.scrollIntoViewIfNeeded();
+  const from = await handle.boundingBox();
+  const to = await layers.getByRole('button', { name: 'Block', exact: true }).boundingBox();
+  if (!from || !to) throw new Error('Layer rows must be visible');
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect(stage.locator('[data-layer-id]').last()).toHaveAttribute('data-layer-id', 'block');
+
+  await add.getByRole('button', { name: 'Text' }).click();
+  const content = inspector.getByRole('textbox', { name: 'Text content' });
+  await content.fill('A new headline');
+  await content.press('Control+Enter');
+  await expect(stage.locator('[data-layer-id="layer_text"] text')).toHaveText('A new headline');
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 });

@@ -1,11 +1,33 @@
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { queryOptions, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from '../../../api/ApiProvider';
 import { getDesignAssets, type DesignAsset } from '../../../api/designs';
-import { fontKey, loadFonts, type FontLoadResult } from '../layout';
+import { fontKey, loadFonts, type FontRequirement, type FontLoadResult } from '../layout';
 import type { ContentAssetId, DesignDocument } from '../model';
 import { collectSceneResources, type SceneImage } from './sceneResources';
 
 const maxIds = 50;
+
+function fontQuery(
+  brandId: string,
+  font: FontRequirement,
+  getUrl: () => Promise<string | undefined>,
+) {
+  return queryOptions({
+    queryKey: ['brands', brandId, 'design-font', fontKey(font)],
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: false,
+    queryFn: async () => {
+      const url = await getUrl();
+      const loaded = (
+        await loadFonts([font], new Map(font.assetId && url ? [[font.assetId, url]] : []))
+      ).get(fontKey(font));
+      if (!loaded || loaded.status === 'failed')
+        throw new Error(loaded?.error ?? 'Could not load the font.');
+      return loaded;
+    },
+  });
+}
 
 async function imageSize(
   url: string,
@@ -43,6 +65,7 @@ export function useDesignResources(
   candidates: readonly ContentAssetId[] = [],
 ) {
   const client = useApiClient();
+  const cache = useQueryClient();
   const { assetIds, fonts: requirements } = collectSceneResources(document);
   const ids = [...new Set([...assetIds, ...candidates])].sort();
 
@@ -110,19 +133,8 @@ export function useDesignResources(
     queries: requirements.map((font) => {
       const url = font.assetId ? assets.get(font.assetId)?.download_url : undefined;
       return {
-        queryKey: ['brands', brandId, 'design-font', fontKey(font)],
+        ...fontQuery(brandId, font, () => Promise.resolve(url)),
         enabled: !font.assetId || !!url,
-        staleTime: Infinity,
-        gcTime: Infinity,
-        retry: false,
-        queryFn: async () => {
-          const loaded = (
-            await loadFonts([font], new Map(font.assetId && url ? [[font.assetId, url]] : []))
-          ).get(fontKey(font));
-          if (!loaded || loaded.status === 'failed')
-            throw new Error(loaded?.error ?? 'Could not load the font.');
-          return loaded;
-        },
       };
     }),
   });
@@ -140,5 +152,17 @@ export function useDesignResources(
     } else fontsPending = true;
   });
 
-  return { assets, images, fonts, fontsPending, failedFonts: [...failedFonts], links };
+  function prepareFont(font: FontRequirement) {
+    return cache.query(
+      fontQuery(brandId, font, async () => {
+        if (!font.assetId) return undefined;
+        const current = assets.get(font.assetId);
+        if (current) return current.download_url;
+        const result = await getDesignAssets(client, brandId, [font.assetId]);
+        return result.assets.find(({ asset_id }) => asset_id === font.assetId)?.download_url;
+      }),
+    );
+  }
+
+  return { assets, images, fonts, fontsPending, failedFonts: [...failedFonts], links, prepareFont };
 }

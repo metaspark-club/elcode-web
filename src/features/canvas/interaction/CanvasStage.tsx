@@ -3,6 +3,7 @@ import { cssFontFamily } from '../layout/fontRequirement';
 import type { CanvasSnapshot, CanvasStore } from '../store';
 import { setRotation, type DesignLayerText } from '../model';
 import { DesignScene, type DesignSceneProps } from '../render';
+import { AddToolbar } from '../panels/AddToolbar';
 import { transformLayer } from './editLayer';
 import { hitTest, resizeBox } from './geometry';
 import { boxStyle, CanvasSelection } from './CanvasSelection';
@@ -20,6 +21,7 @@ export function CanvasStage({
   snapshot,
   store,
   editable,
+  canAdd,
   desktop,
   inline,
   onOpenText,
@@ -30,6 +32,7 @@ export function CanvasStage({
   snapshot: CanvasSnapshot;
   store: CanvasStore;
   editable: boolean;
+  canAdd: boolean;
   desktop: boolean;
   inline: InlineText | null;
   onOpenText: (layer: DesignLayerText) => void;
@@ -134,6 +137,7 @@ export function CanvasStage({
     <section className={styles.canvas} aria-label="Poster canvas">
       {desktop ? (
         <div className={styles.toolbar}>
+          {canAdd && <AddToolbar store={store} measure={scene.measure} />}
           <label>
             Zoom{' '}
             <select
