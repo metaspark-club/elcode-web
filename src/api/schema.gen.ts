@@ -1000,6 +1000,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/posts/{postId}/design": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a post's design draft and version list */
+        get: operations["getPostDesign"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/posts/{postId}/design/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save the design draft and advance its revision
+         * @description Accepts a format 2 design document up to 200 layers and 512 KB (524,288 UTF-8 bytes). Returns 409 REVISION_CONFLICT for a stale draft revision and 409 DESIGN_NOT_EDITABLE when the post is outside caption approval or design editing.
+         */
+        put: operations["saveDesignDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/posts/{postId}/design/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Freeze the current draft as the next immutable design version
+         * @description The draft revision stays the same. Returns 409 REVISION_CONFLICT for a stale draft revision or 409 DESIGN_NOT_EDITABLE when the post cannot be edited.
+         */
+        post: operations["freezeDesignVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/posts/{postId}/design/versions/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a frozen design version */
+        get: operations["getDesignVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/posts/{postId}/design/versions/{number}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy a frozen version and its caption reference into a new draft revision
+         * @description Returns 409 REVISION_CONFLICT for a stale draft revision or 409 DESIGN_NOT_EDITABLE when the post cannot be edited.
+         */
+        post: operations["restoreDesignVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings": {
         parameters: {
             query?: never;
@@ -1252,6 +1346,34 @@ export interface components {
             message: string;
             /** @description Brand-relative link to the web app view for this action. */
             href: string;
+        };
+        /**
+         * ApiDesignDraft
+         * @description The editable design and the metadata for its immutable versions.
+         */
+        "api-design-draft": {
+            draft_revision: number;
+            document: components["schemas"]["design-document"];
+            caption_revision_id: components["schemas"]["uuid"];
+            /** @description True when the post has no current approved caption or its approved revision differs from the draft's. */
+            caption_changed: boolean;
+            /** @description Frozen design versions, newest first. */
+            versions: {
+                number: components["schemas"]["api-design-version"]["number"];
+                caption_revision_id: components["schemas"]["api-design-version"]["caption_revision_id"];
+                created_at: components["schemas"]["api-design-version"]["created_at"];
+            }[];
+        };
+        /**
+         * ApiDesignVersion
+         * @description An immutable snapshot of a post's design and the caption it was made for.
+         */
+        "api-design-version": {
+            number: number;
+            document: components["schemas"]["design-document"];
+            caption_revision_id: components["schemas"]["uuid"];
+            /** Format: date-time */
+            created_at: string;
         };
         /**
          * ApiError
@@ -3016,6 +3138,258 @@ export interface components {
             language: components["schemas"]["content-language"];
             text: string;
             reason: string;
+        };
+        /**
+         * DesignBbox
+         * @description The pixel position and dimensions of a layer, which may extend beyond the 1080 × 1350 canvas.
+         */
+        "design-bbox": {
+            x: number;
+            y: number;
+            w: number;
+            h: number;
+        };
+        /**
+         * DesignCanvas
+         * @description The fixed-size Instagram canvas and its selected template.
+         */
+        "design-canvas": {
+            /** @constant */
+            w: 1080;
+            /** @constant */
+            h: 1350;
+            /** @constant */
+            format: "instagram_static_4_5";
+            template: components["schemas"]["content-id"];
+        };
+        /**
+         * DesignCrop
+         * @description Crop rectangle in fractions of the source image. Semantic rule: x + w and y + h must each be at most 1.
+         */
+        "design-crop": {
+            x: number;
+            y: number;
+            w: number;
+            h: number;
+        };
+        /**
+         * DesignDocument
+         * @description Editable 1080 × 1350 design in format 2. Layers run back to front and use asset IDs. Semantic rule: There must be exactly one background layer, and it must be the first layer.
+         */
+        "design-document": {
+            /** @constant */
+            schema_version: 2;
+            post_id: components["schemas"]["content-id"];
+            version: number;
+            language: components["schemas"]["content-language"];
+            canvas: components["schemas"]["design-canvas"];
+            tokens_ref: components["schemas"]["content-id"];
+            layers: components["schemas"]["design-layer"][];
+        };
+        /**
+         * DesignGradient
+         * @description Linear fill gradient with its angle in degrees.
+         */
+        "design-gradient": {
+            angle: number;
+            stops: components["schemas"]["design-gradient-stop"][];
+        };
+        /**
+         * DesignGradientStop
+         * @description A colour and opacity at a fractional position along the gradient.
+         */
+        "design-gradient-stop": {
+            offset: number;
+            colour: components["schemas"]["content-hex-colour"];
+            opacity: number;
+        };
+        /**
+         * DesignImageProps
+         * @description Rendering properties for an asset-backed image layer.
+         */
+        "design-image-props": {
+            asset_id: components["schemas"]["content-asset-id"];
+            mask_asset_id?: components["schemas"]["content-asset-id"];
+            /** @enum {unknown} */
+            fit: "cover" | "contain";
+            opacity: number;
+            alt?: string;
+            crop?: components["schemas"]["design-crop"];
+            radius?: number;
+            flip_x?: boolean;
+            flip_y?: boolean;
+        };
+        /**
+         * DesignLayer
+         * @description An editable image, text or shape layer in a design.
+         */
+        "design-layer": components["schemas"]["design-layer-image"] | components["schemas"]["design-layer-text"] | components["schemas"]["design-layer-shape"];
+        /**
+         * DesignLayerImage
+         * @description An editable image layer in a design.
+         */
+        "design-layer-image": {
+            id: components["schemas"]["content-id"];
+            /** @constant */
+            type: "image";
+            /** @enum {unknown} */
+            role: "background" | "logo" | "cutout" | "photo" | "graphic";
+            bbox: components["schemas"]["design-bbox"];
+            props: components["schemas"]["design-image-props"];
+            /** @enum {unknown} */
+            last_changed_by: "ai" | "user" | "system";
+            provenance: components["schemas"]["design-layer-provenance"];
+            name?: string;
+            /** @description Rotation in degrees. Omission means 0 degrees. */
+            rotation?: number;
+            hidden?: boolean;
+            locked?: boolean;
+            shadow?: components["schemas"]["design-shadow"];
+        };
+        /**
+         * DesignLayerProvenance
+         * @description The origin of a layer. For a layer created in the editor, use node user and model deterministic, with seed and prompt set to null and bundle_version set to the bundle used by the design.
+         */
+        "design-layer-provenance": {
+            /** @description Pipeline step ID or user for a layer created in the editor. */
+            node: components["schemas"]["content-id"];
+            model: string;
+            seed: number | null;
+            prompt: string | null;
+            bundle_version: number;
+        };
+        /**
+         * DesignLayerShape
+         * @description An editable shape layer in a design.
+         */
+        "design-layer-shape": {
+            id: components["schemas"]["content-id"];
+            /** @constant */
+            type: "shape";
+            /** @enum {unknown} */
+            role: "background" | "scrim" | "graphic" | "decoration";
+            bbox: components["schemas"]["design-bbox"];
+            props: components["schemas"]["design-shape-props"];
+            /** @enum {unknown} */
+            last_changed_by: "ai" | "user" | "system";
+            provenance: components["schemas"]["design-layer-provenance"];
+            name?: string;
+            /** @description Rotation in degrees. Omission means 0 degrees. */
+            rotation?: number;
+            hidden?: boolean;
+            locked?: boolean;
+            shadow?: components["schemas"]["design-shadow"];
+        };
+        /**
+         * DesignLayerText
+         * @description An editable text layer in a design.
+         */
+        "design-layer-text": {
+            id: components["schemas"]["content-id"];
+            /** @constant */
+            type: "text";
+            /** @enum {unknown} */
+            role: "headline" | "subhead" | "cta" | "tag" | "disclaimer" | "text";
+            bbox: components["schemas"]["design-bbox"];
+            props: components["schemas"]["design-text-props"];
+            /** @enum {unknown} */
+            last_changed_by: "ai" | "user" | "system";
+            provenance: components["schemas"]["design-layer-provenance"];
+            name?: string;
+            /** @description Rotation in degrees. Omission means 0 degrees. */
+            rotation?: number;
+            hidden?: boolean;
+            locked?: boolean;
+            shadow?: components["schemas"]["design-shadow"];
+        };
+        /**
+         * DesignNonPolygonProps
+         * @description Rendering properties for a rectangle, ellipse or line.
+         */
+        "design-non-polygon-props": {
+            fill: components["schemas"]["content-hex-colour"];
+            opacity: number;
+            /** @description Overrides fill when present. The fill field remains required. */
+            gradient?: components["schemas"]["design-gradient"];
+            stroke?: components["schemas"]["design-stroke"];
+            radius?: number;
+            /**
+             * @description Omission means rect.
+             * @enum {unknown}
+             */
+            kind?: "rect" | "ellipse" | "line";
+        };
+        /**
+         * DesignPoint
+         * @description A polygon vertex in fractions of its layer bounding box.
+         */
+        "design-point": {
+            x: number;
+            y: number;
+        };
+        /**
+         * DesignPolygonProps
+         * @description Rendering properties for a polygon.
+         */
+        "design-polygon-props": {
+            fill: components["schemas"]["content-hex-colour"];
+            opacity: number;
+            /** @description Overrides fill when present. The fill field remains required. */
+            gradient?: components["schemas"]["design-gradient"];
+            stroke?: components["schemas"]["design-stroke"];
+            radius?: number;
+            /** @constant */
+            kind: "polygon";
+            points: components["schemas"]["design-point"][];
+        };
+        /**
+         * DesignShadow
+         * @description Layer shadow offsets and blur in canvas units.
+         */
+        "design-shadow": {
+            dx: number;
+            dy: number;
+            blur: number;
+            colour: components["schemas"]["content-hex-colour"];
+            opacity: number;
+        };
+        /**
+         * DesignShapeProps
+         * @description Rendering properties for a shape layer. Points are required exactly when kind is polygon.
+         */
+        "design-shape-props": components["schemas"]["design-non-polygon-props"] | components["schemas"]["design-polygon-props"];
+        /**
+         * DesignStroke
+         * @description Shape outline colour and width in canvas units.
+         */
+        "design-stroke": {
+            colour: components["schemas"]["content-hex-colour"];
+            width: number;
+        };
+        /**
+         * DesignTextProps
+         * @description Rendering properties for a text layer.
+         */
+        "design-text-props": {
+            text: string;
+            font_family: string;
+            font_asset_id?: components["schemas"]["content-asset-id"];
+            font_weight: number;
+            font_size: number;
+            colour: components["schemas"]["content-hex-colour"];
+            /** @enum {unknown} */
+            align: "left" | "center" | "right";
+            line_height?: number;
+            opacity: number;
+            /** @description Computed line breaks. Semantic rule: The lines contain the same words as text in the same order. */
+            lines?: string[];
+            italic?: boolean;
+            letter_spacing?: number;
+            /** @enum {unknown} */
+            text_case?: "none" | "upper";
+            /** @enum {unknown} */
+            valign?: "top" | "middle" | "bottom";
+            autofit?: boolean;
         };
         /**
          * IngestionAnalyseAnswersClaim
@@ -9314,6 +9688,490 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["api-post-captions"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+        };
+    };
+    getPostDesign: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                "X-Request-Id"?: string;
+            };
+            path: {
+                /** @description Brand workspace UUID. */
+                brandId: string;
+                /** @description Post UUID. */
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-design-draft"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+        };
+    };
+    saveDesignDraft: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                "X-Request-Id"?: string;
+            };
+            path: {
+                /** @description Brand workspace UUID. */
+                brandId: string;
+                /** @description Post UUID. */
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The current design draft revision. */
+                    expected_revision: number;
+                    document: components["schemas"]["design-document"];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-design-draft"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+        };
+    };
+    freezeDesignVersion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                "X-Request-Id"?: string;
+            };
+            path: {
+                /** @description Brand workspace UUID. */
+                brandId: string;
+                /** @description Post UUID. */
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The current design draft revision. */
+                    expected_revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-design-version"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+        };
+    };
+    getDesignVersion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                "X-Request-Id"?: string;
+            };
+            path: {
+                /** @description Brand workspace UUID. */
+                brandId: string;
+                /** @description Post UUID. */
+                postId: string;
+                /** @description Frozen design version number, starting at 1. */
+                number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-design-version"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+        };
+    };
+    restoreDesignVersion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                "X-Request-Id"?: string;
+            };
+            path: {
+                /** @description Brand workspace UUID. */
+                brandId: string;
+                /** @description Post UUID. */
+                postId: string;
+                /** @description Frozen design version number, starting at 1. */
+                number: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The current design draft revision. */
+                    expected_revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-design-draft"];
                 };
             };
             /** @description Bad Request */
