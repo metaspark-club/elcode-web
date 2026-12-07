@@ -7,10 +7,24 @@ import {
   hitTest,
   moveBox,
   resizeBox,
+  rotateFromPointer,
+  rotationHandlePosition,
   type ResizeHandle,
 } from './geometry';
 
 const box = { x: 100, y: 200, w: 100, h: 50 };
+
+it.each([
+  [0, 32, false, 32],
+  [0, 32, true, 30],
+  [10, -31, true, -15],
+  [25, 90, false, 115],
+  [12.5, 0, false, 12.5],
+])('rotates %s degrees by %s with snap %s', (original, delta, snap, expected) => {
+  const start = rotationHandlePosition(box, original, 28);
+  const current = rotationHandlePosition(box, original + delta, 28);
+  expect(rotateFromPointer(box, original, start, current, snap)).toBe(expected);
+});
 
 it.each([
   [{ x: 0, y: 0 }, box],

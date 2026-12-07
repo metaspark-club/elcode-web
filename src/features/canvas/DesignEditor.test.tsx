@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -11,6 +11,7 @@ import { testPost, testVersion } from '../../test/contentFixtures';
 import { fakeContentApi } from '../../test/fakeContentApi';
 import type { DesignDocument } from './model';
 import { testDocument } from './testDocument';
+import canvasStyles from './interaction/CanvasStage.module.css';
 
 const captionId = '019a9000-0000-7000-8000-000000000123';
 const date = '2026-12-03T12:00:00Z';
@@ -20,6 +21,10 @@ const approvedPhoto = '019a9000-0000-7000-8000-000000000098';
 const referencePhoto = '019a9000-0000-7000-8000-000000000099';
 
 beforeAll(() => {
+  Object.defineProperties(HTMLElement.prototype, {
+    setPointerCapture: { configurable: true, value: vi.fn() },
+    hasPointerCapture: { configurable: true, value: () => false },
+  });
   Object.defineProperties(HTMLDialogElement.prototype, {
     showModal: {
       configurable: true,
@@ -323,18 +328,132 @@ it('coalesces a pointer drag into one undo step', async () => {
   await waitFor(() => {
     expect(stage).toHaveAttribute('data-editable', 'true');
   });
-  Object.defineProperty(stage, 'setPointerCapture', { value: vi.fn() });
   const cta = stage.querySelector('[data-layer-id="layer_cta"] text');
   expect(cta).toHaveAttribute('x', '100');
   fireEvent.pointerDown(stage, { pointerId: 1, button: 0, clientX: 50, clientY: 160 });
-  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 60, clientY: 160 });
-  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 65, clientY: 160 });
-  fireEvent.pointerUp(stage, { pointerId: 1, clientX: 70, clientY: 160 });
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 60, clientY: 160, altKey: true });
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 65, clientY: 160, altKey: true });
+  fireEvent.pointerUp(stage, { pointerId: 1, clientX: 70, clientY: 160, altKey: true });
   expect(cta).toHaveAttribute('x', '150');
   const undo = screen.getByRole('button', { name: 'Undo' });
   await user.click(undo);
   expect(cta).toHaveAttribute('x', '100');
   expect(undo).toBeDisabled();
+});
+
+it('combines marquee and modifier selection, then drags the group in one undo step', async () => {
+  const { user } = setup({ editor: true });
+  const stage = await screen.findByRole('group', { name: 'Poster' });
+  await waitFor(() => expect(stage).toHaveAttribute('data-editable', 'true'));
+  const layers = within(screen.getByRole('region', { name: 'Layers' }));
+  const cta = layers.getByRole('button', { name: 'Call to action' });
+  const logo = layers.getByRole('button', { name: 'Logo' });
+  const triangle = layers.getByRole('button', { name: 'Triangle' });
+
+  fireEvent.pointerDown(stage, { pointerId: 1, button: 0, clientX: 390, clientY: 250 });
+  fireEvent.pointerUp(stage, { pointerId: 1, clientX: 25, clientY: 500 });
+  expect(logo).toHaveAttribute('aria-pressed', 'true');
+  expect(triangle).toHaveAttribute('aria-pressed', 'true');
+  expect(cta).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(triangle, { shiftKey: true });
+  fireEvent.pointerDown(stage, {
+    pointerId: 2,
+    button: 0,
+    clientX: 60,
+    clientY: 165,
+    ctrlKey: true,
+  });
+  fireEvent.pointerUp(stage, { pointerId: 2, clientX: 60, clientY: 165, ctrlKey: true });
+  expect(triangle).toHaveAttribute('aria-pressed', 'false');
+  expect(cta).toHaveAttribute('aria-pressed', 'true');
+  expect(logo).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryByRole('button', { name: 'Rotate layer' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Distribute horizontally' })).toBeDisabled();
+
+  const ctaArt = stage.querySelector('[data-layer-id="layer_cta"] text');
+  const logoArt = stage.querySelector('[data-layer-id="layer_logo"] clipPath rect');
+  expect(ctaArt).toHaveAttribute('x', '100');
+  expect(logoArt).toHaveAttribute('x', '100');
+  fireEvent.pointerDown(stage, { pointerId: 3, button: 0, clientX: 60, clientY: 165 });
+  fireEvent.pointerUp(stage, { pointerId: 3, clientX: 70, clientY: 181, altKey: true });
+  expect(ctaArt).toHaveAttribute('x', '125');
+  expect(logoArt).toHaveAttribute('x', '125');
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(ctaArt).toHaveAttribute('x', '100');
+  expect(logoArt).toHaveAttribute('x', '100');
+  expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+});
+
+it('previews a rotated layer and live angle once per frame, then saves on release', async () => {
+  const { api, user } = setup({ editor: true });
+  await user.click(await screen.findByRole('button', { name: 'Call to action' }));
+  const handle = await screen.findByRole('button', { name: 'Rotate layer' });
+  const stage = screen.getByRole('group', { name: 'Poster' });
+  const artwork = stage.querySelector('[data-layer-id="layer_cta"]');
+  const frames: FrameRequestCallback[] = [];
+  const request = vi
+    .spyOn(window, 'requestAnimationFrame')
+    .mockImplementation((callback) => frames.push(callback));
+
+  fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 215, clientY: 120 });
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 240, clientY: 129, shiftKey: true });
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 248, clientY: 129, shiftKey: true });
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(artwork).not.toHaveAttribute('transform');
+  act(() => {
+    frames[0]?.(performance.now());
+  });
+  expect(screen.getByLabelText('Current rotation')).toHaveTextContent('30°');
+  expect(artwork).toHaveAttribute('transform', 'rotate(30 537.5 465)');
+  expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+
+  fireEvent.pointerUp(stage, { pointerId: 1, clientX: 248, clientY: 129, shiftKey: true });
+  expect(screen.queryByLabelText('Current rotation')).not.toBeInTheDocument();
+  await waitFor(() => {
+    expect(api.saves).toHaveLength(1);
+  });
+  expect(api.saves[0]?.document.layers.find(({ id }) => id === 'layer_cta')?.rotation).toBe(30);
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(artwork).not.toHaveAttribute('transform');
+});
+
+it('shows a guide while snapping and releases it with Alt during the drag', async () => {
+  setup({ editor: true });
+  const stage = await screen.findByRole('group', { name: 'Poster' });
+  await waitFor(() => expect(stage).toHaveAttribute('data-editable', 'true'));
+  const artwork = stage.querySelector('[data-layer-id="layer_cta"] text');
+  fireEvent.pointerDown(stage, { pointerId: 1, button: 0, clientX: 50, clientY: 160 });
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 37, clientY: 160 });
+  await waitFor(() => expect(artwork).toHaveAttribute('x', '64'));
+  expect(stage.querySelector(`.${String(canvasStyles.guideX)}`)).toBeInTheDocument();
+  fireEvent.keyDown(stage, { key: 'Alt', altKey: true });
+  await waitFor(() => expect(artwork).toHaveAttribute('x', '68'));
+  expect(stage.querySelector(`.${String(canvasStyles.guideX)}`)).not.toBeInTheDocument();
+  fireEvent.pointerUp(stage, { pointerId: 1, clientX: 37, clientY: 160, altKey: true });
+  expect(artwork).toHaveAttribute('x', '68');
+});
+
+it('applies select-all and ordering shortcuts to the eligible selection', async () => {
+  const { user } = setup({ editor: true });
+  const layerList = within(await screen.findByRole('region', { name: 'Layers' }));
+  const logo = layerList.getByRole('button', { name: 'Logo' });
+  await user.click(logo);
+  fireEvent.keyDown(logo, { key: 'a', ctrlKey: true });
+  expect(layerList.getAllByRole('button', { pressed: true })).toHaveLength(3);
+  expect(
+    layerList.getByRole('button', { name: /Editor note/, pressed: false }),
+  ).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Distribute horizontally' })).toBeEnabled();
+  fireEvent.keyDown(logo, { key: '{', code: 'BracketLeft', ctrlKey: true, shiftKey: true });
+  const stage = screen.getByRole('group', { name: 'Poster' });
+  const artOrder = () =>
+    Array.from(stage.querySelectorAll('[data-layer-id]'), (node) =>
+      node.getAttribute('data-layer-id'),
+    );
+  expect(artOrder()).toEqual(['layer_bg', 'layer_triangle', 'layer_cta', 'layer_logo']);
+  expect(layerList.getAllByRole('button')[0]).toHaveAccessibleName(/Editor note/);
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(layerList.getAllByRole('button')[0]).toHaveAccessibleName('Logo');
 });
 
 it('keeps an edit on revision conflict and reloads the latest draft explicitly', async () => {

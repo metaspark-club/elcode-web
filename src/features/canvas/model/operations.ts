@@ -10,10 +10,12 @@ import type {
   DesignTextProps,
 } from '@elcode-org/contracts';
 import bboxSchema from '@elcode-org/contracts/schemas/design-bbox.json';
+import { enclosingBounds, isSelectable, visualBounds, type Point } from './bounds';
 import { equalValues } from './equalValues';
-import { availableLayerId, userProvenance } from './layers';
+import { availableLayerId, unusedLayerId, userProvenance } from './layers';
 
 export type LayerOrder = 'forward' | 'backward' | 'front' | 'back';
+export type LayerAlignment = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
 
 export type LayerPropsPatch =
   | { type: 'image'; props: Partial<DesignImageProps> }
@@ -114,6 +116,182 @@ function normalizeBbox(bbox: DesignBbox, previous: DesignBbox): DesignBbox {
       : Math.min(maximum, Math.max(minimum, Math.round(value) || 0));
   };
   return { x: clamp('x'), y: clamp('y'), w: clamp('w'), h: clamp('h') };
+}
+
+export function selectedLayers(document: DesignDocument, ids: readonly string[]): DesignLayer[] {
+  const selection = new Set(ids);
+  return document.layers.filter((layer) => selection.has(layer.id) && isSelectable(layer));
+}
+
+export function limitTranslation(layers: readonly DesignLayer[], delta: Point): Point {
+  const clamp = (axis: keyof Point) => {
+    const { minimum, maximum } = bboxSchema.properties[axis];
+    let low = -Infinity;
+    let high = Infinity;
+    for (const layer of layers) {
+      low = Math.max(low, minimum - layer.bbox[axis]);
+      high = Math.min(high, maximum - layer.bbox[axis]);
+    }
+    return Math.min(high, Math.max(low, Math.round(delta[axis]) || 0));
+  };
+  return { x: clamp('x'), y: clamp('y') };
+}
+
+function translateLayers(
+  document: DesignDocument,
+  offsets: ReadonlyMap<string, Point>,
+): DesignDocument {
+  let layers: DesignDocument['layers'] | undefined;
+  for (const [index, layer] of document.layers.entries()) {
+    const delta = offsets.get(layer.id);
+    if (!delta) continue;
+    const { bbox } = layer;
+    const next = normalizeBbox({ ...bbox, x: bbox.x + delta.x, y: bbox.y + delta.y }, bbox);
+    if (next.x === bbox.x && next.y === bbox.y) continue;
+    layers ??= [...document.layers];
+    layers[index] = { ...layer, bbox: next, last_changed_by: 'user' };
+  }
+  return layers ? { ...document, layers } : document;
+}
+
+export function moveLayers(
+  document: DesignDocument,
+  ids: readonly string[],
+  delta: Point,
+): DesignDocument {
+  const layers = selectedLayers(document, ids);
+  const offset = limitTranslation(layers, delta);
+  return translateLayers(document, new Map(layers.map(({ id }) => [id, offset])));
+}
+
+export function removeLayers(document: DesignDocument, ids: readonly string[]): DesignDocument {
+  const selection = new Set(selectedLayers(document, ids));
+  if (!selection.size) return document;
+  const [background, ...layers] = document.layers;
+  return { ...document, layers: [background, ...layers.filter((layer) => !selection.has(layer))] };
+}
+
+export function duplicateLayers(document: DesignDocument, ids: readonly string[]) {
+  const selection = new Set(selectedLayers(document, ids));
+  const copies: string[] = [];
+  if (!selection.size) return { document, copies };
+  const used = new Set(document.layers.map(({ id }) => id));
+  const { x, y } = limitTranslation([...selection], { x: 24, y: 24 });
+  const [background, ...layers] = document.layers;
+  const provenance = userProvenance(document);
+  const duplicated = layers.flatMap((layer) => {
+    if (!selection.has(layer)) return [layer];
+    const id = unusedLayerId(used, `${layer.id}_copy`);
+    used.add(id);
+    copies.push(id);
+    const bbox = { ...layer.bbox, x: layer.bbox.x + x, y: layer.bbox.y + y };
+    return [layer, { ...layer, id, bbox, provenance, last_changed_by: 'user' as const }];
+  });
+  return {
+    document: { ...document, layers: [background, ...duplicated] } satisfies DesignDocument,
+    copies,
+  };
+}
+
+export function reorderLayers(
+  document: DesignDocument,
+  ids: readonly string[],
+  direction: LayerOrder,
+): DesignDocument {
+  const selection = new Set(selectedLayers(document, ids));
+  if (!selection.size) return document;
+  const [background, ...original] = document.layers;
+  let layers = [...original];
+  if (direction === 'front' || direction === 'back') {
+    const selected = [...selection];
+    const others = original.filter((layer) => !selection.has(layer));
+    layers = direction === 'front' ? [...others, ...selected] : [...selected, ...others];
+  } else {
+    // Scan against the direction of travel so each layer can cross at most one neighbour.
+    const step = direction === 'forward' ? 1 : -1;
+    for (
+      let index = step > 0 ? layers.length - 2 : 1;
+      index >= 0 && index < layers.length;
+      index -= step
+    ) {
+      const layer = layers[index];
+      const neighbour = layers[index + step];
+      if (layer && neighbour && selection.has(layer) && !selection.has(neighbour)) {
+        layers[index] = neighbour;
+        layers[index + step] = layer;
+      }
+    }
+  }
+  if (layers.every((layer, index) => layer === original[index])) return document;
+  return {
+    ...document,
+    layers: [
+      background,
+      ...layers.map((layer, index) =>
+        selection.has(layer) && original[index] !== layer
+          ? { ...layer, last_changed_by: 'user' as const }
+          : layer,
+      ),
+    ],
+  };
+}
+
+export function alignLayers(
+  document: DesignDocument,
+  ids: readonly string[],
+  alignment: LayerAlignment,
+): DesignDocument {
+  const layers = selectedLayers(document, ids);
+  if (!layers.length) return document;
+  const axis = alignment === 'left' || alignment === 'center' || alignment === 'right' ? 'x' : 'y';
+  const size = axis === 'x' ? 'w' : 'h';
+  const fraction =
+    alignment === 'left' || alignment === 'top'
+      ? 0
+      : alignment === 'center' || alignment === 'middle'
+        ? 0.5
+        : 1;
+  const bounds = layers.length === 1 ? { ...document.canvas, x: 0, y: 0 } : enclosingBounds(layers);
+  const target = bounds[axis] + bounds[size] * fraction;
+  return translateLayers(
+    document,
+    new Map(
+      layers.map((layer) => {
+        const box = visualBounds(layer.bbox, layer.rotation);
+        return [layer.id, { x: 0, y: 0, [axis]: target - box[axis] - box[size] * fraction }];
+      }),
+    ),
+  );
+}
+
+export function distributeLayers(
+  document: DesignDocument,
+  ids: readonly string[],
+  axis: keyof Point,
+): DesignDocument {
+  const layers = selectedLayers(document, ids);
+  if (layers.length < 3) return document;
+  const size = axis === 'x' ? 'w' : 'h';
+  const items = layers.map((layer) => ({
+    id: layer.id,
+    box: visualBounds(layer.bbox, layer.rotation),
+  }));
+  const [first, ...remaining] = items.sort((a, b) => a.box[axis] - b.box[axis]);
+  const last = remaining.pop();
+  if (!first || !last) return document;
+  const total = items.reduce((sum, item) => sum + item.box[size], 0);
+  const gap = (last.box[axis] + last.box[size] - first.box[axis] - total) / (items.length - 1);
+  let position = first.box[axis] + first.box[size] + gap;
+  return translateLayers(
+    document,
+    new Map(
+      remaining.map(({ id, box }) => {
+        const delta = position - box[axis];
+        position += box[size] + gap;
+        return [id, { x: 0, y: 0, [axis]: delta }];
+      }),
+    ),
+  );
 }
 
 export function setBbox(

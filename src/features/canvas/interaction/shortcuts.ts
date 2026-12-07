@@ -1,7 +1,14 @@
 import type { KeyboardEvent } from 'react';
-import { duplicateLayer, removeLayer, setBbox, type DesignLayer } from '../model';
+import {
+  duplicateLayers,
+  isSelectable,
+  moveLayers,
+  removeLayers,
+  reorderLayers,
+  type DesignLayer,
+  type Point,
+} from '../model';
 import type { CanvasStore } from '../store';
-import { moveBox, type Point } from './geometry';
 
 const directions: Record<string, Point> = {
   ArrowLeft: { x: -1, y: 0 },
@@ -25,6 +32,7 @@ export function canvasShortcut(
 
   const key = event.key.toLowerCase();
   const modifier = event.ctrlKey || event.metaKey;
+  const { document, selection } = store.getSnapshot();
   if (modifier && (key === 'z' || key === 'y')) {
     event.preventDefault();
     if (key === 'y' || event.shiftKey) store.redo();
@@ -36,11 +44,16 @@ export function canvasShortcut(
     store.setSelection([]);
     return;
   }
-  if (!selected || selected.hidden || selected.locked) return;
-  const id = selected.id;
+  if (modifier && key === 'a') {
+    event.preventDefault();
+    store.setSelection(document.layers.filter(isSelectable).map(({ id }) => id));
+    return;
+  }
+  if (!selection.length) return;
   if (
     key === 'enter' &&
-    selected.type === 'text' &&
+    selected?.type === 'text' &&
+    isSelectable(selected) &&
     event.target instanceof HTMLElement &&
     !event.target.closest('button, a')
   ) {
@@ -48,25 +61,34 @@ export function canvasShortcut(
     openText(selected);
     return;
   }
-  if (selected.role === 'background') return;
+  const forwards = event.code === 'BracketRight' || key === ']' || key === '}';
+  const backwards = event.code === 'BracketLeft' || key === '[' || key === '{';
+  if (modifier && (forwards || backwards)) {
+    event.preventDefault();
+    const direction = forwards
+      ? event.shiftKey
+        ? 'front'
+        : 'forward'
+      : event.shiftKey
+        ? 'back'
+        : 'backward';
+    store.apply((document) => reorderLayers(document, selection, direction));
+    return;
+  }
   if (modifier && key === 'd') {
     event.preventDefault();
-    const previous = store.getSnapshot().document;
-    store.apply((document) => duplicateLayer(document, id));
-    const index = previous.layers.indexOf(selected);
-    const duplicate = store.getSnapshot().document.layers[index + 1];
-    if (duplicate && !previous.layers.includes(duplicate)) store.setSelection([duplicate.id]);
+    const result = duplicateLayers(document, selection);
+    store.apply(() => result.document);
+    if (result.copies.length) store.setSelection(result.copies);
   } else if (!modifier && key === 'delete') {
     event.preventDefault();
-    store.apply((document) => removeLayer(document, id));
+    store.apply((document) => removeLayers(document, selection));
   } else if (!modifier && Object.hasOwn(directions, event.key)) {
     event.preventDefault();
     const direction = directions[event.key];
     if (!direction) return;
     const { x, y } = direction;
     const step = event.shiftKey ? 10 : 1;
-    store.apply((document) =>
-      setBbox(document, id, moveBox(selected.bbox, { x: x * step, y: y * step })),
-    );
+    store.apply((document) => moveLayers(document, selection, { x: x * step, y: y * step }));
   }
 }
