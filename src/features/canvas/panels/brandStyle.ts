@@ -3,6 +3,7 @@ import type { StrategyAnswer } from '../../../api/strategy';
 import { isRecord } from '../../strategy/answerValue';
 import { bundledFontFamilies } from '../layout/loadFonts';
 import type { DesignTextProps } from '../model';
+import type { LayoutColours } from '../variants/applyTemplate';
 import type { ColourSwatch } from './ColourPicker';
 
 export type FontChoice = Pick<DesignTextProps, 'font_family' | 'font_asset_id'>;
@@ -21,12 +22,15 @@ export function readBrandStyle(answers: readonly StrategyAnswer[] | undefined) {
     return Array.isArray(value) ? value.filter(isRecord) : [];
   };
   const colours = new Map<string, ColourSwatch>();
-  for (const { hex, name } of rows('6.3', 's6.colours')) {
+  const layoutColours: LayoutColours = {};
+  for (const { hex, name, role } of rows('6.3', 's6.colours')) {
     if (typeof hex !== 'string' || !validate('content-hex-colour', hex).valid) continue;
     const colour = hex.toLowerCase();
     const label =
       typeof name === 'string' && name.trim() ? name.trim() + ' (' + colour + ')' : colour;
     if (!colours.has(colour)) colours.set(colour, { colour, label });
+    if (role === 'background' || role === 'text' || role === 'accent' || role === 'neutral')
+      layoutColours[role] ??= colour;
   }
   const fonts = new Map<string, FontChoice>();
   for (const { family, asset_id } of rows('6.4', 's6.fonts')) {
@@ -41,5 +45,5 @@ export function readBrandStyle(answers: readonly StrategyAnswer[] | undefined) {
     if (assetId && validate('content-asset-id', assetId).valid) font.font_asset_id = assetId;
     fonts.set(fontChoiceKey(font), font);
   }
-  return { colours: [...colours.values()], fonts: [...fonts.values()] };
+  return { colours: [...colours.values()], fonts: [...fonts.values()], layoutColours };
 }

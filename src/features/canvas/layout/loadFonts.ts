@@ -31,6 +31,26 @@ const bundled = new Map([
 
 export const bundledFontFamilies = [...bundled.keys()];
 
+export function sceneFontSource(
+  font: FontRequirement,
+  assetUrls: ReadonlyMap<ContentAssetId, string>,
+) {
+  const weights = [400, 500, 600, 700] as const;
+  const index = weights.findIndex((weight) => weight >= font.weight);
+  const faceIndex = index === -1 ? weights.length - 1 : index;
+  const url = font.assetId
+    ? assetUrls.get(font.assetId)
+    : bundled.get(
+        bundledFontFamilies.find((family) => family.toLowerCase() === font.family.toLowerCase()) ??
+          '',
+      )?.[faceIndex];
+  return {
+    url,
+    family: registeredFamily(font),
+    weight: font.assetId ? 'normal' : String(weights[faceIndex]),
+  };
+}
+
 type Face = Pick<FontFace, 'load'>;
 
 interface FontLoaderOptions {
@@ -58,16 +78,7 @@ export async function loadFonts(
   const results = await Promise.all(
     Array.from(requests, async ([key, font]): Promise<[string, FontLoadResult]> => {
       try {
-        const weights = [400, 500, 600, 700] as const;
-        const index = weights.findIndex((weight) => weight >= font.weight);
-        const faceIndex = index === -1 ? weights.length - 1 : index;
-        const url = font.assetId
-          ? assetUrls.get(font.assetId)
-          : bundled.get(
-              bundledFontFamilies.find(
-                (family) => family.toLowerCase() === font.family.toLowerCase(),
-              ) ?? '',
-            )?.[faceIndex];
+        const { url, family, weight } = sceneFontSource(font, assetUrls);
         if (!url) {
           throw new Error(
             font.assetId
@@ -76,8 +87,6 @@ export async function loadFonts(
           );
         }
 
-        const family = registeredFamily(font);
-        const weight = font.assetId ? 'normal' : String(weights[faceIndex]);
         const faceKey = JSON.stringify([family.toLowerCase(), weight, url]);
         let loading = faces.get(faceKey);
         if (!loading) {

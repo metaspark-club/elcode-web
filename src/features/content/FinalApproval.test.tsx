@@ -13,6 +13,7 @@ import { appRoutes } from '../../app/router';
 import { postDesignPath, postPath } from '../../app/routes';
 import { testPost, testVersion } from '../../test/contentFixtures';
 import { fakeContentApi } from '../../test/fakeContentApi';
+import { createImageLayer, type DesignDocument } from '../canvas/model';
 import { testDocument } from '../canvas/testDocument';
 
 const caption = {
@@ -43,6 +44,7 @@ const exportBlocker = {
 } as const;
 
 beforeEach(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
     addEventListener: vi.fn(),
@@ -55,7 +57,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(initial: FinalApprovalReview = review, hasDesign = true) {
+function cleanVersion(): DesignDocument {
+  const document = testDocument();
+  document.layers = [
+    document.layers[0],
+    {
+      ...createImageLayer(document, 'asset_logo'),
+      role: 'logo',
+      bbox: { x: 850, y: 1170, w: 140, h: 60 },
+    },
+  ];
+  return document;
+}
+
+function setup(initial: FinalApprovalReview = review, hasDesign = true, frozen = cleanVersion()) {
   const post = { ...testPost(), state: 'design_editing' as const };
   const slug = 'el-os';
   const content = fakeContentApi([testVersion(1)], [post]);
@@ -67,6 +82,7 @@ function setup(initial: FinalApprovalReview = review, hasDesign = true) {
     approvals: [] as ApproveFinalPost[],
     retries: [] as string[],
     downloads: 0,
+    checkedVersions: [] as number[],
   };
   const base = `/brands/${post.brand_id}/posts/${post.id}`;
   const fetch: typeof globalThis.fetch = async (input) => {
@@ -80,6 +96,15 @@ function setup(initial: FinalApprovalReview = review, hasDesign = true) {
         versions: [],
         document: testDocument(),
       });
+    }
+    const version = path.match(/\/design\/versions\/(\d+)$/u);
+    if (version) {
+      const number = Number(version[1]);
+      api.checkedVersions.push(number);
+      return Response.json({ number, document: frozen });
+    }
+    if (path === `/brands/${post.brand_id}/design-assets`) {
+      return Response.json({ assets: [] });
     }
     if (path === `${base}/final-approval`) {
       if (input.method === 'GET') return Response.json(api.review);
@@ -144,7 +169,32 @@ async function checkReview(user: ReturnType<typeof userEvent.setup>) {
   fireEvent.load(image);
   await user.click(screen.getByRole('checkbox', { name: 'The caption and claims are OK' }));
   await user.click(screen.getByRole('checkbox', { name: 'The design, text and logo are OK' }));
+  await screen.findByText('No design warnings.');
 }
+
+it('checks the frozen candidate and requires acknowledgement of its warnings', async () => {
+  const frozen = cleanVersion();
+  frozen.layers = [frozen.layers[0]];
+  const { api, user } = setup(
+    { ...review, candidate: { ...candidate, changed_text: [] } },
+    true,
+    frozen,
+  );
+  const stage = within(await openApproval(user));
+  fireEvent.load(await stage.findByRole('img'));
+  await user.click(stage.getByRole('checkbox', { name: 'The caption and claims are OK' }));
+  await user.click(stage.getByRole('checkbox', { name: 'The design, text and logo are OK' }));
+  expect(await stage.findByText('The design has no visible logo.')).toBeVisible();
+  expect(api.checkedVersions).toEqual([2]);
+  const approve = stage.getByRole('button', { name: 'Approve post' });
+  expect(approve).toBeDisabled();
+  await user.click(stage.getByRole('checkbox', { name: 'I have seen these warnings' }));
+  expect(approve).toBeEnabled();
+  await user.click(approve);
+  await waitFor(() => {
+    expect(api.approvals).toHaveLength(1);
+  });
+});
 
 it('reviews the exported PNG and exact caption, acknowledges every edit, approves and downloads', async () => {
   const { api, user } = setup();

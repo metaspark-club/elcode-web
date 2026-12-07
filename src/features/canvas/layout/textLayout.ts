@@ -10,31 +10,44 @@ export function textLineHeight(props: DesignTextProps) {
   return props.font_size * (props.line_height ?? 1.2);
 }
 
+export function textFits(
+  props: DesignTextProps,
+  layout: TextLayout,
+  box: TextBox,
+  measure: MeasureText,
+  maxLines = Infinity,
+) {
+  const font = { ...props, font_size: layout.font_size };
+  return (
+    layout.lines.length <= maxLines &&
+    layout.lines.length * textLineHeight(font) <= box.h &&
+    layout.lines.every((line) => measure(line, font) <= box.w)
+  );
+}
+
 export function fitText(
   props: DesignTextProps,
   box: TextBox,
   measure: MeasureText,
-  { breakLongWords = true } = {},
+  { breakLongWords = true, minSize = 8, maxLines = Infinity } = {},
 ): TextLayout {
   const atSize = (size: number) => {
     const font = { ...props, font_size: size };
     const width = (line: string) => measure(line, font);
-    const lines = wrapText(props.text, box.w, width, { breakLongWords });
-    return {
-      lines,
+    const layout = {
+      lines: wrapText(props.text, box.w, width, { breakLongWords }),
       font_size: size,
-      fits:
-        lines.length * textLineHeight(font) <= box.h && lines.every((line) => width(line) <= box.w),
     };
+    return { ...layout, fits: textFits(props, layout, box, measure, maxLines) };
   };
 
   const current = atSize(props.font_size);
-  if (current.fits || props.font_size <= 8)
+  if (current.fits || props.font_size <= minSize)
     return { lines: current.lines, font_size: current.font_size };
 
-  let best = atSize(8);
+  let best = atSize(minSize);
   // Search to a hundredth of a canvas pixel when the original size overflows.
-  let low = 801;
+  let low = Math.floor(minSize * 100) + 1;
   let high = Math.min(
     Math.ceil(props.font_size * 100) - 1,
     Math.floor((box.h * 100) / (props.line_height ?? 1.2)),

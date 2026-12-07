@@ -46,12 +46,40 @@ export function isDesignWriteForbidden(error: unknown) {
   );
 }
 
-async function canvasDraft(draft: ApiDesignDraft): Promise<DesignDraft> {
+async function canvasDocument(document: ApiDesignDraft['document']): Promise<DesignDocument> {
   const { validate } = await import('@elcode-org/contracts');
-  if (!validate('design-document', draft.document).valid)
+  if (!validate('design-document', document).valid)
     throw new ApiRequestError('The server returned an invalid design document.', null, null, null);
   // OpenAPI emits arrays for contract tuples, whose size constraints were just validated.
-  return { ...draft, document: draft.document as DesignDocument };
+  return document as DesignDocument;
+}
+
+async function canvasDraft(draft: ApiDesignDraft): Promise<DesignDraft> {
+  return { ...draft, document: await canvasDocument(draft.document) };
+}
+
+export function useDesignVersion(client: ApiClient, target: DesignTarget, number?: number) {
+  return useQuery({
+    queryKey: [...designKey(target), 'versions', number],
+    enabled: number !== undefined,
+    staleTime: Infinity,
+    queryFn: async ({ signal }) => {
+      const version = await unwrap(
+        client.GET('/brands/{brandId}/posts/{postId}/design/versions/{number}', {
+          params: { path: { ...target, number: String(number) } },
+          signal,
+        }),
+      );
+      if (version.number !== number)
+        throw new ApiRequestError(
+          'The server returned a different design version.',
+          null,
+          null,
+          null,
+        );
+      return canvasDocument(version.document);
+    },
+  });
 }
 
 export async function getDesign(client: ApiClient, path: DesignTarget, signal?: AbortSignal) {

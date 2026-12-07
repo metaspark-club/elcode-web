@@ -1,6 +1,7 @@
 import type { DesignBbox, DesignLayer } from '@elcode-org/contracts';
 
 export type Point = { x: number; y: number };
+export const safeMargin = 64;
 
 export function boxCenter({ x, y, w, h }: DesignBbox): Point {
   return { x: x + w / 2, y: y + h / 2 };
