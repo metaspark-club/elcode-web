@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { useDesign } from '../../api/designs';
 import { usePost, type Post } from '../../api/posts';
@@ -21,6 +21,8 @@ export function PostPage() {
   const client = useApiClient();
   const brand = useCurrentBrand();
   const { postId = '' } = useParams();
+  const [search] = useSearchParams();
+  const openCaption = search.get('stage') === 'caption';
   const post = usePost(client, brand.id, postId);
   const back = (
     <Link className={styles.back} to={brandPath(brand.slug, contentStudioPath)}>
@@ -63,17 +65,21 @@ export function PostPage() {
         title={post.data.name}
         description="Set the content brief, review the caption and visual, then approve the post."
       />
-      <PostStages key={post.data.id} post={post.data} />
+      <PostStages
+        key={`${post.data.id}:${String(openCaption)}`}
+        post={post.data}
+        openCaption={openCaption}
+      />
     </>
   );
 }
 
-function PostStages({ post }: { post: Post }) {
+function PostStages({ post, openCaption }: { post: Post; openCaption: boolean }) {
   const client = useApiClient();
   const brand = useCurrentBrand();
   const design = useDesign(client, { brandId: brand.id, postId: post.id });
-  const [stage, setStage] = useState(0);
-  const [visitedCaptions, setVisitedCaptions] = useState(false);
+  const [stage, setStage] = useState(openCaption ? 1 : 0);
+  const [visitedCaptions, setVisitedCaptions] = useState(openCaption);
   const captionStep = useRef<HTMLButtonElement>(null);
   const canvasStep = useRef<HTMLButtonElement>(null);
   const canvasAvailable = post.state !== 'drafting' || !!design.data;

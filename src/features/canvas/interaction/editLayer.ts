@@ -13,8 +13,9 @@ export function editText(
   id: string,
   props: Partial<DesignTextProps>,
   measure: MeasureText,
+  bbox?: DesignBbox,
 ): DesignDocument {
-  const edited = patchLayerProps(document, id, { type: 'text', props });
+  const edited = patchLayerProps(document, id, { type: 'text', props }, bbox);
   if (edited === document) return document;
   const layer = edited.layers.find((layer) => layer.id === id);
   if (layer?.type !== 'text' || layer.props.lines) return edited;
