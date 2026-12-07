@@ -41,10 +41,10 @@ export function CaptionRewrite({
   const request = useRewriteRequest(client, brand.id, postId);
   const query = useCaptionRewrite(client, brand.id, postId, started?.operationId ?? null);
   const rewrite = started ? query.data : undefined;
+  // A failed poll stops polling, so cached "running" data must not keep the panel locked.
   const waiting =
     request.isPending ||
-    (started !== null && !rewrite && !query.isError) ||
-    rewriteInProgress(rewrite);
+    (!query.isError && ((started !== null && !rewrite) || rewriteInProgress(rewrite)));
   const canRewrite = hasRewritablePart(text, role);
   const stale = rewrite !== undefined && rewrite.caption_revision !== revision;
   const result = rewrite?.state === 'succeeded' && !stale ? rewrite.result : null;
@@ -112,6 +112,15 @@ export function CaptionRewrite({
         <p className={styles.notice} role="alert">
           {message}
         </p>
+      ) : null}
+      {query.isError ? (
+        <Button
+          onClick={() => {
+            void query.refetch();
+          }}
+        >
+          Check again
+        </Button>
       ) : null}
       {stale ? (
         <p className={styles.note}>The caption was saved again. Ask for new options.</p>
