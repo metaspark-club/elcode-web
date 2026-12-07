@@ -8,6 +8,7 @@ import type { components, operations } from './schema.gen';
 
 type ApiDesignDraft = components['schemas']['api-design-draft'];
 export type DesignDraft = Omit<ApiDesignDraft, 'document'> & { document: DesignDocument };
+type DesignRender = components['schemas']['api-design-render'];
 export type DesignGeneration = components['schemas']['api-design-generation'];
 export type DesignAsset = components['schemas']['api-design-assets']['assets'][number];
 export type GenerateVisual =
@@ -30,7 +31,9 @@ export function isDesignEditable(post: Post, draft?: DesignDraft | null, brand?:
     allowed(post) &&
     (!draft || allowed(draft)) &&
     (!brand || allowed(brand)) &&
-    (post.state === 'caption_approved' || post.state === 'design_editing')
+    (post.state === 'caption_approved' ||
+      post.state === 'design_editing' ||
+      post.state === 'approved')
   );
 }
 
@@ -64,11 +67,30 @@ export async function getDesign(client: ApiClient, path: DesignTarget, signal?: 
   }
 }
 
-export function useDesign(client: ApiClient, target: DesignTarget) {
+export function isExportPending(render?: DesignRender) {
+  return render?.state === 'queued' || render?.state === 'running';
+}
+
+export function useDesign(client: ApiClient, target: DesignTarget, followExports = false) {
+  const cache = useQueryClient();
+  const queryKey = designKey(target);
   return useQuery<DesignDraft | null, ApiRequestError>({
-    queryKey: designKey(target),
+    queryKey,
     queryFn: ({ signal }) => getDesign(client, target, signal),
+    ...pollingOptions<DesignDraft | null>(
+      cache,
+      queryKey,
+      (draft) => followExports && !!draft?.versions.some(({ render }) => isExportPending(render)),
+    ),
   });
+}
+
+export function retryDesignRender(client: ApiClient, target: DesignTarget, number: number) {
+  return unwrap(
+    client.POST('/brands/{brandId}/posts/{postId}/design/versions/{number}/render', {
+      params: { path: { ...target, number: String(number) } },
+    }),
+  );
 }
 
 export function useDesignGeneration(client: ApiClient, path: DesignTarget, enabled = true) {

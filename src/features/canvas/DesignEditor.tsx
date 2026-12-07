@@ -40,6 +40,12 @@ import { createAutosaveController, createCanvasStore, useCanvasStore } from './s
 import styles from './DesignEditor.module.css';
 
 const narrowQuery = '(width < 900px)';
+const exportStatus = {
+  queued: 'Export queued',
+  running: 'Exporting PNG…',
+  succeeded: 'PNG ready',
+  failed: 'Export failed',
+};
 
 function subscribeToViewport(change: () => void) {
   const media = window.matchMedia(narrowQuery);
@@ -59,7 +65,7 @@ export function DesignEditor() {
   const { postId = '' } = useParams();
   const target = { brandId: brand.id, postId };
   const post = usePost(client, brand.id, postId);
-  const draft = useDesign(client, target);
+  const draft = useDesign(client, target, true);
   const back = postPath(brand.slug, postId);
   if (post.error?.status === 404 || post.error?.status === 400 || draft.data === null)
     return <NotFound />;
@@ -242,7 +248,9 @@ function EditorSession({
               ],
             },
         );
-        setNotice(`Version ${String(number)} saved.`);
+        setNotice(
+          `Version ${String(number)} saved. Go to Final approval on the post page to approve it.`,
+        );
       }
     } catch (error) {
       setWriteError(error);
@@ -320,6 +328,7 @@ function EditorSession({
                             new Date(version.created_at),
                           )}
                         </time>
+                        <p className={styles.exportStatus}>{exportStatus[version.render.state]}</p>
                       </div>
                       {allowed && desktop ? (
                         <Button

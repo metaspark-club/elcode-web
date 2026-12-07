@@ -243,6 +243,7 @@ function setup({ editor = false, viewer = false } = {}) {
 
 it('creates a visual after caption approval, polls through a stage, cancels and retries', async () => {
   const { api, user } = setup();
+  await user.click(await screen.findByRole('button', { name: 'Editable canvas' }));
   await user.click(await screen.findByRole('radio', { name: 'Plain colour' }));
   await user.click(screen.getByRole('button', { name: 'Create visual' }));
   expect(await screen.findByText('Preparing the background and poster copy.')).toBeVisible();
@@ -297,6 +298,7 @@ it('offers only eligible current library photos and sends the file asset ID', as
       poster_copy: null,
     },
   };
+  await user.click(await screen.findByRole('button', { name: 'Editable canvas' }));
   await user.click(await screen.findByRole('radio', { name: 'Use a library photo' }));
   expect(
     await screen.findByText(
@@ -357,9 +359,12 @@ it('saves an immutable version and only restores after confirmation', async () =
   const save = await screen.findByRole('button', { name: 'Save version' });
   await waitFor(() => expect(save).toBeEnabled());
   await user.click(save);
-  expect(await screen.findByText('Version 2 saved.')).toBeVisible();
+  expect(await screen.findByText(/Version 2 saved. Go to Final approval/)).toBeVisible();
   expect(api.freezes).toEqual([{ expected_revision: 4 }]);
   await user.click(screen.getByText('Versions', { selector: 'summary' }));
+  expect(
+    within(screen.getByRole('list', { name: 'Saved versions' })).getAllByText('Export queued'),
+  ).toHaveLength(2);
   await user.click(screen.getByRole('button', { name: 'Restore version 1' }));
   const dialog = screen.getByRole('dialog', { name: 'Restore version 1?' });
   expect(api.restores).toEqual([]);

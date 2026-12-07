@@ -78,7 +78,7 @@ it('starts from the saved brief and polls for caption options with their evidenc
   expect(stage).toHaveAttribute('aria-current', 'step');
   expect(screen.getByRole('button', { name: 'Content brief' })).toBeEnabled();
   expect(screen.getByRole('button', { name: 'Editable canvas' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Final approval' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Final approval' })).toBeEnabled();
   await user.click(await screen.findByRole('button', { name: 'Write captions' }));
   expect(screen.getByRole('status')).toHaveTextContent('This can take a few minutes');
   expect(api.captionActions).toEqual([{ kind: 'generate', body: { expected_brief_revision: 1 } }]);
