@@ -359,14 +359,18 @@ export function patchLayerProps(
   document: DesignDocument,
   id: DesignLayer['id'],
   patch: LayerPropsPatch,
+  bounds?: DesignBbox,
 ): DesignDocument {
   return updateLayer(document, id, (layer) => {
     if (layer.locked) return layer;
+    const bbox = bounds ? normalizeBbox(bounds, layer.bbox) : layer.bbox;
     if (layer.type === 'text' && patch.type === 'text') {
       const props = mergeProps(layer.props, patch.props);
       if (
         !Object.hasOwn(patch.props, 'lines') &&
-        textLayoutKeys.some((key) => layer.props[key] !== props[key])
+        (bbox.w !== layer.bbox.w ||
+          bbox.h !== layer.bbox.h ||
+          textLayoutKeys.some((key) => layer.props[key] !== props[key]))
       )
         delete props.lines;
       if (
@@ -376,7 +380,7 @@ export function patchLayerProps(
         const words = (text: string) => text.trim().replace(/\s+/gu, ' ');
         if (words(props.lines.join(' ')) !== words(props.text)) return layer;
       }
-      return { ...layer, props };
+      return { ...layer, bbox, props };
     }
     if (layer.type === 'image' && patch.type === 'image') {
       const props = mergeProps(layer.props, patch.props);
@@ -384,14 +388,14 @@ export function patchLayerProps(
         const { x, y, w, h } = props.crop;
         if (x + w > 1 || y + h > 1) return layer;
       }
-      return { ...layer, props };
+      return { ...layer, bbox, props };
     }
     if (layer.type === 'shape' && patch.type === 'shape') {
       const props = mergeProps(layer.props, patch.props);
       if (props.kind !== 'polygon' && !Object.hasOwn(patch.props, 'points')) {
         Reflect.deleteProperty(props, 'points');
       }
-      return { ...layer, props };
+      return { ...layer, bbox, props };
     }
     return layer;
   });

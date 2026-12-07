@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { ApiProvider, createQueryClient } from '../../api/ApiProvider';
 import { createApiClient } from '../../api/client';
+import type { DesignAiEdit, DesignAiRun } from '../../api/designAi';
 import type { DesignDraft, DesignGeneration, GenerateVisual } from '../../api/designs';
 import { appRoutes } from '../../app/router';
 import { postDesignPath, postPath } from '../../app/routes';
@@ -72,7 +73,17 @@ function error(status: number, code: string) {
   return Response.json({ error: { code, message: code, request_id: 'design-test' } }, { status });
 }
 
-function setup({ editor = false, viewer = false } = {}) {
+function setup({
+  editor = false,
+  viewer = false,
+  latestAi = null,
+  afterAiPoll = null,
+}: {
+  editor?: boolean;
+  viewer?: boolean;
+  latestAi?: DesignAiRun | null;
+  afterAiPoll?: DesignAiRun | null;
+} = {}) {
   const post = { ...testPost(), state: 'caption_approved' as const, can_edit: !viewer };
   const content = fakeContentApi([testVersion(1)], [post]);
   const api = {
@@ -99,6 +110,16 @@ function setup({ editor = false, viewer = false } = {}) {
     restores: [] as { number: number; expected_revision: number }[],
     saves: [] as { expected_revision: number; document: DesignDocument }[],
     freezes: [] as { expected_revision: number }[],
+    latestAi,
+    afterAiPoll,
+    aiStarts: [] as {
+      kind: DesignAiEdit['kind'];
+      draft_revision: number;
+      comment?: string;
+      instruction?: string;
+      layer_id?: string;
+    }[],
+    aiCancels: 0,
   };
   const base = `/brands/${post.brand_id}`;
   const designPath = `${base}/posts/${post.id}/design`;
@@ -159,6 +180,37 @@ function setup({ editor = false, viewer = false } = {}) {
       });
     }
     if (path === designPath) return api.draft ? Response.json(api.draft) : error(404, 'NOT_FOUND');
+    if (path === `${designPath}/ai/latest`) {
+      if (
+        (api.latestAi?.state === 'running' || api.latestAi?.state === 'queued') &&
+        api.afterAiPoll
+      )
+        api.latestAi = api.afterAiPoll;
+      return Response.json({ run: api.latestAi });
+    }
+    if (path === `${designPath}/ai/latest/cancel` && api.latestAi) {
+      api.aiCancels += 1;
+      api.latestAi = { ...api.latestAi, state: 'cancelled', stage: null };
+      return Response.json({ run: api.latestAi });
+    }
+    const aiKind = path.slice(designPath.length + 4);
+    if (
+      path.startsWith(`${designPath}/ai/`) &&
+      (aiKind === 'comment' || aiKind === 'background' || aiKind === 'rewrite')
+    ) {
+      const body = (await input.json()) as Omit<(typeof api.aiStarts)[number], 'kind'>;
+      api.aiStarts.push({ ...body, kind: aiKind });
+      if (body.draft_revision !== api.draft?.draft_revision) return error(409, 'REVISION_CONFLICT');
+      api.latestAi = {
+        ...aiRun,
+        kind: aiKind,
+        state: 'running',
+        stage: 'checking',
+        result: null,
+        draft_revision: body.draft_revision,
+      };
+      return Response.json({ run: api.latestAi }, { status: 202 });
+    }
     if (path === `${designPath}/generate`) {
       api.starts.push((await input.json()) as GenerateVisual);
       api.generation = {
@@ -534,8 +586,290 @@ it('opens a view-only design with no write controls', async () => {
   await user.click(screen.getByRole('button', { name: 'Call to action' }));
   expect(screen.getByRole('textbox', { name: 'Text content' })).toHaveAttribute('readonly');
   expect(screen.queryByRole('button', { name: 'Save version' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Ask AI' })).not.toBeInTheDocument();
   expect(api.saves).toEqual([]);
 });
+
+const aiRun = {
+  operation_id: '019a9000-0000-7000-8000-000000000111',
+  draft_revision: 4,
+  state: 'succeeded',
+  stage: null,
+  stale: false,
+  failure: null,
+} satisfies Omit<DesignAiRun, 'kind' | 'result'>;
+
+function aiComment(
+  routing: Partial<
+    NonNullable<Extract<DesignAiRun, { kind: 'comment' }>['result']>['routing']
+  > = {},
+  draft_revision = 4,
+): Extract<DesignAiRun, { kind: 'comment' }> {
+  return {
+    ...aiRun,
+    draft_revision,
+    kind: 'comment',
+    result: {
+      routing: {
+        target: 'parameter',
+        layer_id: 'layer_cta',
+        clarifying_question: null,
+        constraint_text: '',
+        ...routing,
+      },
+      patch:
+        routing.target && routing.target !== 'parameter'
+          ? null
+          : {
+              layer_id: 'layer_cta',
+              set: { w: 170, font_size: 36 },
+            },
+      warnings: [],
+    },
+  };
+}
+
+const rewriteResult: DesignAiRun = {
+  ...aiRun,
+  kind: 'rewrite',
+  result: {
+    layer_id: 'layer_cta',
+    options: [{ text: 'Book today', why: 'Gives readers a clear action.', claims_used: [] }],
+    warnings: [],
+  },
+};
+
+async function askAi() {
+  const ai = within(await screen.findByRole('region', { name: 'Ask AI' }));
+  await waitFor(() =>
+    expect(ai.getByRole('textbox', { name: 'Tell the AI what to change' })).not.toHaveAttribute(
+      'readonly',
+    ),
+  );
+  return ai;
+}
+
+it('flushes edits before a comment, polls, previews a parameter patch, applies and undoes it', async () => {
+  const { api, user } = setup({ editor: true, afterAiPoll: aiComment({}, 5) });
+  const ai = await askAi();
+  await user.click(screen.getByRole('button', { name: 'Call to action' }));
+  const text = screen.getByRole('textbox', { name: 'Text content' });
+  await waitFor(() => expect(text).not.toHaveAttribute('readonly'));
+  fireEvent.change(text, { target: { value: 'Book today and bring a friend' } });
+  fireEvent.change(ai.getByRole('textbox'), {
+    target: { value: 'Make the call to action narrower' },
+  });
+  await user.click(ai.getByRole('button', { name: 'Send comment' }));
+  expect(await ai.findByText('Checking the result.')).toBeVisible();
+  expect(api.aiStarts).toEqual([
+    { kind: 'comment', draft_revision: 5, comment: 'Make the call to action narrower' },
+  ]);
+  const preview = await ai.findByRole(
+    'group',
+    { name: 'Suggested design change' },
+    { timeout: 4500 },
+  );
+  expect(within(preview).getByRole('figure', { name: 'Before preview' })).toBeVisible();
+  expect(within(preview).getByRole('figure', { name: 'After preview' })).toBeVisible();
+  expect(within(preview).getByText(/Width changes from/)).toBeVisible();
+  const cta = () => api.draft?.document.layers.find(({ id }) => id === 'layer_cta');
+  expect(cta()?.bbox.w).not.toBe(170);
+  await user.click(within(preview).getByRole('button', { name: 'Apply' }));
+  expect(await ai.findByText('Design change applied.')).toBeVisible();
+  await waitFor(() => {
+    expect(cta()?.bbox.w).toBe(170);
+  });
+  expect(cta()?.props).toMatchObject({ lines: ['Book today and', 'bring a friend'] });
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  await waitFor(() => {
+    expect(cta()?.bbox.w).not.toBe(170);
+  });
+  expect(cta()?.props).toMatchObject({ text: 'Book today and bring a friend' });
+}, 8000);
+
+it('discards a parameter suggestion without editing the draft', async () => {
+  const { api, user } = setup({ editor: true, latestAi: aiComment() });
+  const ai = await askAi();
+  await user.click(await ai.findByRole('button', { name: 'Discard' }));
+  expect(ai.getByText('Suggestion discarded.')).toBeVisible();
+  expect(ai.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument();
+  expect(api.saves).toEqual([]);
+});
+
+it('continues a text comment into a prefilled rewrite, shows the reason, and applies chosen text', async () => {
+  const { api, user } = setup({
+    editor: true,
+    latestAi: aiComment({
+      target: 'text_field',
+      constraint_text: 'Make the call to action clearer',
+    }),
+    afterAiPoll: { ...rewriteResult, operation_id: 'rewrite-result' },
+  });
+  const ai = await askAi();
+  expect(ai.getByRole('textbox', { name: /Instructions for Call to action/ })).toHaveValue(
+    'Make the call to action clearer',
+  );
+  await user.click(ai.getByRole('button', { name: 'Write options' }));
+  expect(await ai.findByText('Checking the result.')).toBeVisible();
+  expect(api.aiStarts).toEqual([
+    {
+      kind: 'rewrite',
+      draft_revision: 4,
+      layer_id: 'layer_cta',
+      comment: 'Make the call to action clearer',
+    },
+  ]);
+  expect(await ai.findByText('Gives readers a clear action.', {}, { timeout: 4500 })).toBeVisible();
+  expect(api.saves).toEqual([]);
+  await user.click(ai.getByRole('button', { name: 'Use option 1' }));
+  expect(await ai.findByText('Rewrite applied.')).toBeVisible();
+  await waitFor(() => {
+    expect(api.saves[0]?.document.layers.find(({ id }) => id === 'layer_cta')?.props).toMatchObject(
+      { text: 'Book today', lines: ['Book today'] },
+    );
+  });
+}, 8000);
+
+it('opens Rewrite for the selected text layer and can cancel the request', async () => {
+  const { api, user } = setup({ editor: true });
+  const ai = await askAi();
+  await user.click(screen.getByRole('button', { name: 'Call to action' }));
+  await user.click(await ai.findByRole('button', { name: 'Rewrite Call to action' }));
+  await user.type(ai.getByRole('textbox', { name: 'Instructions for Call to action' }), 'Shorter');
+  await user.click(ai.getByRole('button', { name: 'Write options' }));
+  await user.click(await ai.findByRole('button', { name: 'Cancel request' }));
+  expect(await ai.findByText('AI request cancelled.')).toBeVisible();
+  expect(api.aiCancels).toBe(1);
+  expect(api.saves).toEqual([]);
+});
+
+it('asks for confirmation of a background comment and keeps choices after selecting one', async () => {
+  const first = 'asset_gen_first';
+  const second = 'asset_gen_second';
+  const { api, user } = setup({
+    editor: true,
+    latestAi: aiComment({
+      target: 'background',
+      layer_id: null,
+      constraint_text: 'A quiet studio',
+    }),
+    afterAiPoll: {
+      ...aiRun,
+      kind: 'background',
+      operation_id: 'background-result',
+      result: { asset_ids: [first, second], warnings: [], needs_input: [] },
+    },
+  });
+  const ai = await askAi();
+  expect(ai.getByRole('textbox', { name: 'Background instruction' })).toHaveValue('A quiet studio');
+  expect(api.aiStarts).toEqual([]);
+  await user.click(ai.getByRole('button', { name: 'Generate backgrounds' }));
+  expect(await ai.findByText('Checking the result.')).toBeVisible();
+  expect(api.aiStarts).toEqual([
+    { kind: 'background', draft_revision: 4, instruction: 'A quiet studio' },
+  ]);
+  const one = await ai.findByRole('button', { name: 'Background option 1' }, { timeout: 4500 });
+  const two = ai.getByRole('button', { name: 'Background option 2' });
+  await waitFor(() => expect(one).toBeEnabled());
+  expect(api.saves).toEqual([]);
+  await user.click(one);
+  expect(one).toHaveAttribute('aria-pressed', 'true');
+  await waitFor(() => {
+    expect(api.draft?.draft_revision).toBe(5);
+  });
+  expect(two).toBeEnabled();
+  await user.click(two);
+  expect(two).toHaveAttribute('aria-pressed', 'true');
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(one).toHaveAttribute('aria-pressed', 'true');
+  expect(two).toBeEnabled();
+}, 8000);
+
+it('starts a new background directly and explains missing information', async () => {
+  const { user } = setup({
+    editor: true,
+    afterAiPoll: {
+      ...aiRun,
+      kind: 'background',
+      state: 'failed',
+      result: { asset_ids: [], warnings: [], needs_input: ['Which studio should appear?'] },
+    },
+  });
+  const ai = await askAi();
+  await user.click(ai.getByRole('button', { name: 'New background' }));
+  await user.type(ai.getByRole('textbox', { name: 'Background instruction' }), 'Our studio');
+  await user.click(ai.getByRole('button', { name: 'Generate backgrounds' }));
+  expect(await ai.findByText('Which studio should appear?', {}, { timeout: 4500 })).toBeVisible();
+  expect(ai.queryByRole('button', { name: 'Background option 1' })).not.toBeInTheDocument();
+}, 8000);
+
+it('explains a caption route and opens Caption review directly', async () => {
+  const { user } = setup({
+    editor: true,
+    latestAi: aiComment({ target: 'caption', layer_id: null }),
+  });
+  const ai = await askAi();
+  expect(ai.getByText(/cancels the current caption approval/)).toBeVisible();
+  await user.click(ai.getByRole('link', { name: 'Open Caption review' }));
+  expect(await screen.findByRole('button', { name: 'Caption review' })).toHaveAttribute(
+    'aria-current',
+    'step',
+  );
+});
+
+it('asks a clarifying question and takes an answer as a new comment', async () => {
+  const { api, user } = setup({
+    editor: true,
+    latestAi: aiComment({
+      target: 'ambiguous',
+      layer_id: null,
+      clarifying_question: 'Which title?',
+    }),
+  });
+  const ai = await askAi();
+  expect(ai.getByText('Which title?')).toBeVisible();
+  await user.type(ai.getByRole('textbox'), 'Move the headline to the left');
+  await user.click(ai.getByRole('button', { name: 'Send comment' }));
+  expect(await ai.findByText('Checking the result.')).toBeVisible();
+  expect(api.aiStarts).toEqual([
+    { kind: 'comment', draft_revision: 4, comment: 'Move the headline to the left' },
+  ]);
+});
+
+it('disables a rewrite marked stale by the server', async () => {
+  setup({ editor: true, latestAi: { ...rewriteResult, stale: true } });
+  const ai = await askAi();
+  expect(ai.getByText(/suggestion is out of date/)).toBeVisible();
+  expect(ai.getByRole('button', { name: 'Use option 1' })).toBeDisabled();
+});
+
+it('marks a suggestion stale while its target is being edited locally', async () => {
+  const { api, user } = setup({ editor: true, latestAi: rewriteResult });
+  const ai = await askAi();
+  const useOption = await ai.findByRole('button', { name: 'Use option 1' });
+  await waitFor(() => expect(useOption).toBeEnabled());
+  await user.click(screen.getByRole('button', { name: 'Call to action' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Text content' }), {
+    target: { value: 'Changed locally' },
+  });
+  expect(ai.getByText(/suggestion is out of date/)).toBeVisible();
+  expect(useOption).toBeDisabled();
+  expect(api.saves).toEqual([]);
+});
+
+it('resumes polling a run already in progress when the editor loads', async () => {
+  const result = aiComment();
+  const { api } = setup({
+    editor: true,
+    latestAi: { ...result, state: 'queued', result: null },
+  });
+  const ai = within(await screen.findByRole('region', { name: 'Ask AI' }));
+  expect(await ai.findByText('AI request queued.')).toBeVisible();
+  api.afterAiPoll = result;
+  expect(await ai.findByRole('figure', { name: 'After preview' }, { timeout: 4500 })).toBeVisible();
+  expect(api.aiStarts).toEqual([]);
+  expect(api.saves).toEqual([]);
+}, 8000);
 
 it('adds, renames, reorders, duplicates, hides, locks and removes a layer', async () => {
   const { user } = setup({ editor: true });

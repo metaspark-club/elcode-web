@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { validate } from '@elcode-org/contracts';
+import type { DesignAiRun } from '../src/api/designAi';
 import type { DesignDraft, saveDesign } from '../src/api/designs';
 import { postDesignPath } from '../src/app/routes';
 import { createShapeLayer, createTextLayer } from '../src/features/canvas/model/layers';
@@ -44,6 +45,7 @@ async function mockEditor(page: Page, includeText = false) {
     draft_revision: 1,
     versions: [],
   };
+  let ai: DesignAiRun | null = null;
   const design = `/brands/${post.brand_id}/posts/${post.id}/design`;
   const headers = {
     'access-control-allow-origin': '*',
@@ -78,6 +80,43 @@ async function mockEditor(page: Page, includeText = false) {
     if (path === design) return route.fulfill({ json: draft, headers });
     if (path === `${design}/generation`)
       return route.fulfill({ json: { generation: null }, headers });
+    if (path === `${design}/ai/comment` && request.method() === 'POST') {
+      expect(request.postDataJSON()).toEqual({
+        draft_revision: draft.draft_revision,
+        comment: 'Move the headline to the right',
+      });
+      ai = {
+        kind: 'comment',
+        operation_id: '019a9000-0000-7000-8000-000000000124',
+        draft_revision: draft.draft_revision,
+        state: 'queued',
+        stage: null,
+        stale: false,
+        failure: null,
+        result: null,
+      };
+      return route.fulfill({ status: 202, json: { run: ai }, headers });
+    }
+    if (path === `${design}/ai/latest`) {
+      if (ai?.state === 'queued') {
+        ai = {
+          ...ai,
+          kind: 'comment',
+          state: 'succeeded',
+          result: {
+            routing: {
+              target: 'parameter',
+              layer_id: 'headline',
+              clarifying_question: null,
+              constraint_text: '',
+            },
+            patch: { layer_id: 'headline', set: { x: 210 } },
+            warnings: [],
+          },
+        };
+      }
+      return route.fulfill({ json: { run: ai }, headers });
+    }
     if (path === `${design}/draft` && request.method() === 'PUT') {
       const update = request.postDataJSON() as Parameters<typeof saveDesign>[2];
       expect(update.expected_revision).toBe(draft.draft_revision);
@@ -119,6 +158,35 @@ async function mockEditor(page: Page, includeText = false) {
   });
   return post;
 }
+
+test('previews a design comment before applying it and undoes the change', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const post = await mockEditor(page, true);
+  await page.goto(postDesignPath('el-os', post.id));
+  const headlineText = '[data-layer-id="headline"] text';
+  const headline = page.getByRole('group', { name: 'Poster' }).locator(headlineText);
+  await expect(headline).toHaveAttribute('x', '100');
+  const ai = page.getByRole('region', { name: 'Ask AI' });
+  const comment = ai.getByRole('textbox', { name: 'Tell the AI what to change' });
+  await expect(comment).toBeEditable();
+  await comment.fill('Move the headline to the right');
+  await ai.getByRole('button', { name: 'Send comment' }).press('Enter');
+  const suggestion = ai.getByRole('group', { name: 'Suggested design change' });
+  await expect(
+    suggestion.getByText('Distance from left changes from 100 px to 210 px.'),
+  ).toBeVisible();
+  await expect(
+    suggestion.getByRole('figure', { name: 'Before preview' }).locator(headlineText),
+  ).toHaveAttribute('x', '100');
+  await expect(
+    suggestion.getByRole('figure', { name: 'After preview' }).locator(headlineText),
+  ).toHaveAttribute('x', '210');
+  await expect(headline).toHaveAttribute('x', '100');
+  await suggestion.getByRole('button', { name: 'Apply' }).press('Enter');
+  await expect(headline).toHaveAttribute('x', '210');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(headline).toHaveAttribute('x', '100');
+});
 
 test('applies a live layout and fixes a design warning with undo', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

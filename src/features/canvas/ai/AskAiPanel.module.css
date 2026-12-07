@@ -1,0 +1,73 @@
+.panel,
+.result,
+.option,
+.prompt {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.panel > [role='status']:empty {
+  position: absolute;
+}
+
+.prompt,
+.result,
+.option {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-8);
+}
+
+.prompt > label {
+  justify-self: stretch;
+}
+
+.result {
+  border-block-start: 1px solid var(--grid-line);
+  padding-block-start: var(--space-12);
+}
+
+.result h3 {
+  font-size: var(--type-body-size);
+}
+
+.list,
+.options {
+  margin: 0;
+  padding-inline-start: var(--space-20);
+}
+
+.options {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.option {
+  border-block-end: 1px solid var(--grid-line);
+  padding-block-end: var(--space-8);
+}
+
+.previews {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-8);
+  inline-size: 100%;
+}
+
+.previews figure {
+  margin: 0;
+  text-align: center;
+  font-size: var(--type-helper-size);
+}
+
+.previews figure > div > svg {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  border: 1px solid var(--border);
+}
+
+.error {
+  color: var(--conflict-ink);
+}

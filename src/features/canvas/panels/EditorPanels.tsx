@@ -48,6 +48,7 @@ export function EditorPanels({
   onTextEnd,
   onOpenText,
   onDelete,
+  aiPanel,
   phoneSaveControls,
 }: {
   snapshot: CanvasSnapshot;
@@ -70,6 +71,7 @@ export function EditorPanels({
   onTextEnd: (commit: boolean) => void;
   onOpenText: (layer: DesignLayerText) => void;
   onDelete: () => void;
+  aiPanel?: ReactNode;
   phoneSaveControls: ReactNode;
 }) {
   const [recent, setRecent] = useState<ColourSwatch[]>([]);
@@ -269,6 +271,7 @@ export function EditorPanels({
         {!selection.size && (
           <p className={styles.section}>Select a layer to view its properties.</p>
         )}
+        {aiPanel}
       </aside>
     </>
   );

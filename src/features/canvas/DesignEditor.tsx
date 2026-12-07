@@ -20,7 +20,7 @@ import {
 import { usePost, type Post } from '../../api/posts';
 import { useStrategyAnswers } from '../../api/strategy';
 import { useCurrentBrand } from '../../app/CurrentBrand';
-import { postPath } from '../../app/routes';
+import { postCaptionPath, postPath } from '../../app/routes';
 import { NotFound } from '../../app/ScreenPlaceholder';
 import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
@@ -31,6 +31,7 @@ import {
   LeaveWithoutSavingDialog,
 } from '../../components/UnsavedChanges/UnsavedChanges';
 import { useDisplayTimeZone } from '../settings/DisplayTimeZone';
+import { AskAiPanel } from './ai/AskAiPanel';
 import { CropDialog } from './images/CropDialog';
 import { ImagePicker } from './images/ImagePicker';
 import { RejectedAssets, RejectedDesignAssets } from './images/RejectedAssets';
@@ -631,6 +632,25 @@ function EditorSession({
           onTextEnd={closeText}
           onOpenText={openText}
           onDelete={deleteSelection}
+          aiPanel={
+            allowed && desktop ? (
+              <AskAiPanel
+                target={target}
+                draft={draft}
+                scene={scene}
+                store={store}
+                autosave={autosave}
+                selected={selected}
+                editable={editable}
+                textReady={!resources.fontsPending}
+                editingText={textChanged ? text.layer.id : undefined}
+                captionPath={postCaptionPath(brand.slug, target.postId)}
+                commitText={() => {
+                  closeText(true);
+                }}
+              />
+            ) : null
+          }
           phoneSaveControls={
             <>
               {history}

@@ -14,6 +14,9 @@ export function postPath(slug: string, postId: string): string {
 export function postDesignPath(slug: string, postId: string): string {
   return `${postPath(slug, postId)}/design`;
 }
+export function postCaptionPath(slug: string, postId: string): string {
+  return `${postPath(slug, postId)}?stage=caption`;
+}
 export const strategyPath = '/brand-strategy';
 export function strategySectionPath(slug: string, sectionId: string): string {
   return `${brandPath(slug, strategyPath)}/${encodeURIComponent(sectionId)}`;
