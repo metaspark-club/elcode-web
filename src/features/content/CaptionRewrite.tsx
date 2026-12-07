@@ -1,5 +1,13 @@
 import { useId, useState, type SyntheticEvent } from 'react';
-import { inProgress, type CaptionRewrite, type PostCaptions } from '../../api/captions';
+import { useApiClient } from '../../api/ApiProvider';
+import {
+  inProgress,
+  isRevisionConflict,
+  useRewriteAction,
+  type CaptionRewrite,
+  type PostCaptions,
+} from '../../api/captions';
+import { useCurrentBrand } from '../../app/CurrentBrand';
 import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
 import styles from './Content.module.css';
@@ -13,52 +21,48 @@ import {
 const commentLimit = 1000;
 const roleName: Record<FieldRole, string> = { hook: 'hook', cta: 'CTA' };
 
-export interface RewriteRun {
-  request: (
-    body: { field_role: FieldRole; current_text: string; comment: string },
-    onSent: () => void,
-  ) => void;
-  apply: (rewriteId: string, option: number) => void;
-  stop: (rewriteId: string) => void;
-}
-
 /** Asks AI for three options for the saved caption's hook or CTA, and applies one (D-37, D-38). */
 export function CaptionRewritePanel({
+  postId,
   caption,
   rewrite,
   disabled,
   blockedReason,
-  requestError,
-  error,
   readSelection,
-  onDialogOpen,
-  run,
+  onApplied,
 }: {
+  postId: string;
   caption: NonNullable<PostCaptions['caption']>;
   rewrite: CaptionRewrite | null;
-  /** Writes are not possible right now (a request is being sent or the captions failed to load). */
+  /** Writes are not possible right now (a request is being sent or the captions are out of date). */
   disabled: boolean;
   /** Why a rewrite can't be asked for or applied now, such as unsaved edits. */
   blockedReason: string | null;
-  /** The error of the last rewrite request, shown in its dialog. */
-  requestError: string | null;
-  /** The error of the last apply or stop. */
-  error: string | null;
   readSelection: () => string;
-  onDialogOpen: () => void;
-  run: RewriteRun;
+  /** An option replaced the caption text. */
+  onApplied: () => void;
 }) {
   const id = useId();
+  const brand = useCurrentBrand();
+  const action = useRewriteAction(useApiClient(), brand.id, postId);
   const [dialog, setDialog] = useState<{ role: FieldRole; text: string; selected: boolean } | null>(
     null,
   );
+  const message = action.error
+    ? isRevisionConflict(action.error)
+      ? 'The saved caption changed. Review the latest caption and try again.'
+      : action.error.message
+    : null;
+  // A failed request is shown in its dialog; a failed apply or stop under the options.
+  const requestError = action.variables?.kind === 'rewrite' ? message : null;
+  const error = action.variables?.kind === 'rewrite' ? null : message;
   const writing = inProgress(rewrite);
   const older = rewrite !== null && rewrite.caption_revision !== caption.revision;
   const options = rewrite?.result?.options ?? [];
 
   function open() {
     const selected = readSelection();
-    onDialogOpen();
+    if (action.variables?.kind === 'rewrite') action.reset();
     setDialog({
       role: 'hook',
       text: selected || defaultTarget(caption.text, 'hook'),
@@ -93,7 +97,7 @@ export function CaptionRewritePanel({
               <Button
                 disabled={disabled}
                 onClick={() => {
-                  run.stop(rewrite.id);
+                  action.mutate({ kind: 'cancelRewrite', rewriteId: rewrite.id });
                 }}
               >
                 Stop
@@ -142,7 +146,14 @@ export function CaptionRewritePanel({
                     <Button
                       disabled={disabled || older || blockedReason !== null}
                       onClick={() => {
-                        run.apply(rewrite.id, index);
+                        action.mutate(
+                          {
+                            kind: 'apply',
+                            rewriteId: rewrite.id,
+                            body: { expected_revision: caption.revision, option: index },
+                          },
+                          { onSuccess: onApplied },
+                        );
                       }}
                     >
                       Use option {index + 1}
@@ -170,9 +181,14 @@ export function CaptionRewritePanel({
             setDialog(null);
           }}
           onSend={(body) => {
-            run.request(body, () => {
-              setDialog(null);
-            });
+            action.mutate(
+              { kind: 'rewrite', body: { expected_revision: caption.revision, ...body } },
+              {
+                onSuccess: () => {
+                  setDialog(null);
+                },
+              },
+            );
           }}
         />
       ) : null}

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useApiClient } from '../../api/ApiProvider';
 import type { StrategyAnswer } from '../../api/strategy';
+import { useDeadlinePassed } from '../../api/polling';
 import { useAnswerAnalysis } from '../../api/strategyAi';
 import { Button } from '../../components/Button/Button';
+import { RefreshNotice } from '../../components/RefreshNotice/RefreshNotice';
 import styles from './StrategyAi.module.css';
 
 const analysisWaitMs = 60_000;
@@ -21,12 +23,14 @@ export function AnswerAnalysis({ brandId, answer }: { brandId: string; answer: S
   const analysis = query.data?.answer_revision === answer.revision ? query.data.analysis : null;
   const claims = analysis?.claims.filter((claim) => claim.needs_evidence) ?? [];
   const gaps = analysis?.gaps ?? [];
+  // Checking stops at the end of the window even if the last refreshes failed (D-42).
+  const windowClosed = useDeadlinePassed(pollThrough);
   const reviewing =
     query.isPending ||
     (query.data?.answer_revision === answer.revision &&
-      !query.isError &&
+      !query.isLoadingError &&
       !analysis &&
-      query.dataUpdatedAt < pollThrough);
+      (!windowClosed || query.isFetching));
   const titleId = `question-${answer.question_id}-analysis`;
 
   return (
@@ -62,12 +66,21 @@ export function AnswerAnalysis({ brandId, answer }: { brandId: string; answer: S
         ) : null}
         {!reviewing && !analysis ? (
           <p>
-            {query.isError
+            {query.isLoadingError
               ? 'Couldn’t load answer analysis.'
               : 'Analysis is unavailable for this revision.'}
           </p>
         ) : null}
       </div>
+      {reviewing && query.isRefetchError ? (
+        <RefreshNotice
+          subject="the answer analysis"
+          error={query.error}
+          checking={query.isFetching}
+          polling
+          onRetry={() => void query.refetch()}
+        />
+      ) : null}
       {!reviewing && !analysis ? (
         <Button
           onClick={() => {

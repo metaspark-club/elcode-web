@@ -1,9 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type SubmitEvent } from 'react';
-import { useBlocker } from 'react-router';
+import { useId, useLayoutEffect, useRef, useState, type SubmitEvent } from 'react';
 import { useApiClient } from '../../api/ApiProvider';
 import { useWriteFact, type Fact } from '../../api/facts';
 import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
+import { useUnsavedChangesGuard } from '../../components/UnsavedChanges/UnsavedChanges';
 import {
   factSourceLabel,
   factTypes,
@@ -77,19 +77,9 @@ export function FactDialog({
     baseline.condition !== values.condition ||
     baseline.from !== values.from ||
     baseline.until !== values.until;
-  const blocker = useBlocker(dirty || busy);
+  // Any navigation closes the dialog, so every one is guarded (D-42).
+  const blocker = useUnsavedChangesGuard(dirty || busy, 'block');
   const blocked = blocker.state === 'blocked';
-
-  useEffect(() => {
-    if (!dirty && !busy) return;
-    function preventUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-    }
-    window.addEventListener('beforeunload', preventUnload);
-    return () => {
-      window.removeEventListener('beforeunload', preventUnload);
-    };
-  }, [dirty, busy]);
 
   useLayoutEffect(() => {
     const input = form.current?.elements.namedItem(confirm ? 'publicUse' : 'statement');

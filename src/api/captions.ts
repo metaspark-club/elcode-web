@@ -1,4 +1,5 @@
 import {
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
@@ -6,7 +7,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { unwrap, type ApiClient, type ApiRequestError } from './client';
-import { pollUntil } from './polling';
+import { pollingOptions } from './polling';
 import { captionsQueryKey, postQueryKey, postsQueryKey } from './posts';
 import type { components, operations } from './schema.gen';
 
@@ -26,14 +27,19 @@ type JsonBody<
 > = operations[T]['requestBody']['content']['application/json'];
 export type RewriteRequest = JsonBody<'rewriteCaptionField'>;
 
-export type CaptionAction =
-  | { kind: 'generate'; body: JsonBody<'generateCaptions'> }
+/** Writing caption options, and stopping it. */
+export type GenerationAction =
+  { kind: 'generate'; body: JsonBody<'generateCaptions'> } | { kind: 'cancel' };
+/** Saving and approving the caption text. */
+export type EditAction =
   | { kind: 'save'; body: JsonBody<'saveCaption'> }
-  | { kind: 'approve'; body: JsonBody<'approveCaption'> }
-  | { kind: 'cancel' }
+  | { kind: 'approve'; body: JsonBody<'approveCaption'> };
+/** Rewriting the hook or CTA: asking, applying an option, stopping. */
+export type RewriteAction =
   | { kind: 'rewrite'; body: RewriteRequest }
   | { kind: 'apply'; rewriteId: string; body: JsonBody<'applyCaptionRewrite'> }
   | { kind: 'cancelRewrite'; rewriteId: string };
+export type CaptionAction = GenerationAction | EditAction | RewriteAction;
 
 type OperationState = NonNullable<PostCaptions['generation']>['state'];
 
@@ -42,17 +48,15 @@ export function inProgress(operation: { state: OperationState } | null | undefin
   return operation?.state === 'queued' || operation?.state === 'running';
 }
 
-export function captionsInProgress(generation: PostCaptions['generation']): boolean {
-  return inProgress(generation);
-}
-
 export function useCaptions(
   client: ApiClient,
   brandId: string,
   postId: string,
 ): UseQueryResult<PostCaptions, ApiRequestError> {
+  const cache = useQueryClient();
+  const queryKey = captionsQueryKey(brandId, postId);
   return useQuery({
-    queryKey: captionsQueryKey(brandId, postId),
+    queryKey,
     queryFn: ({ signal }) =>
       unwrap(
         client.GET('/brands/{brandId}/posts/{postId}/captions', {
@@ -60,11 +64,11 @@ export function useCaptions(
           signal,
         }),
       ),
-    refetchInterval: pollUntil<PostCaptions>(
-      ({ generation, rewrite }) => !inProgress(generation) && !inProgress(rewrite),
+    ...pollingOptions<PostCaptions>(
+      cache,
+      queryKey,
+      ({ generation, rewrite }) => inProgress(generation) || inProgress(rewrite),
     ),
-    refetchIntervalInBackground: false,
-    retry: false,
   });
 }
 
@@ -83,59 +87,35 @@ const refreshOn = new Set([
   'CANDIDATE_NOT_FOUND',
 ]);
 
-export function useCaptionAction(
+function captionWritesKey(brandId: string, postId: string) {
+  return [...captionsQueryKey(brandId, postId), 'write'] as const;
+}
+
+/** Whether any caption write for this post is being sent, from any part of the screen. */
+export function useCaptionWriting(brandId: string, postId: string): boolean {
+  return useIsMutating({ mutationKey: captionWritesKey(brandId, postId) }) > 0;
+}
+
+type CaptionParams = { path: { brandId: string; postId: string } };
+
+/**
+ * A caption write. Every write answers with the post's captions, which replace the cached ones;
+ * a refusal that means the screen's copy is out of date refreshes it.
+ */
+function useCaptionWrite<A extends CaptionAction>(
   client: ApiClient,
   brandId: string,
   postId: string,
-): UseMutationResult<PostCaptions, ApiRequestError, CaptionAction> {
+  group: string,
+  send: (action: A, params: CaptionParams) => Promise<PostCaptions>,
+): UseMutationResult<PostCaptions, ApiRequestError, A> {
   const cache = useQueryClient();
   const params = { path: { brandId, postId } };
   const queryKey = captionsQueryKey(brandId, postId);
   const postKey = postQueryKey(brandId, postId);
   return useMutation({
-    mutationFn: (action) => {
-      switch (action.kind) {
-        case 'generate':
-          return unwrap(
-            client.POST('/brands/{brandId}/posts/{postId}/captions', { params, body: action.body }),
-          );
-        case 'save':
-          return unwrap(
-            client.PUT('/brands/{brandId}/posts/{postId}/caption', { params, body: action.body }),
-          );
-        case 'approve':
-          return unwrap(
-            client.POST('/brands/{brandId}/posts/{postId}/caption/approve', {
-              params,
-              body: action.body,
-            }),
-          );
-        case 'cancel':
-          return unwrap(
-            client.POST('/brands/{brandId}/posts/{postId}/captions/cancel', { params }),
-          );
-        case 'rewrite':
-          return unwrap(
-            client.POST('/brands/{brandId}/posts/{postId}/caption/rewrites', {
-              params,
-              body: action.body,
-            }),
-          );
-        case 'apply':
-          return unwrap(
-            client.POST('/brands/{brandId}/posts/{postId}/caption/rewrites/{rewriteId}/apply', {
-              params: { path: { brandId, postId, rewriteId: action.rewriteId } },
-              body: action.body,
-            }),
-          );
-        case 'cancelRewrite':
-          return unwrap(
-            client.POST('/brands/{brandId}/posts/{postId}/caption/rewrites/{rewriteId}/cancel', {
-              params: { path: { brandId, postId, rewriteId: action.rewriteId } },
-            }),
-          );
-      }
-    },
+    mutationKey: [...captionWritesKey(brandId, postId), group],
+    mutationFn: (action) => send(action, params),
     onSuccess: async (data) => {
       await cache.cancelQueries({ queryKey });
       cache.setQueryData(queryKey, data);
@@ -154,5 +134,74 @@ export function useCaptionAction(
         await cache.invalidateQueries({ queryKey });
       }
     },
+  });
+}
+
+export function useGenerationAction(
+  client: ApiClient,
+  brandId: string,
+  postId: string,
+): UseMutationResult<PostCaptions, ApiRequestError, GenerationAction> {
+  return useCaptionWrite<GenerationAction>(
+    client,
+    brandId,
+    postId,
+    'generation',
+    (action, params) =>
+      action.kind === 'generate'
+        ? unwrap(
+            client.POST('/brands/{brandId}/posts/{postId}/captions', { params, body: action.body }),
+          )
+        : unwrap(client.POST('/brands/{brandId}/posts/{postId}/captions/cancel', { params })),
+  );
+}
+
+export function useCaptionEdit(
+  client: ApiClient,
+  brandId: string,
+  postId: string,
+): UseMutationResult<PostCaptions, ApiRequestError, EditAction> {
+  return useCaptionWrite<EditAction>(client, brandId, postId, 'edit', (action, params) =>
+    action.kind === 'save'
+      ? unwrap(
+          client.PUT('/brands/{brandId}/posts/{postId}/caption', { params, body: action.body }),
+        )
+      : unwrap(
+          client.POST('/brands/{brandId}/posts/{postId}/caption/approve', {
+            params,
+            body: action.body,
+          }),
+        ),
+  );
+}
+
+export function useRewriteAction(
+  client: ApiClient,
+  brandId: string,
+  postId: string,
+): UseMutationResult<PostCaptions, ApiRequestError, RewriteAction> {
+  return useCaptionWrite<RewriteAction>(client, brandId, postId, 'rewrite', (action, params) => {
+    switch (action.kind) {
+      case 'rewrite':
+        return unwrap(
+          client.POST('/brands/{brandId}/posts/{postId}/caption/rewrites', {
+            params,
+            body: action.body,
+          }),
+        );
+      case 'apply':
+        return unwrap(
+          client.POST('/brands/{brandId}/posts/{postId}/caption/rewrites/{rewriteId}/apply', {
+            params: { path: { ...params.path, rewriteId: action.rewriteId } },
+            body: action.body,
+          }),
+        );
+      case 'cancelRewrite':
+        return unwrap(
+          client.POST('/brands/{brandId}/posts/{postId}/caption/rewrites/{rewriteId}/cancel', {
+            params: { path: { ...params.path, rewriteId: action.rewriteId } },
+          }),
+        );
+    }
   });
 }

@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { assetsKey } from './assets';
 import { unwrap, type ApiClient, type ApiRequestError } from './client';
 import { cacheFact, factsKey } from './facts';
-import { pollIntervalMs } from './polling';
+import { pollingOptions } from './polling';
 import type { components, operations } from './schema.gen';
 
 export type ProcessingFile = components['schemas']['api-processing-file'];
@@ -39,8 +39,10 @@ export function isProcessing(file: ProcessingFile) {
 }
 
 export function useProcessing(client: ApiClient, brandId: string) {
+  const cache = useQueryClient();
+  const queryKey = processingKey(brandId);
   return useQuery({
-    queryKey: processingKey(brandId),
+    queryKey,
     queryFn: async ({ signal }) =>
       (
         await unwrap(
@@ -50,8 +52,7 @@ export function useProcessing(client: ApiClient, brandId: string) {
           }),
         )
       ).files,
-    refetchInterval: ({ state }) =>
-      state.status === 'success' && state.data?.some(isProcessing) ? pollIntervalMs : false,
+    ...pollingOptions<ProcessingFile[]>(cache, queryKey, (files) => files.some(isProcessing)),
   });
 }
 

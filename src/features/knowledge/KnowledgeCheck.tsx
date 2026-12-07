@@ -16,6 +16,7 @@ import {
 } from '../../api/knowledge';
 import { isFinished, useOperation } from '../../api/operations';
 import { Button } from '../../components/Button/Button';
+import { RefreshNotice } from '../../components/RefreshNotice/RefreshNotice';
 import styles from './Knowledge.module.css';
 
 export function KnowledgeCheck({
@@ -46,7 +47,7 @@ export function KnowledgeCheck({
   const operation = useOperation(client, brandId, check.data?.operation_id ?? null);
   const result = operation.data;
   const waiting = Boolean(check.data?.operation_id && (!result || !isFinished(result)));
-  const pending = starting || (waiting && !operation.isError);
+  const pending = starting || (waiting && !operation.isLoadingError);
   const stale = result?.proposal?.state === 'stale';
   const success = result?.state === 'succeeded' && !stale;
 
@@ -64,7 +65,7 @@ export function KnowledgeCheck({
   return (
     <div>
       <Button
-        disabled={pending || operation.isError}
+        disabled={pending || operation.isLoadingError}
         onClick={() => {
           start.mutate();
         }}
@@ -102,7 +103,16 @@ export function KnowledgeCheck({
           Try again.
         </p>
       ) : null}
-      {operation.isError ? (
+      {operation.isRefetchError ? (
+        <RefreshNotice
+          subject="the check status"
+          error={operation.error}
+          checking={operation.isFetching}
+          polling={waiting}
+          onRetry={() => void operation.refetch()}
+        />
+      ) : null}
+      {operation.isLoadingError ? (
         <>
           <p role="alert" className={styles.error}>
             Couldn’t load the check status. {operation.error.message}

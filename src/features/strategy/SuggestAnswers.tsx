@@ -80,7 +80,7 @@ export function SuggestAnswers({ sectionId }: { sectionId?: string }) {
             {unchecked ? <p role="alert">Couldn’t check all suggestion operations.</p> : null}
             <Button
               onClick={() => {
-                generation.run(result);
+                generation.checkAgain();
               }}
             >
               Refresh suggestions

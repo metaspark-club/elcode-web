@@ -21,6 +21,8 @@ export interface FakeContentApi {
   refuse: Partial<
     Record<'generate' | 'apply' | 'approve', { status: number; code: string; message: string }>
   >;
+  /** This many of the next caption reads fail with 503, as during an API restart. */
+  failCaptionReads: number;
   /** The next brief save answers with this error instead. */
   failNextSave: (status: number, code: string, message?: string) => void;
   /** Someone else saves a revision of the post. */
@@ -89,6 +91,7 @@ export function fakeContentApi(versions: StrategyVersion[], posts: Post[] = []):
     candidateFacts: { first: ['fact-1'] },
     facts: [],
     refuse: {},
+    failCaptionReads: 0,
     failNextSave: (status, code, message) => {
       failure = error(status, code, message);
     },
@@ -174,6 +177,10 @@ export function fakeContentApi(versions: StrategyVersion[], posts: Post[] = []):
         const running = (state: string | undefined) => state === 'queued' || state === 'running';
         const route = captionMatch[2];
         if (input.method === 'GET') {
+          if (api.failCaptionReads > 0) {
+            api.failCaptionReads -= 1;
+            return error(503, 'UNAVAILABLE', 'The API is restarting.');
+          }
           if (current.generation?.state === 'queued') {
             Object.assign(current.generation, api.nextCaptionRun);
           }

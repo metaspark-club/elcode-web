@@ -102,22 +102,49 @@ it('polling stops when the component unmounts', async () => {
   expect(fetchImpl).toHaveBeenCalledTimes(2);
 });
 
-it('polling stops when a read fails', async () => {
+it('a failed poll keeps the operation and polling, and shows a problem only after three failures', async () => {
   vi.useFakeTimers();
   const fetchImpl = vi
     .fn<typeof fetch>()
     .mockImplementationOnce(() =>
       Promise.resolve(Response.json({ ...operation, state: 'running' })),
     )
-    .mockImplementation(() => Promise.resolve(Response.json({}, { status: 500 })));
+    .mockImplementationOnce(() => Promise.resolve(Response.json({}, { status: 500 })))
+    .mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')))
+    .mockImplementationOnce(() => Promise.resolve(Response.json({}, { status: 503 })))
+    .mockImplementation(() => Promise.resolve(Response.json({ ...operation, state: 'succeeded' })));
   const { client, wrapper } = setup(fetchImpl);
   const { result } = renderHook(() => useOperation(client, elOsBrandId, id), { wrapper });
   await tick();
   await tick(2000);
-  expect(result.current.isError).toBe(true);
   expect(fetchImpl).toHaveBeenCalledTimes(2);
-  await tick(10_000);
-  expect(fetchImpl).toHaveBeenCalledTimes(2);
+  expect(result.current.isError).toBe(false);
+  await tick(4000);
+  expect(fetchImpl).toHaveBeenCalledTimes(3);
+  expect(result.current.isError).toBe(false);
+  await tick(8000);
+  expect(fetchImpl).toHaveBeenCalledTimes(4);
+  expect(result.current.isRefetchError).toBe(true);
+  expect(result.current.data?.state).toBe('running');
+  await tick(29_000);
+  expect(fetchImpl).toHaveBeenCalledTimes(4);
+  await tick(1000);
+  expect(fetchImpl).toHaveBeenCalledTimes(5);
+  expect(result.current.isError).toBe(false);
+  expect(result.current.data?.state).toBe('succeeded');
+});
+
+it('a failed first read shows the error at once and does not poll', async () => {
+  vi.useFakeTimers();
+  const fetchImpl = vi
+    .fn<typeof fetch>()
+    .mockImplementation(() => Promise.resolve(Response.json({}, { status: 500 })));
+  const { client, wrapper } = setup(fetchImpl);
+  const { result } = renderHook(() => useOperation(client, elOsBrandId, id), { wrapper });
+  await tick();
+  expect(result.current.isLoadingError).toBe(true);
+  await tick(60_000);
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
 });
 
 it('provides the injected client and config without fetching before a run', () => {

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeAll, expect, it, vi } from 'vitest';
@@ -287,4 +287,45 @@ it('refuses cross-brand next action links and retries a valid evidence destinati
     '/b/el-os/intelligence?tab=evidence&asset=source&version=3#evidence-review',
   );
   await waitFor(() => expect(card.getByText('Review the evidence.')).toBeVisible());
+});
+
+it('keeps a running question check going when status refreshes fail, with a notice', async () => {
+  vi.useFakeTimers();
+  const operationId = openingHoursConflict.operation_id;
+  let reads = 0;
+  setup('dashboard', (path) => {
+    if (path === '/dashboard/next-action') return Response.json(null);
+    if (path === '/follow-up-questions') return Response.json({ questions: [] });
+    if (path === '/follow-up-questions/generate')
+      return Response.json({ operation_id: operationId }, { status: 202 });
+    reads += 1;
+    if (reads > 1 && reads <= 4) return apiError(503, 'UNAVAILABLE', 'The API is restarting.');
+    return Response.json({
+      id: operationId,
+      state: reads === 1 ? 'running' : 'succeeded',
+      type: 'ingestion.generate_questions',
+      proposal: null,
+      failure: null,
+    });
+  });
+  async function advance(ms: number) {
+    await act(async () => vi.advanceTimersByTimeAsync(ms));
+  }
+  try {
+    await advance(20);
+    fireEvent.click(screen.getByRole('button', { name: 'Suggest questions' }));
+    await advance(20);
+    expect(screen.getByText('Suggesting questions…')).toBeInTheDocument();
+    await advance(2000 + 4000 + 8000);
+    expect(reads).toBe(4);
+    expect(screen.getByText(/Couldn’t refresh the check status/)).toBeInTheDocument();
+    expect(screen.getByText('Suggesting questions…')).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn’t load the check status/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Suggest questions' })).toBeDisabled();
+    await advance(30_000);
+    expect(screen.getByText('Question suggestions checked.')).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn’t refresh/)).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

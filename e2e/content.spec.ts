@@ -195,3 +195,71 @@ for (const width of [1440, 375]) {
     await expectNoHorizontalScroll(page);
   });
 }
+
+test('a caption run whose poll fails once still finishes on screen', async ({ page }) => {
+  const post = testPost({
+    objective_id: 'obj-1',
+    segment_id: 'seg-1',
+    pillar_id: 'pil-1',
+    complete: true,
+    missing: [],
+  });
+  const api = fakeContentApi([testVersion(1)], [post]);
+  await mockContent(page, api);
+  await page.goto(`/b/el-os/content-studio/posts/${post.id}`);
+  await page.getByRole('button', { name: 'Caption review' }).click();
+  await page.getByRole('button', { name: 'Write captions' }).click();
+  await expect(page.getByText('Writing captions. This can take a few minutes.')).toBeVisible();
+  // The next poll fails, as during an API restart; a retry follows a few seconds later.
+  api.failCaptionReads = 1;
+  await expect(page.getByRole('article', { name: 'Start with a trial' })).toBeVisible({
+    timeout: 15_000,
+  });
+  expect(api.failCaptionReads).toBe(0);
+  await expect(page.getByText(/Couldn’t refresh/)).toBeHidden();
+  await expect(page.getByText(/Couldn’t load captions/)).toBeHidden();
+});
+
+for (const width of [1440, 375]) {
+  test(`keeps a caption run and the text editable while refreshes fail at ${String(width)} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const post = testPost({
+      objective_id: 'obj-1',
+      segment_id: 'seg-1',
+      pillar_id: 'pil-1',
+      complete: true,
+      missing: [],
+    });
+    const api = fakeContentApi([testVersion(1)], [post]);
+    await mockContent(page, api);
+    await page.goto(`/b/el-os/content-studio/posts/${post.id}`);
+    await page.getByRole('button', { name: 'Caption review' }).click();
+    await page.getByRole('button', { name: 'Write captions' }).click();
+    await expect(page.getByText('Writing captions. This can take a few minutes.')).toBeVisible();
+    api.failCaptionReads = 3;
+    await expect(page.getByText(/Couldn’t refresh captions/)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('Writing captions. This can take a few minutes.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Stop' })).toBeDisabled();
+    const editor = page.getByLabel('Caption text');
+    await editor.fill('A draft while the API restarts');
+    await expect(page.getByRole('button', { name: 'Save caption' })).toBeDisabled();
+    await expectNoHorizontalScroll(page);
+    await page.screenshot({
+      path: `test-results/screenshots/captions-refresh-notice-${String(width)}.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+
+    await page.getByRole('link', { name: 'All posts' }).click();
+    const leave = page.getByRole('dialog', { name: 'Leave without saving?' });
+    await expect(leave).toContainText('Your changes to this caption aren’t saved.');
+    await page.screenshot({
+      path: `test-results/screenshots/leave-without-saving-${String(width)}.png`,
+      animations: 'disabled',
+    });
+    await leave.getByRole('button', { name: 'Stay' }).click();
+    await expect(editor).toHaveValue('A draft while the API restarts');
+  });
+}

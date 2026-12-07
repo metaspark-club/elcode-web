@@ -307,7 +307,7 @@ it('asks before leaving dirty questions, supports Stay and Leave, and guards clo
   await userEvent.click(screen.getByRole('link', { name: 'Done editing' }));
   await userEvent.click(
     within(screen.getByRole('dialog', { name: 'Leave without saving?' })).getByRole('button', {
-      name: 'Leave',
+      name: 'Leave without saving',
     }),
   );
   expect(router.state.location.pathname).toBe('/b/el-os/brand-strategy');

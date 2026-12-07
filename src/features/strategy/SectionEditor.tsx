@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useBlocker, useLocation, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { useFacts } from '../../api/facts';
 import { useAssets } from '../../api/assets';
@@ -10,7 +10,10 @@ import { useCurrentBrand } from '../../app/CurrentBrand';
 import { NotFound } from '../../app/ScreenPlaceholder';
 import { assetLibraryFilePath, brandPath, factsLedgerPath, strategyPath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
-import { Dialog } from '../../components/Dialog/Dialog';
+import {
+  LeaveWithoutSavingDialog,
+  useUnsavedChangesGuard,
+} from '../../components/UnsavedChanges/UnsavedChanges';
 import { Icon } from '../../components/Icon/Icon';
 import { PageHeader } from '../../components/PageHeader/PageHeader';
 import { hasAssetField, hasFactField } from './answerValue';
@@ -54,20 +57,7 @@ export function SectionEditor() {
     });
   }, []);
   const dirty = dirtyQuestions.size > 0;
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      dirty && currentLocation.pathname !== nextLocation.pathname,
-  );
-  useEffect(() => {
-    if (!dirty) return;
-    const leaving = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-    };
-    window.addEventListener('beforeunload', leaving);
-    return () => {
-      window.removeEventListener('beforeunload', leaving);
-    };
-  }, [dirty]);
+  const blocker = useUnsavedChangesGuard(dirty);
   const ready = Boolean(catalog.data && answers.data && !catalog.error && !answers.error);
   useEffect(() => {
     if (!ready || !hash.startsWith('#question-')) return;
@@ -221,36 +211,12 @@ export function SectionEditor() {
           <p>{copy.guidance}</p>
         </aside>
       </div>
-      <Dialog
-        open={blocker.state === 'blocked'}
-        title="Leave without saving?"
-        onClose={() => {
-          if (blocker.state === 'blocked') blocker.reset();
-        }}
-      >
+      <LeaveWithoutSavingDialog blocker={blocker}>
         <p>
           You have unsaved changes in {dirtyQuestions.size} question
           {dirtyQuestions.size === 1 ? '' : 's'}. They’ll be lost if you leave.
         </p>
-        <div className={styles.dialogActions}>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              if (blocker.state === 'blocked') blocker.reset();
-            }}
-          >
-            Stay
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => {
-              if (blocker.state === 'blocked') blocker.proceed();
-            }}
-          >
-            Leave
-          </Button>
-        </div>
-      </Dialog>
+      </LeaveWithoutSavingDialog>
     </div>
   );
 }

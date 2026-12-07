@@ -1,0 +1,18 @@
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  margin: 0;
+  padding: var(--space-12) var(--space-16);
+  border: 1px solid var(--review-border);
+  border-inline-start-width: 4px;
+  background: var(--review-bg);
+  color: var(--review-ink);
+  overflow-wrap: anywhere;
+}
+
+.notice p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
