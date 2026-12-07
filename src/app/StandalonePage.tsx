@@ -31,10 +31,14 @@ export function StandalonePage({
 }
 
 export function LoadingBrands(): JSX.Element {
+  return <LoadingPage title="Brands" message="Loading brands…" />;
+}
+
+export function LoadingPage({ title, message }: { title: string; message: string }): JSX.Element {
   return (
-    <StandalonePage title="Brands">
-      <PageHeader title="Brands" />
-      <p role="status">Loading brands…</p>
+    <StandalonePage title={title}>
+      <PageHeader title={title} />
+      <p role="status">{message}</p>
     </StandalonePage>
   );
 }
@@ -46,10 +50,22 @@ export function BrandsError({
   message: string;
   onRetry: () => void;
 }): JSX.Element {
+  return <LoadError title="Couldn’t load brands" message={message} onRetry={onRetry} />;
+}
+
+export function LoadError({
+  title,
+  message,
+  onRetry,
+}: {
+  title: string;
+  message: string;
+  onRetry: () => void;
+}): JSX.Element {
   return (
-    <StandalonePage title="Couldn’t load brands">
+    <StandalonePage title={title}>
       <PageHeader
-        title="Couldn’t load brands"
+        title={title}
         description={message}
         actions={
           <Button variant="primary" onClick={onRetry}>

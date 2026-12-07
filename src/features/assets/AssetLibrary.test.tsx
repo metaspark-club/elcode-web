@@ -10,6 +10,7 @@ import { CurrentBrandProvider } from '../../app/CurrentBrand';
 import { AssetLibrary } from './AssetLibrary';
 import { trainingPhotoProposal } from '../../test/knowledgeFixtures';
 import { testCatalog } from '../strategy/testCatalog';
+import { WorkspaceTimeZone } from '../../test/workspaceTimeZone';
 
 const brand = {
   id: 'brand-one',
@@ -76,6 +77,7 @@ function renderLibrary(handle: (request: Request, url: URL) => Response | Promis
         </MemoryRouter>
       </CurrentBrandProvider>
     </ApiProvider>,
+    { wrapper: WorkspaceTimeZone },
   );
   return { user, fetcher };
 }

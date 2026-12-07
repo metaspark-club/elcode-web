@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useApiClient } from '../../api/ApiProvider';
 import { assetsKey, type SourceFile } from '../../api/assets';
+import { factsKey } from '../../api/facts';
 import { nextActionKey } from '../../api/knowledge';
 import {
   reviewQueueKey,
@@ -132,6 +133,8 @@ function ReviewQueue({
     void cache.invalidateQueries({ queryKey: nextActionKey(brandId) });
     void cache.invalidateQueries({ queryKey: queue });
     void cache.invalidateQueries({ queryKey: [...assetsKey(brandId), saved.file_id] });
+    // The file's facts may change whether they can be used in posts (D-31).
+    void cache.invalidateQueries({ queryKey: factsKey(brandId) });
     setNotice('Usage decision saved.');
     close(true);
   }
@@ -139,6 +142,8 @@ function ReviewQueue({
   function sourceChanged(file: SourceFile) {
     void cache.invalidateQueries({ queryKey: assetsKey(brandId) });
     void cache.invalidateQueries({ queryKey: reviewQueueKey(brandId) });
+    // The file's facts may change whether they can be used in posts (D-31).
+    void cache.invalidateQueries({ queryKey: factsKey(brandId) });
     setNotice(
       file.archived
         ? 'This source was archived. Open it in the Asset library to manage it.'

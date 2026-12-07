@@ -4,6 +4,7 @@ import { useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { assetsKey, setAssetArchived, useAssets, type SourceFile } from '../../api/assets';
+import { factsKey } from '../../api/facts';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { Button } from '../../components/Button/Button';
 import { useFocusAfterClose } from '../../components/Dialog/useFocusAfterClose';
@@ -177,6 +178,8 @@ function BrandAssetLibrary({ brandId, brandSlug }: { brandId: string; brandSlug:
       );
     setSelection(failed.map(({ id }) => id));
     await cache.invalidateQueries({ queryKey: assetsKey(brandId) });
+    // The file's facts may change whether they can be used in posts (D-31).
+    void cache.invalidateQueries({ queryKey: factsKey(brandId) });
     setBusy(false);
     requestAnimationFrame(() => {
       const action = batchButton.current;

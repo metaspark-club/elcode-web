@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type SubmitEvent } from 'reac
 import { useApiClient } from '../../api/ApiProvider';
 import type { ApiRequestError } from '../../api/client';
 import { useReviewEvidence, type EvidenceItem } from '../../api/ingestion';
-import { isConditionDecisionRequired, isSourceArchived } from '../../api/reviewCompatibility';
+import { isConditionDecisionRequired, isSourceArchived } from '../../api/ingestion';
 import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
 import { factTypes, optionValue, publicUses, supportFor, supportLevels } from '../facts/facts';

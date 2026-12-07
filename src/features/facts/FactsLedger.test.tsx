@@ -7,6 +7,7 @@ import { createApiClient } from '../../api/client';
 import type { Fact } from '../../api/facts';
 import { evidenceFact } from '../../test/ingestionFixtures';
 import { FactsLedger } from './FactsLedger';
+import { WorkspaceTimeZone } from '../../test/workspaceTimeZone';
 
 const brandId = '019a8f00-0000-7000-8000-000000000001';
 const listPath = `/brands/${brandId}/facts`;
@@ -63,6 +64,7 @@ function renderLedger(handle: (request: Request) => Response | Promise<Response>
     <ApiProvider client={createApiClient('http://api.test', fetcher)}>
       <RouterProvider router={router} />
     </ApiProvider>,
+    { wrapper: WorkspaceTimeZone },
   );
   return { user, router };
 }
@@ -72,13 +74,13 @@ function dialog(title: string) {
 }
 
 it('shows why an evidence-backed fact needs re-checking and excludes it until re-confirmed', async () => {
-  let fact: Fact = { ...evidenceFact, revision: 4, needs_recheck: true };
+  let fact: Fact = { ...evidenceFact, revision: 4, needs_recheck: true, eligible_now: false };
   const { user } = renderLedger(async (request) => {
     if (request.method === 'GET') return list(fact);
     expect(request.url).toMatch(/\/confirm$/);
     // The public use is unchanged, so only the confirmation is sent.
     expect(await request.json()).toEqual({ expected_revision: 4 });
-    fact = { ...fact, revision: 5, needs_recheck: false };
+    fact = { ...fact, revision: 5, needs_recheck: false, eligible_now: true };
     return Response.json(fact);
   });
   const row = within(await screen.findByRole('row', { name: new RegExp(fact.statement) }));
@@ -103,18 +105,34 @@ it('flags an open conflict while preserving public-use eligibility', async () =>
   expect(screen.getByText('publicly usable fact')).toHaveTextContent('1 publicly usable fact');
 });
 
-it('labels restricted file sources and excludes them from the public count', async () => {
-  const restricted = { ...evidenceFact, source_restricted: true };
+it('counts and labels facts by the API’s eligible_now, not by re-deriving it (D-31)', async () => {
+  // Looks public, confirmed and in date, but its source file isn't usable in posts: only the API
+  // knows, through eligible_now.
+  const sourceBlocked: Fact = {
+    ...evidenceFact,
+    id: '019a8f00-0000-7000-8000-000000000003',
+    statement: 'Guests can visit twice a month.',
+    eligible_now: false,
+  };
   const manual: Fact = {
     ...draft,
+    id: '019a8f00-0000-7000-8000-000000000004',
+    statement: 'Day passes are sold at the desk.',
     status: 'confirmed',
     public_use: 'yes',
+    eligible_now: true,
   };
-  renderLedger(() => list(restricted, manual));
-  const row = within(await screen.findByRole('row', { name: new RegExp(restricted.statement) }));
-  expect(row.getByText('Source restricted')).toBeVisible();
+  renderLedger(() => list(sourceBlocked, manual, draft));
+  const blockedRow = within(
+    await screen.findByRole('row', { name: new RegExp(sourceBlocked.statement) }),
+  );
+  expect(blockedRow.getByText('Not usable in posts')).toBeVisible();
   const manualRow = within(screen.getByRole('row', { name: new RegExp(manual.statement) }));
-  expect(manualRow.queryByText('Source restricted')).not.toBeInTheDocument();
+  expect(manualRow.queryByText('Not usable in posts')).not.toBeInTheDocument();
+  // An unconfirmed fact's status already says it can't be used.
+  const draftRow = within(screen.getByRole('row', { name: new RegExp(draft.statement) }));
+  expect(draftRow.queryByText('Not usable in posts')).not.toBeInTheDocument();
+  expect(screen.queryByText('Source restricted')).not.toBeInTheDocument();
   expect(screen.getByText('publicly usable fact')).toHaveTextContent('1 publicly usable fact');
 });
 
@@ -164,13 +182,31 @@ it('shows a load error and recovers on retry', async () => {
 
 it('shows provenance and inclusive UTC validity, and keeps the public count brand-wide when filtering', async () => {
   const today = new Date().toISOString().slice(0, 10);
-  const publicFact = { ...draft, status: 'confirmed', public_use: 'yes' } satisfies Fact;
+  // eligible_now as the API sends it: false for expired, not-yet-valid and internal facts.
+  const publicFact = {
+    ...draft,
+    status: 'confirmed',
+    public_use: 'yes',
+    eligible_now: true,
+  } satisfies Fact;
   const { user } = renderLedger(() =>
     list(
       draft,
       { ...publicFact, id: '2', statement: 'Current fact', valid_from: today, valid_to: today },
-      { ...publicFact, id: '3', statement: 'Expired fact', valid_to: '2000-01-01' },
-      { ...publicFact, id: '4', statement: 'Future fact', valid_from: '9999-01-01' },
+      {
+        ...publicFact,
+        id: '3',
+        statement: 'Expired fact',
+        valid_to: '2000-01-01',
+        eligible_now: false,
+      },
+      {
+        ...publicFact,
+        id: '4',
+        statement: 'Future fact',
+        valid_from: '9999-01-01',
+        eligible_now: false,
+      },
       {
         ...publicFact,
         id: '5',
@@ -185,7 +221,13 @@ it('shows provenance and inclusive UTC validity, and keeps the public count bran
         public_use: 'conditional',
         condition: 'During open days',
       },
-      { ...publicFact, id: '7', statement: 'Private fact', public_use: 'internal' },
+      {
+        ...publicFact,
+        id: '7',
+        statement: 'Private fact',
+        public_use: 'internal',
+        eligible_now: false,
+      },
       { ...publicFact, id: '8', statement: 'Aspirational fact', support_level: 'aspirational' },
     ),
   );
@@ -428,6 +470,7 @@ describe('retire and restore', () => {
     status: 'confirmed',
     public_use: 'yes',
     revision: 3,
+    eligible_now: true,
   } satisfies Fact;
   const retired = {
     ...confirmed,
@@ -435,6 +478,7 @@ describe('retire and restore', () => {
     statement: 'The pool is open until midnight.',
     status: 'retired',
     revision: 5,
+    eligible_now: false,
   } satisfies Fact;
   const staleMessage =
     'This fact changed since the ledger loaded. The ledger is now up to date: review it and try again.';
@@ -469,7 +513,7 @@ describe('retire and restore', () => {
     const { user } = renderLedger(async (request) => {
       if (request.method === 'GET') return list(fact);
       write(new URL(request.url).pathname, await request.json());
-      fact = { ...fact, status: 'retired', revision: 4 };
+      fact = { ...fact, status: 'retired', revision: 4, eligible_now: false };
       return Response.json(fact);
     });
     const retire = await screen.findByRole('button', { name: 'Retire' });

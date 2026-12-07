@@ -2,13 +2,15 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeAll, expect, it, vi } from 'vitest';
-import { ApiProvider } from '../../api/ApiProvider';
+import { ApiProvider, createQueryClient } from '../../api/ApiProvider';
 import type { SourceFile, SourceRevision } from '../../api/assets';
 import { createApiClient } from '../../api/client';
+import { factsKey } from '../../api/facts';
 import type { UsageDecision } from '../../api/sourceUsage';
 import { CurrentBrandProvider } from '../../app/CurrentBrand';
 import { trainingPhotoProposal } from '../../test/knowledgeFixtures';
 import { IntelligenceScreen } from '../../app/IntelligenceScreen';
+import { WorkspaceTimeZone } from '../../test/workspaceTimeZone';
 
 const stamp = '2026-11-24T00:00:00Z';
 const brand = {
@@ -147,14 +149,17 @@ function mockReview({
     { initialEntries: [initial] },
   );
   const user = userEvent.setup();
+  const queryClient = createQueryClient();
   render(
-    <ApiProvider client={createApiClient('http://api.test', fetcher)}>
+    <ApiProvider client={createApiClient('http://api.test', fetcher)} queryClient={queryClient}>
       <RouterProvider router={router} />
     </ApiProvider>,
+    { wrapper: WorkspaceTimeZone },
   );
   return {
     user,
     router,
+    queryClient,
     write,
     recorded,
     replace: () => {
@@ -280,6 +285,17 @@ it('shows an AI proposal, explains the server consent block and saves an explici
     people_present: false,
     people_consent: null,
   });
+});
+
+it('marks the brand’s facts stale after a usage decision, since it changes their eligibility (D-31)', async () => {
+  const { user, queryClient } = mockReview({ firstFile: photo });
+  queryClient.setQueryData(factsKey(brand.id), []);
+  const form = await openUsage(user, photo);
+  await user.selectOptions(form.getByLabelText('Usage decision'), 'reference_only');
+  await user.selectOptions(form.getByLabelText('Are people present?'), 'no');
+  await user.click(form.getByRole('button', { name: 'Save usage decision' }));
+  expect(await screen.findByText('Usage decision saved.')).toBeVisible();
+  expect(queryClient.getQueryState(factsKey(brand.id))?.isInvalidated).toBe(true);
 });
 
 it('requires people presence and affirmative consent for photo use in posts', async () => {

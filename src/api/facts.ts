@@ -1,9 +1,8 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { unwrap, type ApiClient, type ApiRequestError } from './client';
-import type { Fact } from './reviewCompatibility';
-import type { operations } from './schema.gen';
+import type { components, operations } from './schema.gen';
 
-export type { Fact } from './reviewCompatibility';
+export type Fact = components['schemas']['api-fact'];
 export type CreateFact = operations['createFact']['requestBody']['content']['application/json'];
 export type EditFact = operations['updateFact']['requestBody']['content']['application/json'];
 /** How the fact may be used publicly, chosen when confirming it. */

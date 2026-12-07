@@ -50,19 +50,22 @@ export function dateStatus(fact: Fact, today: string) {
   return null;
 }
 
-export function hasRestrictedSource(fact: Fact) {
-  return fact.source !== 'user_statement' && fact.source_restricted === true;
+/**
+ * Public proof: a fact the API says can appear in posts today (`eligible_now`, which covers status,
+ * re-checks, dates, prices and the source file's rules, D-31), used without a condition and with
+ * factual support. Eligibility itself is never re-derived here (D-40).
+ */
+export function countsAsPublicProof(fact: Fact) {
+  return (
+    fact.eligible_now &&
+    fact.public_use === 'yes' &&
+    supportFor(fact.type, fact.support_level) !== 'aspirational'
+  );
 }
 
-export function countsAsPublicProof(fact: Fact, today: string) {
-  return (
-    fact.status === 'confirmed' &&
-    !fact.needs_recheck &&
-    !hasRestrictedSource(fact) &&
-    fact.public_use === 'yes' &&
-    supportFor(fact.type, fact.support_level) !== 'aspirational' &&
-    dateStatus(fact, today) === null
-  );
+/** A confirmed fact the API says can't appear in posts today; other statuses say so themselves. */
+export function blockedFromPosts(fact: Fact) {
+  return fact.status === 'confirmed' && !fact.eligible_now;
 }
 
 export function factSourceLabel(source: Exclude<Fact['source'], 'user_statement'>) {
