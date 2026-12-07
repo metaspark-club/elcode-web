@@ -369,3 +369,18 @@
     justify-self: start;
   }
 }
+
+.rewrite {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border, currentColor);
+}
+
+.rewriteOptions {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}

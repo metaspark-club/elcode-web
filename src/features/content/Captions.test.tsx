@@ -225,3 +225,45 @@ it('shows missing input and stale revisions, then cancels approval when writing 
   expect(await screen.findByText('Approval pending')).toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: 'Caption text' })).toHaveValue('Start with a trial.');
 });
+
+it('rewrites the opening of the saved caption and applies the chosen option as an edit', async () => {
+  const { api, post, user } = setup();
+  api.captions.set(post.id, {
+    ...generated(api),
+    caption: {
+      revision: 3,
+      brief_revision: 1,
+      text: 'Need a trial?\n\nSessions start at 7 am.\n\nBook now.',
+      approved: false,
+    },
+  });
+  await user.click(await screen.findByRole('button', { name: 'Caption review' }));
+  await screen.findByRole('button', { name: 'Rewrite opening' });
+  const comments = screen.getAllByRole('textbox', { name: /What should change/ });
+  await user.type(comments.at(-1) as HTMLElement, 'Keep it short');
+  await user.click(screen.getByRole('button', { name: 'Rewrite opening' }));
+  expect(api.rewriteRequests).toEqual([
+    { expected_revision: 3, field_role: 'hook', comment: 'Keep it short' },
+  ]);
+  const option = await screen.findByText('Come and train with us.', {}, { timeout: 3500 });
+  expect(screen.getByText('Current opening: Need a trial?')).toBeInTheDocument();
+  await user.click(
+    within(option.closest('li') as HTMLElement).getByRole('button', { name: 'Use this opening' }),
+  );
+  expect(screen.getByRole('textbox', { name: 'Caption text' })).toHaveValue(
+    'Come and train with us.\n\nSessions start at 7 am.\n\nBook now.',
+  );
+  expect(screen.getByRole('button', { name: 'Rewrite opening' })).toBeDisabled();
+});
+
+it('has no call to action to rewrite in a one-paragraph caption', async () => {
+  const { api, post, user } = setup();
+  api.captions.set(post.id, {
+    ...generated(api),
+    caption: { revision: 1, brief_revision: 1, text: 'Only one paragraph.', approved: false },
+  });
+  await user.click(await screen.findByRole('button', { name: 'Caption review' }));
+  await user.selectOptions(await screen.findByRole('combobox', { name: 'Part to rewrite' }), 'cta');
+  expect(screen.getByRole('button', { name: 'Rewrite call to action' })).toBeDisabled();
+  expect(screen.getByText(/no separate call to action paragraph/)).toBeInTheDocument();
+});

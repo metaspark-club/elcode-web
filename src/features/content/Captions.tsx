@@ -14,6 +14,7 @@ import { captionsQueryKey, type Post } from '../../api/posts';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
+import { CaptionRewrite } from './CaptionRewrite';
 import { missingSentence } from './BriefStatus';
 import styles from './Content.module.css';
 
@@ -341,6 +342,18 @@ export function Captions({
               </Button>
               {changed ? <p className={styles.muted}>You have unsaved caption changes.</p> : null}
             </div>
+            {caption ? (
+              <CaptionRewrite
+                postId={post.id}
+                revision={revision}
+                text={text}
+                disabled={writesDisabled || changed || outdated}
+                onApply={(next) => {
+                  setEdits({ text: next, base: edits?.base ?? revision });
+                  action.reset();
+                }}
+              />
+            ) : null}
             {actionError && action.variables?.kind !== 'generate' ? (
               <p className={styles.notice} role="alert">
                 {actionError}

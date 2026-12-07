@@ -1,4 +1,4 @@
-import type { CaptionAction, PostCaptions } from '../api/captions';
+import type { CaptionAction, CaptionRewrite, PostCaptions } from '../api/captions';
 import type { Post, SaveBriefInput } from '../api/posts';
 import type { StrategyVersion } from '../api/strategy';
 import { testBrand } from '../features/strategy/testCatalog';
@@ -10,6 +10,9 @@ export interface FakeContentApi {
   saves: SaveBriefInput[];
   captions: Map<string, PostCaptions>;
   captionActions: CaptionAction[];
+  /** Rewrite requests received, and the rewrites they started. */
+  rewriteRequests: { expected_revision: number; field_role: 'hook' | 'cta'; comment?: string }[];
+  rewrites: Map<string, CaptionRewrite>;
   nextCaptionRun: Pick<NonNullable<PostCaptions['generation']>, 'state' | 'failure' | 'result'>;
   /** The next brief save answers with this error instead. */
   failNextSave: (status: number, code: string, message?: string) => void;
@@ -36,6 +39,8 @@ export function fakeContentApi(versions: StrategyVersion[], posts: Post[] = []):
     saves: [],
     captions: new Map(),
     captionActions: [],
+    rewriteRequests: [],
+    rewrites: new Map(),
     nextCaptionRun: {
       state: 'succeeded',
       failure: null,
@@ -124,6 +129,49 @@ export function fakeContentApi(versions: StrategyVersion[], posts: Post[] = []):
         };
         api.posts = [post, ...api.posts];
         return Response.json(post, { status: 201 });
+      }
+      const rewriteMatch = new RegExp(
+        `^${base}/posts/([^/]+)/caption/(rewrite|rewrites/([^/]+))$`,
+      ).exec(path);
+      if (rewriteMatch) {
+        const post = api.posts.find(({ id }) => id === rewriteMatch[1]);
+        const caption = post ? api.captions.get(post.id)?.caption : null;
+        if (!post || !caption) return error(404, 'NOT_FOUND');
+        if (input.method === 'GET') {
+          const found = api.rewrites.get(rewriteMatch[3] ?? '');
+          if (!found) return error(404, 'NOT_FOUND');
+          if (found.state === 'queued') {
+            found.state = 'succeeded';
+            found.result = {
+              options: [
+                { text: 'Try a session on us.', why: 'Shorter and warmer.' },
+                { text: 'Come and train with us.', why: 'More direct.' },
+                { text: 'Your first session awaits.', why: 'Invites action.' },
+              ],
+              needs_input: [],
+              warnings: [],
+            };
+          }
+          return Response.json(found);
+        }
+        const body = (await input.json()) as FakeContentApi['rewriteRequests'][number];
+        api.rewriteRequests.push(body);
+        if (body.expected_revision !== caption.revision) return error(409, 'REVISION_CONFLICT');
+        const paragraphs = caption.text.split(/\n\s*\n/).filter((part) => part.trim());
+        const current = body.field_role === 'hook' ? paragraphs[0] : paragraphs.at(-1);
+        if (!current || (body.field_role === 'cta' && paragraphs.length < 2))
+          return error(400, 'BAD_REQUEST');
+        const rewrite: CaptionRewrite = {
+          operation_id: crypto.randomUUID(),
+          state: 'queued',
+          field_role: body.field_role,
+          caption_revision: caption.revision,
+          current_text: current.trim(),
+          failure: null,
+          result: null,
+        };
+        api.rewrites.set(rewrite.operation_id, rewrite);
+        return Response.json(rewrite, { status: 202 });
       }
       const captionMatch = new RegExp(
         `^${base}/posts/([^/]+)/(captions|caption|caption/approve)$`,

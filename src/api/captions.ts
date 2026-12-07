@@ -92,3 +92,80 @@ export function useCaptionAction(
     },
   });
 }
+
+export type CaptionRewrite = components['schemas']['api-caption-rewrite'];
+export type RewriteRole = CaptionRewrite['field_role'];
+
+export function rewriteInProgress(rewrite: CaptionRewrite | undefined): boolean {
+  return rewrite?.state === 'queued' || rewrite?.state === 'running';
+}
+
+/** The caption's opening is its first paragraph; its call to action is the last one. */
+function paragraphParts(text: string) {
+  const parts = text.split(/(\n\s*\n)/);
+  const content = parts.flatMap((part, index) => (index % 2 === 0 && part.trim() ? [index] : []));
+  return { parts, content };
+}
+
+export function hasRewritablePart(text: string, role: RewriteRole): boolean {
+  const { content } = paragraphParts(text);
+  return role === 'hook' ? content.length > 0 : content.length > 1;
+}
+
+export function replaceCaptionPart(text: string, role: RewriteRole, replacement: string): string {
+  const { parts, content } = paragraphParts(text);
+  const index = role === 'hook' ? content[0] : content.length > 1 ? content.at(-1) : undefined;
+  if (index === undefined) return text;
+  const original = parts[index] ?? '';
+  const lead = /^\s*/.exec(original)?.[0] ?? '';
+  const trail = /\s*$/.exec(original)?.[0] ?? '';
+  parts[index] = lead + replacement.trim() + trail;
+  return parts.join('');
+}
+
+export function useCaptionRewrite(
+  client: ApiClient,
+  brandId: string,
+  postId: string,
+  operationId: string | null,
+): UseQueryResult<CaptionRewrite, ApiRequestError> {
+  return useQuery({
+    queryKey: [...captionsQueryKey(brandId, postId), 'rewrite', operationId] as const,
+    queryFn: ({ signal }) =>
+      unwrap(
+        client.GET('/brands/{brandId}/posts/{postId}/caption/rewrites/{operationId}', {
+          params: { path: { brandId, postId, operationId: operationId ?? '' } },
+          signal,
+        }),
+      ),
+    enabled: operationId !== null,
+    refetchInterval: pollUntil<CaptionRewrite>((data) => !rewriteInProgress(data)),
+    refetchIntervalInBackground: false,
+    retry: false,
+  });
+}
+
+export function useRewriteRequest(
+  client: ApiClient,
+  brandId: string,
+  postId: string,
+): UseMutationResult<
+  CaptionRewrite,
+  ApiRequestError,
+  operations['rewriteCaptionField']['requestBody']['content']['application/json']
+> {
+  const cache = useQueryClient();
+  return useMutation({
+    mutationFn: (body) =>
+      unwrap(
+        client.POST('/brands/{brandId}/posts/{postId}/caption/rewrite', {
+          params: { path: { brandId, postId } },
+          body,
+        }),
+      ),
+    onError: async (error) => {
+      if (isRevisionConflict(error) || error.code === 'BRIEF_CHANGED')
+        await cache.invalidateQueries({ queryKey: captionsQueryKey(brandId, postId) });
+    },
+  });
+}
