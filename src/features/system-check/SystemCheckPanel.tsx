@@ -3,6 +3,7 @@ import { useApiClient } from '../../api/ApiProvider';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { isFinished, useOperation, useStartEcho } from '../../api/operations';
 import { Button } from '../../components/Button/Button';
+import { RefreshNotice } from '../../components/RefreshNotice/RefreshNotice';
 import { describeOperation, type CheckStatus } from './describeOperation';
 import styles from './SystemCheckPanel.module.css';
 
@@ -25,11 +26,12 @@ export function SystemCheckPanel() {
   const [operationId, setOperationId] = useState<string | null>(null);
   const start = useStartEcho(client, brandId);
   const operation = useOperation(client, brandId, operationId);
-  // A failed status read stops polling, so it must not keep a new run blocked.
+  // A failed first status read stops polling, so it must not keep a new run blocked. A failed
+  // refresh keeps the last status and keeps polling (D-42).
   const checking =
     start.isPending ||
     (operationId !== null &&
-      !operation.isError &&
+      !operation.isLoadingError &&
       (!operation.data || !isFinished(operation.data)));
   let status: CheckStatus = {
     label: 'Queued',
@@ -39,7 +41,7 @@ export function SystemCheckPanel() {
   if (start.isPending) status = { label: 'Starting…', tone: 'neutral', detail: null };
   else if (start.isError)
     status = { label: "Couldn't start the check", tone: 'conflict', detail: start.error.message };
-  else if (operation.isError)
+  else if (operation.isLoadingError)
     status = {
       label: "Couldn't check the status",
       tone: 'conflict',
@@ -105,7 +107,16 @@ export function SystemCheckPanel() {
           </>
         ) : null}
       </div>
-      {operation.isError && !start.isPending && !start.isError ? (
+      {operation.isRefetchError && !start.isPending ? (
+        <RefreshNotice
+          subject="the check status"
+          error={operation.error}
+          checking={operation.isFetching}
+          polling={!isFinished(operation.data)}
+          onRetry={() => void operation.refetch()}
+        />
+      ) : null}
+      {operation.isLoadingError && !start.isPending && !start.isError ? (
         <Button
           variant="outline"
           className={styles.retry}

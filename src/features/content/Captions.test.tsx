@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -499,4 +499,64 @@ it('shows a rewrite that failed for missing input, and a refused apply', async (
   expect(
     await screen.findByText(/changed while the options were being written/),
   ).toBeInTheDocument();
+});
+
+it('keeps following a caption run through failed refreshes, and keeps the text editable', async () => {
+  vi.useFakeTimers();
+  try {
+    const { api, post } = setup();
+    api.captions.set(post.id, {
+      ...generated(api),
+      generation: { ...previousRun(api), state: 'running', result: null },
+    });
+    const advance = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+    await advance(50);
+    fireEvent.click(screen.getByRole('button', { name: 'Caption review' }));
+    await advance(50);
+    expect(screen.getByText(/This can take a few minutes/)).toBeInTheDocument();
+    api.failCaptionReads = 3;
+    await advance(2000 + 4000 + 8000);
+    expect(api.failCaptionReads).toBe(0);
+    expect(screen.getByText(/Couldn’t refresh captions/)).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn’t load captions/)).toBeNull();
+    expect(screen.getByText(/This can take a few minutes/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
+    const editor = screen.getByRole('textbox', { name: 'Caption text' });
+    expect(editor).toBeEnabled();
+    fireEvent.change(editor, { target: { value: 'Draft' } });
+    expect(editor).toHaveValue('Draft');
+    expect(screen.getByRole('button', { name: 'Save caption' })).toBeDisabled();
+
+    api.captions.set(post.id, generated(api));
+    await advance(30_000);
+    expect(screen.getByRole('article', { name: 'Start with a trial' })).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn’t refresh/)).toBeNull();
+    expect(editor).toHaveValue('Draft');
+    expect(screen.getByRole('button', { name: 'Save caption' })).toBeEnabled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('shows each part’s refusal in that part only', async () => {
+  const { api, post, user } = setup();
+  withSavedCaption(api, post.id);
+  api.refuse.approve = { status: 409, code: 'CLAIM_NOT_ELIGIBLE', message: 'Approval refused.' };
+  api.refuse.generate = {
+    status: 400,
+    code: 'AUDIENCE_NOT_IN_PILLAR',
+    message: 'Writing refused.',
+  };
+  await user.click(await screen.findByRole('button', { name: 'Caption review' }));
+  const editor = await screen.findByRole('region', { name: 'Current caption' });
+  await user.click(within(editor).getByRole('button', { name: 'Approve caption' }));
+  expect(await within(editor).findByRole('alert')).toHaveTextContent('Approval refused.');
+
+  await user.click(screen.getByRole('button', { name: 'Write new options' }));
+  const alerts = await screen.findAllByRole('alert');
+  expect(alerts.map((alert) => alert.textContent)).toEqual([
+    'Writing refused.',
+    'Approval refused.',
+  ]);
+  expect(within(editor).getByRole('alert')).toHaveTextContent('Approval refused.');
 });

@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react';
-import { useBlocker } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { getAsset, type SourceFile } from '../../api/assets';
 import { ApiRequestError } from '../../api/client';
@@ -12,6 +11,7 @@ import {
 } from '../../api/sourceUsage';
 import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
+import { useUnsavedChangesGuard } from '../../components/UnsavedChanges/UnsavedChanges';
 import { PhotoProposal } from '../assets/PhotoProposal';
 import type { ReviewTarget } from './ReviewQueue';
 import styles from './ReviewUsageDialog.module.css';
@@ -138,7 +138,8 @@ function ReviewUsageForm({
   const [busy, setBusy] = useState<'save' | 'reload' | null>(null);
   const [discard, setDiscard] = useState(false);
   const dirty = JSON.stringify(values) !== JSON.stringify(formValues(savedUsage));
-  const blocker = useBlocker(dirty || busy !== null);
+  // Any navigation closes the dialog, so every one is guarded (D-42).
+  const blocker = useUnsavedChangesGuard(dirty || busy !== null, 'block');
   const confirming = !busy && (discard || blocker.state === 'blocked');
   const errors = validate(target.file.kind, values, aiPeoplePresent);
   const showPeople =
@@ -153,17 +154,6 @@ function ReviewUsageForm({
     values.decision === 'use_in_posts' &&
     values.presence !== false &&
     values.consent !== 'yes';
-
-  useEffect(() => {
-    if (!dirty && !busy) return;
-    const preventUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-    };
-    window.addEventListener('beforeunload', preventUnload);
-    return () => {
-      window.removeEventListener('beforeunload', preventUnload);
-    };
-  }, [dirty, busy]);
 
   useEffect(() => {
     if (confirming) keepButton.current?.focus();

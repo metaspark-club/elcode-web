@@ -1,11 +1,14 @@
 import {
+  queryOptions,
   useMutation,
   useQuery,
+  useQueryClient,
+  type QueryClient,
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { unwrap, type ApiClient, type ApiRequestError } from './client';
-import { pollUntil } from './polling';
+import { pollingOptions } from './polling';
 import type { operations, components } from './schema.gen';
 
 export type ApiOperation =
@@ -56,18 +59,30 @@ export function operationQueryKey(brandId: string, operationId: string): readonl
   return ['operations', brandId, operationId];
 }
 
+/** Options for following one operation until it finishes (D-16, D-42). */
+export function operationQueryOptions(
+  cache: QueryClient,
+  client: ApiClient,
+  brandId: string,
+  operationId: string,
+) {
+  const queryKey = operationQueryKey(brandId, operationId);
+  return queryOptions<ApiOperation, ApiRequestError>({
+    queryKey,
+    queryFn: ({ signal }) => getOperation(client, brandId, operationId, signal),
+    ...pollingOptions<ApiOperation>(cache, queryKey, (operation) => !isFinished(operation)),
+  });
+}
+
 export function useOperation(
   client: ApiClient,
   brandId: string,
   operationId: string | null,
 ): UseQueryResult<ApiOperation, ApiRequestError> {
+  const cache = useQueryClient();
   return useQuery({
-    queryKey: operationQueryKey(brandId, operationId ?? ''),
-    queryFn: () => getOperation(client, brandId, operationId ?? ''),
+    ...operationQueryOptions(cache, client, brandId, operationId ?? ''),
     enabled: operationId !== null,
-    refetchInterval: pollUntil(isFinished),
-    refetchIntervalInBackground: false,
-    retry: false,
   });
 }
 

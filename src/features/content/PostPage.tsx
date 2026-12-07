@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useBlocker, useParams } from 'react-router';
+import { useRef, useState } from 'react';
+import { Link, useParams } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { usePost, type Post } from '../../api/posts';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { brandPath, contentStudioPath } from '../../app/routes';
 import { NotFound } from '../../app/ScreenPlaceholder';
 import { Button } from '../../components/Button/Button';
-import { Dialog } from '../../components/Dialog/Dialog';
 import { PageHeader } from '../../components/PageHeader/PageHeader';
+import { UnsavedChangesScope } from '../../components/UnsavedChanges/UnsavedChanges';
 import { BriefEditor } from './BriefEditor';
 import { Captions } from './Captions';
 import styles from './Content.module.css';
@@ -69,21 +69,6 @@ function PostStages({ post }: { post: Post }) {
   const [stage, setStage] = useState(0);
   const [visitedCaptions, setVisitedCaptions] = useState(false);
   const captionStep = useRef<HTMLButtonElement>(null);
-  const [briefWarning, setBriefWarning] = useState<string | null>(null);
-  const [captionWarning, setCaptionWarning] = useState<string | null>(null);
-  const shouldBlock = Boolean(briefWarning || captionWarning);
-  const blocker = useBlocker(shouldBlock);
-
-  useEffect(() => {
-    if (!shouldBlock) return;
-    function preventUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-    }
-    window.addEventListener('beforeunload', preventUnload);
-    return () => {
-      window.removeEventListener('beforeunload', preventUnload);
-    };
-  }, [shouldBlock]);
 
   function openCaptions() {
     setVisitedCaptions(true);
@@ -91,7 +76,7 @@ function PostStages({ post }: { post: Post }) {
   }
 
   return (
-    <>
+    <UnsavedChangesScope>
       <ol className={styles.stages} aria-label="Post stages">
         {stages.map((label, index) => (
           <li key={label}>
@@ -120,7 +105,6 @@ function PostStages({ post }: { post: Post }) {
       <div hidden={stage !== 0}>
         <BriefEditor
           post={post}
-          onNavigationWarning={setBriefWarning}
           onContinue={() => {
             openCaptions();
             captionStep.current?.focus();
@@ -129,23 +113,9 @@ function PostStages({ post }: { post: Post }) {
       </div>
       {visitedCaptions ? (
         <div hidden={stage !== 1}>
-          <Captions post={post} onNavigationWarning={setCaptionWarning} />
+          <Captions post={post} />
         </div>
       ) : null}
-      {blocker.state === 'blocked' ? (
-        <Dialog open title="Leave without saving?" onClose={blocker.reset}>
-          <div className={styles.dialogBody}>
-            {briefWarning ? <p>{briefWarning}</p> : null}
-            {captionWarning ? <p>{captionWarning}</p> : null}
-          </div>
-          <div className={styles.dialogActions}>
-            <Button onClick={blocker.reset}>Stay</Button>
-            <Button variant="primary" onClick={blocker.proceed}>
-              Leave without saving
-            </Button>
-          </div>
-        </Dialog>
-      ) : null}
-    </>
+    </UnsavedChangesScope>
   );
 }

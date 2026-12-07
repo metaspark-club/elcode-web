@@ -9,6 +9,7 @@ import {
 } from '../../api/ingestion';
 import { evidencePath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
+import { RefreshNotice } from '../../components/RefreshNotice/RefreshNotice';
 import buttonStyles from '../../components/Button/Button.module.css';
 import { Dialog } from '../../components/Dialog/Dialog';
 import { useFocusAfterClose } from '../../components/Dialog/useFocusAfterClose';
@@ -219,14 +220,23 @@ export function ProcessingScreen({
           Loading processing…
         </p>
       ) : null}
-      {processing.isError || retry.error ? (
+      {processing.isRefetchError ? (
+        <RefreshNotice
+          subject="the processing status"
+          error={processing.error}
+          checking={processing.isFetching}
+          polling={processing.data.some(isProcessing)}
+          onRetry={() => void processing.refetch()}
+        />
+      ) : null}
+      {processing.isLoadingError || retry.error ? (
         <div className={styles.error}>
           <p role="alert">
             {conflict
               ? 'This file’s processing state changed. Reload processing to see the latest state.'
               : (retry.error?.message ?? 'Couldn’t load processing. Try again.')}
           </p>
-          {conflict || processing.isError ? (
+          {conflict || processing.isLoadingError ? (
             <Button
               disabled={processing.isFetching}
               onClick={() => void reload().catch(() => undefined)}

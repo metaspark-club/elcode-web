@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useMemo, useRef, useState, type SubmitEvent } from 'react';
+import { useId, useMemo, useRef, useState, type SubmitEvent } from 'react';
 import { Link } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { postQueryKey, useSaveBrief, type Post } from '../../api/posts';
@@ -14,6 +14,7 @@ import { useCurrentBrand } from '../../app/CurrentBrand';
 import { strategyVersionPath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
+import { useUnsavedWarning } from '../../components/UnsavedChanges/UnsavedChanges';
 import { formatAddedDate } from '../facts/facts';
 import { customerActionLabels } from '../settings/settings';
 import { useDisplayTimeZone } from '../settings/DisplayTimeZone';
@@ -37,15 +38,7 @@ import styles from './Content.module.css';
 const required: ReadonlySet<RowField> = new Set(['objective_id', 'segment_id', 'pillar_id']);
 
 /** The brief form and its status card; every save is one new brief revision (D-33, D-34). */
-export function BriefEditor({
-  post,
-  onContinue,
-  onNavigationWarning,
-}: {
-  post: Post;
-  onContinue: () => void;
-  onNavigationWarning: (warning: string | null) => void;
-}) {
+export function BriefEditor({ post, onContinue }: { post: Post; onContinue: () => void }) {
   const id = useId();
   const client = useApiClient();
   const cache = useQueryClient();
@@ -73,14 +66,13 @@ export function BriefEditor({
   const priceProblems = validatePrices(draft.prices);
   const busy = save.isPending || checkingVersion;
 
-  const navigationWarning = save.isPending
-    ? 'Your brief is still saving. If you leave now, it may still be saved.'
-    : changed
-      ? 'Your changes to this brief aren’t saved.'
-      : null;
-  useEffect(() => {
-    onNavigationWarning(navigationWarning);
-  }, [navigationWarning, onNavigationWarning]);
+  useUnsavedWarning(
+    save.isPending
+      ? 'Your brief is still saving. If you leave now, it may still be saved.'
+      : changed
+        ? 'Your changes to this brief aren’t saved.'
+        : null,
+  );
 
   function update(patch: Partial<BriefDraft>) {
     setEdits({ draft: { ...draft, ...patch }, base: edits?.base ?? post.brief.revision });

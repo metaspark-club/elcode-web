@@ -1,0 +1,16 @@
+.body {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.body p {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-12);
+  margin-block-start: var(--space-24);
+}

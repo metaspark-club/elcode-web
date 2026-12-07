@@ -169,6 +169,26 @@ it('offers Check again when a status read fails', async () => {
   expect(screen.getByRole('status')).toHaveTextContent('Succeeded');
 });
 
+it('keeps a running check and keeps polling when status refreshes fail', async () => {
+  vi.useFakeTimers();
+  let reads = 0;
+  setup(() => {
+    reads++;
+    if (reads === 1) return Response.json({ ...base, state: 'running' });
+    return reads <= 4 ? Response.json({}, { status: 502 }) : Response.json(succeeded);
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Run check' }));
+  await advance();
+  await advance(2000 + 4000 + 8000);
+  expect(reads).toBe(4);
+  expect(screen.getAllByRole('status')[0]).toHaveTextContent('Running');
+  expect(screen.getByText(/Couldn’t refresh the check status/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Checking…' })).toBeDisabled();
+  await advance(30_000);
+  expect(screen.getAllByRole('status')[0]).toHaveTextContent('Succeeded');
+  expect(screen.queryByText(/Couldn’t refresh/)).not.toBeInTheDocument();
+});
+
 it('sends the chosen scenario', async () => {
   const fetchImpl = setup(() => Response.json(succeeded));
   fireEvent.change(screen.getByLabelText('Scenario'), { target: { value: 'fabricated_content' } });

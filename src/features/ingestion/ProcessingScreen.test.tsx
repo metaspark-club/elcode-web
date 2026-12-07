@@ -205,3 +205,35 @@ it('polls queued and analysing jobs, then stops when the list settles', async ()
     vi.useRealTimers();
   }
 });
+
+it('keeps the list and keeps polling when refreshes fail, with a notice after three failures', async () => {
+  vi.useFakeTimers();
+  let reads = 0;
+  const { unmount } = renderProcessing(() => {
+    reads += 1;
+    if (reads === 1) return response({ ...processingFile, state: 'analysing' });
+    if (reads <= 4) return failure(503);
+    return response({ ...processingFile, state: 'ready_for_review' });
+  });
+  async function advance(ms: number) {
+    await act(async () => vi.advanceTimersByTimeAsync(ms));
+  }
+  try {
+    await advance(20);
+    expect(screen.getByText('Analysing', { exact: true })).toBeInTheDocument();
+    await advance(pollIntervalMs + 4000);
+    expect(reads).toBe(3);
+    expect(screen.queryByText(/Couldn’t refresh/)).not.toBeInTheDocument();
+    await advance(8000);
+    expect(reads).toBe(4);
+    expect(screen.getByText(/Couldn’t refresh the processing status/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('Analysing', { exact: true })).toBeInTheDocument();
+    await advance(30_000);
+    expect(screen.getByText('Ready for review')).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn’t refresh/)).not.toBeInTheDocument();
+  } finally {
+    unmount();
+    vi.useRealTimers();
+  }
+});

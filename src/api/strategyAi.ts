@@ -1,13 +1,19 @@
 import {
-  skipToken,
-  useIsMutating,
   useMutation,
+  useMutationState,
+  useQueries,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { ApiRequestError, unwrap, type ApiClient } from './client';
-import { getOperation, isFinished, type ApiOperation } from './operations';
-import { pollIntervalMs } from './polling';
+import {
+  isFinished,
+  operationQueryKey,
+  operationQueryOptions,
+  type ApiOperation,
+} from './operations';
+import { pollingOptions, pollWhile, useDeadlinePassed } from './polling';
 import type { components } from './schema.gen';
 import {
   strategyAnswersQueryKey,
@@ -21,9 +27,10 @@ type StrategyAnalysis = components['schemas']['api-strategy-analysis'];
 type OperationProgress =
   | { id: string; state: 'waiting' | 'unchecked' }
   | { id: string; state: 'finished'; operation: ApiOperation };
-type GenerationResult = { sectionId?: string; progress: OperationProgress[] };
-type GenerationInput = { sectionId?: string; progress?: OperationProgress[] };
+/** A started suggestions run: the operations to follow, and until when. */
+type GenerationRun = { sectionId?: string; operationIds: string[]; followUntil: number };
 const generationDeadlineMs = 120_000;
+const pollUnfinished = pollWhile<ApiOperation>((operation) => !isFinished(operation));
 
 function refreshSuggestions(cache: ReturnType<typeof useQueryClient>, brandId: string) {
   return Promise.all([
@@ -50,95 +57,81 @@ export function useStrategySuggestions(client: ApiClient, brandId: string, enabl
   });
 }
 
-function waitToPoll(signal: AbortSignal) {
-  if (signal.aborted) return Promise.resolve();
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(finish, pollIntervalMs);
-    signal.addEventListener('abort', finish, { once: true });
+/** How many finished operations each run's refresh has covered, so screens refresh once per step. */
+const refreshedRuns = new WeakMap<GenerationRun, number>();
 
-    function finish() {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', finish);
-      resolve();
-    }
-  });
-}
-
-async function waitForOperation(
-  client: ApiClient,
-  brandId: string,
-  progress: OperationProgress,
-  poll: boolean,
-  signal: AbortSignal,
-): Promise<OperationProgress> {
-  if (progress.state === 'finished') return progress;
-  const { id } = progress;
-  try {
-    for (;;) {
-      signal.throwIfAborted();
-      const operation = await getOperation(client, brandId, id, signal);
-      if (isFinished(operation)) return { id, state: 'finished', operation };
-      if (!poll) return { id, state: 'waiting' };
-      await waitToPoll(signal);
-    }
-  } catch {
-    return { id, state: signal.aborted ? 'waiting' : 'unchecked' };
-  }
-}
-
+/**
+ * Starts strategy suggestions and follows their operations (D-16, D-42). The latest run per brand
+ * is kept in the mutation cache, so it survives leaving and reopening a screen. Operations are
+ * followed for two minutes with the shared polling rule; after that the screen offers a check.
+ */
 export function useGenerateSuggestions(client: ApiClient, brandId: string) {
   const cache = useQueryClient();
-  const queryKey = ['brands', brandId, 'strategy-suggestion-generation'] as const;
-  const filters = { mutationKey: queryKey, exact: true };
-  const isPending = useIsMutating(filters) > 0;
-  const result = useQuery<GenerationResult>({ queryKey, queryFn: skipToken, gcTime: Infinity });
-  const mutation = useMutation({
-    mutationKey: queryKey,
-    mutationFn: async ({ sectionId, progress }: GenerationInput): Promise<GenerationResult> => {
-      const operations =
-        progress ??
-        (
-          await unwrap(
-            client.POST('/brands/{brandId}/strategy/suggestions/generate', {
-              params: { path: { brandId } },
-              body: sectionId ? { section_id: sectionId } : {},
-            }),
-          )
-        ).operation_ids.map((id): OperationProgress => ({ id, state: 'waiting' }));
-      const controller = new AbortController();
-      const deadline = setTimeout(() => {
-        controller.abort();
-      }, generationDeadlineMs);
-      try {
-        return {
-          sectionId,
-          progress: await Promise.all(
-            operations.map((operation) =>
-              waitForOperation(
-                client,
-                brandId,
-                operation,
-                progress === undefined,
-                controller.signal,
-              ),
-            ),
-          ),
-        };
-      } finally {
-        clearTimeout(deadline);
-      }
-    },
-    onSuccess: (result) => {
-      cache.setQueryData(queryKey, result);
-      void refreshSuggestions(cache, brandId);
+  const mutationKey = ['brands', brandId, 'strategy-suggestion-generation'] as const;
+  const start = useMutation<GenerationRun, ApiRequestError, { sectionId?: string }>({
+    mutationKey,
+    gcTime: Infinity,
+    mutationFn: async ({ sectionId }) => {
+      const { operation_ids } = await unwrap(
+        client.POST('/brands/{brandId}/strategy/suggestions/generate', {
+          params: { path: { brandId } },
+          body: sectionId ? { section_id: sectionId } : {},
+        }),
+      );
+      return {
+        sectionId,
+        operationIds: operation_ids,
+        followUntil: Date.now() + generationDeadlineMs,
+      };
     },
   });
+  const latest = useMutationState({
+    filters: { mutationKey, exact: true },
+    select: (mutation) =>
+      mutation.state as { status: string; data?: GenerationRun; error: unknown },
+  }).at(-1);
+  const run = latest?.status === 'success' ? latest.data : undefined;
+  const expired = useDeadlinePassed(run?.followUntil);
+  const operations = useQueries({
+    queries: (run?.operationIds ?? []).map((id) => ({
+      ...operationQueryOptions(cache, client, brandId, id),
+      // Opening another screen doesn't check again: polling does until the limit, then the user.
+      refetchOnMount: false,
+      refetchInterval: (query: { state: Parameters<typeof pollUnfinished>[0]['state'] }) =>
+        run && Date.now() < run.followUntil ? pollUnfinished(query) : false,
+    })),
+  });
+  const progress = (run?.operationIds ?? []).map((id, index): OperationProgress => {
+    const query = operations[index];
+    if (query?.data && isFinished(query.data))
+      return { id, state: 'finished', operation: query.data };
+    return { id, state: query?.isError ? 'unchecked' : 'waiting' };
+  });
+  const following = progress.some(({ state }) => state === 'waiting') && !expired;
+  const checking = expired && operations.some(({ isFetching }) => isFetching);
+  const settled = run !== undefined && !following && !checking;
+  const finished = progress.filter(({ state }) => state === 'finished').length;
+  useEffect(() => {
+    if (!settled || (refreshedRuns.get(run) ?? -1) >= finished) return;
+    refreshedRuns.set(run, finished);
+    void refreshSuggestions(cache, brandId);
+  }, [settled, run, finished, cache, brandId]);
+
+  const isPending = start.isPending || latest?.status === 'pending' || following || checking;
+  const error = latest?.status === 'error' ? (latest.error as ApiRequestError) : null;
   return {
     isPending,
-    error: mutation.error,
-    result: isPending || mutation.isError ? undefined : result.data,
-    run(input: GenerationInput) {
-      if (!cache.isMutating(filters)) mutation.mutate(input);
+    error,
+    result: run && !isPending ? { sectionId: run.sectionId, progress } : undefined,
+    run(input: { sectionId?: string }) {
+      if (!isPending && !cache.isMutating({ mutationKey, exact: true })) start.mutate(input);
+    },
+    /** Checks the unfinished operations once more, after following them has stopped. */
+    checkAgain() {
+      for (const { id, state } of progress) {
+        if (state !== 'finished')
+          void cache.refetchQueries({ queryKey: operationQueryKey(brandId, id), exact: true });
+      }
     },
   };
 }
@@ -191,8 +184,10 @@ export function useAnswerAnalysis(
   revision: number,
   pollThrough: number,
 ) {
+  const cache = useQueryClient();
+  const queryKey = [...strategyAnswersQueryKey(brandId), questionId, 'analysis', revision];
   return useQuery<StrategyAnalysis, ApiRequestError>({
-    queryKey: [...strategyAnswersQueryKey(brandId), questionId, 'analysis', revision],
+    queryKey,
     queryFn: ({ signal }) =>
       unwrap(
         client.GET('/brands/{brandId}/strategy/answers/{questionId}/analysis', {
@@ -200,12 +195,11 @@ export function useAnswerAnalysis(
           signal,
         }),
       ),
-    refetchInterval: ({ state }) =>
-      state.status !== 'error' &&
-      state.data?.answer_revision === revision &&
-      state.data.analysis === null &&
-      Date.now() < pollThrough
-        ? pollIntervalMs
-        : false,
+    ...pollingOptions<StrategyAnalysis>(
+      cache,
+      queryKey,
+      (data) =>
+        data.answer_revision === revision && data.analysis === null && Date.now() < pollThrough,
+    ),
   });
 }
