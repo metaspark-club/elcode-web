@@ -1023,3 +1023,15 @@ it('offers light editing and saves the latest changes from the phone drawer', as
     });
   });
 });
+
+it('names the layer in AI warnings instead of showing its ID', async () => {
+  setup({
+    editor: true,
+    latestAi: {
+      ...rewriteResult,
+      result: { ...rewriteResult.result, warnings: ['layer_cta: text contrast is below 4.5:1.'] },
+    } as DesignAiRun,
+  });
+  const ai = await askAi();
+  expect(await ai.findByText('Call to action: text contrast is below 4.5:1.')).toBeVisible();
+});
