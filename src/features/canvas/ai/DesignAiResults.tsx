@@ -20,7 +20,14 @@ import {
 } from './designAiEdits';
 import styles from './AskAiPanel.module.css';
 
-export function RunNotes({ run }: { run: DesignAiRun }) {
+/** AI warnings name layers by ID; show the names the layers list uses. */
+function withLayerName(warning: string, document: DesignDocument) {
+  const id = /^([^:\s]+): /u.exec(warning)?.[1];
+  const layer = id ? document.layers.find((item) => item.id === id) : undefined;
+  return id && layer ? `${layerLabel(layer)}${warning.slice(id.length)}` : warning;
+}
+
+export function RunNotes({ run, document }: { run: DesignAiRun; document: DesignDocument }) {
   const needsInput = run.kind === 'background' ? run.result?.needs_input : null;
   const warnings = run.result?.warnings;
   return (
@@ -44,7 +51,7 @@ export function RunNotes({ run }: { run: DesignAiRun }) {
       {warnings?.length ? (
         <ul className={styles.list} aria-label="AI warnings">
           {warnings.map((item, index) => (
-            <li key={index}>{item}</li>
+            <li key={index}>{withLayerName(item, document)}</li>
           ))}
         </ul>
       ) : null}

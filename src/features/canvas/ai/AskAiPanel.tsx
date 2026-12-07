@@ -247,7 +247,7 @@ export function AskAiPanel({
           {requestError(action.error)}
         </p>
       ) : null}
-      {run ? <RunNotes run={run} /> : null}
+      {run ? <RunNotes run={run} document={scene.document} /> : null}
       {result && outOfDate && result.kind !== 'background' ? (
         <p role="status">This suggestion is out of date. Ask again for the current design.</p>
       ) : null}
