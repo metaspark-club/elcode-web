@@ -191,3 +191,23 @@ export function getDesignAssets(
     }),
   );
 }
+
+export async function getDesignAssetLinks(
+  client: ApiClient,
+  brandId: string,
+  ids: readonly string[],
+  signal?: AbortSignal,
+) {
+  const batchSize = 50;
+  const batches = await Promise.all(
+    Array.from({ length: Math.ceil(ids.length / batchSize) }, (_, index) =>
+      getDesignAssets(
+        client,
+        brandId,
+        ids.slice(index * batchSize, (index + 1) * batchSize),
+        signal,
+      ),
+    ),
+  );
+  return batches.flatMap(({ assets }) => assets);
+}

@@ -1,6 +1,12 @@
 import { fontKey, fontRequirement, type FontRequirement } from '../layout/fontRequirement';
 import type { SceneFonts } from '../layout/loadFonts';
-import type { ContentAssetId, DesignDocument, DesignLayerImage, DesignLayerText } from '../model';
+import type {
+  ContentAssetId,
+  DesignDocument,
+  DesignLayer,
+  DesignLayerImage,
+  DesignLayerText,
+} from '../model';
 
 export interface SceneImage {
   url: string;
@@ -19,18 +25,22 @@ type ImageIssue = {
 export type SceneIssue =
   ImageIssue | { kind: 'failed-font'; layerId: string; font: FontRequirement; error: string };
 
+export function layerAssetIds(layer: DesignLayer): ContentAssetId[] {
+  if (layer.type === 'image') {
+    const { asset_id, mask_asset_id } = layer.props;
+    return mask_asset_id ? [asset_id, mask_asset_id] : [asset_id];
+  }
+  return layer.type === 'text' && layer.props.font_asset_id ? [layer.props.font_asset_id] : [];
+}
+
 export function collectSceneResources(document: DesignDocument) {
   const assetIds = new Set<ContentAssetId>();
   const fonts = new Map<string, FontRequirement>();
   for (const layer of document.layers) {
-    if (layer.type === 'image') {
-      assetIds.add(layer.props.asset_id);
-      if (layer.props.mask_asset_id) assetIds.add(layer.props.mask_asset_id);
-    }
+    for (const id of layerAssetIds(layer)) assetIds.add(id);
     if (layer.type === 'text') {
       const font = fontRequirement(layer.props);
       fonts.set(fontKey(font), font);
-      if (font.assetId) assetIds.add(font.assetId);
     }
   }
   return { assetIds: [...assetIds], fonts: [...fonts.values()] };

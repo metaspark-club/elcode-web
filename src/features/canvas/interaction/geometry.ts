@@ -1,12 +1,5 @@
 import bounds from '@elcode-org/contracts/schemas/design-bbox.json';
-import {
-  boxCenter,
-  isSelectable,
-  rotate,
-  type DesignBbox,
-  type DesignLayer,
-  type Point,
-} from '../model';
+import { boxCenter, rotate, type DesignBbox, type DesignLayer, type Point } from '../model';
 export type { Point } from '../model';
 
 export const handles = {
@@ -111,10 +104,20 @@ export function resizeAroundAnchor(
   return { x: box.x + (box.w - w) / 2 + shift.x, y: box.y + (box.h - h) / 2 + shift.y, w, h };
 }
 
-export function hitTest(layers: readonly DesignLayer[], point: Point): DesignLayer | undefined {
+export function hitTest(
+  layers: readonly DesignLayer[],
+  point: Point,
+  includeBackground = false,
+): DesignLayer | undefined {
   for (let index = layers.length - 1; index >= 0; index--) {
     const layer = layers[index];
-    if (!layer || !isSelectable(layer)) continue;
+    if (
+      !layer ||
+      layer.hidden ||
+      layer.locked ||
+      (!includeBackground && layer.role === 'background')
+    )
+      continue;
     const { x, y, w, h } = layer.bbox;
     const local = rotate(
       { x: point.x - x - w / 2, y: point.y - y - h / 2 },

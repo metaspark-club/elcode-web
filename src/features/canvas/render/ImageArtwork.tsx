@@ -1,4 +1,5 @@
 import type { DesignLayerImage } from '../model';
+import { fitImageCrop, wholeImage } from '../images/cropGeometry';
 import { ResourcePlaceholder } from './ResourcePlaceholder';
 import { resolveImageLayer, type SceneImages } from './sceneResources';
 
@@ -18,13 +19,7 @@ export function ImageArtwork({
     return <ResourcePlaceholder box={bbox} issue={resources.issues[0]} />;
   }
   const { image, mask } = resources;
-  const crop = props.crop ?? { x: 0, y: 0, w: 1, h: 1 };
-  const sourceWidth = crop.w * image.width;
-  const sourceHeight = crop.h * image.height;
-  const fit = props.fit === 'cover' ? Math.max : Math.min;
-  const scale = fit(w / sourceWidth, h / sourceHeight);
-  const width = sourceWidth * scale;
-  const height = sourceHeight * scale;
+  const { source, destination } = fitImageCrop(image, props.crop ?? wholeImage, bbox, props.fit);
   const flipX = props.flip_x ? -1 : 1;
   const flipY = props.flip_y ? -1 : 1;
   const offset = [props.flip_x ? 2 * x + w : 0, props.flip_y ? 2 * y + h : 0];
@@ -54,13 +49,11 @@ export function ImageArtwork({
         {props.alt && <title>{props.alt}</title>}
         <g transform={`translate(${offset.join(' ')}) scale(${[flipX, flipY].join(' ')})`}>
           <svg
-            x={x + (w - width) / 2}
-            y={y + (h - height) / 2}
-            width={width}
-            height={height}
-            viewBox={[crop.x * image.width, crop.y * image.height, sourceWidth, sourceHeight].join(
-              ' ',
-            )}
+            x={destination.x}
+            y={destination.y}
+            width={destination.w}
+            height={destination.h}
+            viewBox={[source.x, source.y, source.w, source.h].join(' ')}
             preserveAspectRatio="none"
             overflow="hidden"
           >

@@ -1,11 +1,9 @@
 import { queryOptions, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from '../../../api/ApiProvider';
-import { getDesignAssets, type DesignAsset } from '../../../api/designs';
+import { getDesignAssetLinks, getDesignAssets, type DesignAsset } from '../../../api/designs';
 import { fontKey, loadFonts, type FontRequirement, type FontLoadResult } from '../layout';
 import type { ContentAssetId, DesignDocument } from '../model';
 import { collectSceneResources, type SceneImage } from './sceneResources';
-
-const maxIds = 50;
 
 function fontQuery(
   brandId: string,
@@ -59,27 +57,15 @@ async function imageSize(
   });
 }
 
-export function useDesignResources(
-  brandId: string,
-  document: DesignDocument,
-  candidates: readonly ContentAssetId[] = [],
-) {
+export function useDesignAssetLinks(brandId: string, assetIds: readonly ContentAssetId[]) {
   const client = useApiClient();
-  const cache = useQueryClient();
-  const { assetIds, fonts: requirements } = collectSceneResources(document);
-  const ids = [...new Set([...assetIds, ...candidates])].sort();
-
-  const links = useQuery({
+  const ids = [...new Set(assetIds)].sort();
+  return useQuery({
     queryKey: ['brands', brandId, 'design-assets', ids],
     enabled: ids.length > 0,
     queryFn: async ({ signal }) => {
       const requestedAt = Date.now();
-      const batches = await Promise.all(
-        Array.from({ length: Math.ceil(ids.length / maxIds) }, (_, index) =>
-          getDesignAssets(client, brandId, ids.slice(index * maxIds, (index + 1) * maxIds), signal),
-        ),
-      );
-      const assets = batches.flatMap(({ assets }) => assets);
+      const assets = await getDesignAssetLinks(client, brandId, ids, signal);
       const refreshAt = Math.min(
         ...assets.map(({ expires_in }) => {
           const ttl = expires_in * 1000;
@@ -99,7 +85,17 @@ export function useDesignResources(
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: true,
   });
+}
 
+export function useDesignResources(
+  brandId: string,
+  document: DesignDocument,
+  candidates: readonly ContentAssetId[] = [],
+) {
+  const client = useApiClient();
+  const cache = useQueryClient();
+  const { assetIds, fonts: requirements } = collectSceneResources(document);
+  const links = useDesignAssetLinks(brandId, [...assetIds, ...candidates]);
   const assets = new Map<ContentAssetId, DesignAsset>(
     links.data?.assets.map((asset) => [asset.asset_id, asset]),
   );

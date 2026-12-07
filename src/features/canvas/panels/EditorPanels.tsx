@@ -1,9 +1,11 @@
 ﻿import { useId, useState, type KeyboardEvent } from 'react';
+import { Button } from '../../../components/Button/Button';
 import type { FontRequirement, MeasureText } from '../layout';
 import {
   replaceAsset,
   type ContentAssetId,
   type DesignLayer,
+  type DesignLayerImage,
   type DesignLayerText,
 } from '../model';
 import type { CanvasSnapshot, CanvasStore } from '../store';
@@ -28,6 +30,9 @@ export function EditorPanels({
   brandFonts,
   measure,
   prepareFont,
+  canCrop,
+  onOpenCrop,
+  onReplaceImage,
   onTextChange,
   onTextEnd,
   onOpenText,
@@ -45,6 +50,9 @@ export function EditorPanels({
   brandFonts: readonly FontChoice[];
   measure: MeasureText;
   prepareFont: (font: FontRequirement) => Promise<unknown>;
+  canCrop: boolean;
+  onOpenCrop: (layer: DesignLayerImage) => void;
+  onReplaceImage: (layerId: string) => void;
   onTextChange: (text: string) => void;
   onTextEnd: (commit: boolean) => void;
   onOpenText: (layer: DesignLayerText) => void;
@@ -118,10 +126,35 @@ export function EditorPanels({
       )}
       {inspector && <LayerArrangement snapshot={snapshot} store={store} />}
 
-      {desktop &&
-      selected?.role === 'background' &&
-      selected.type === 'image' &&
-      candidates.length ? (
+      {inspector && selected && (selected.type === 'image' || selected.role === 'background') ? (
+        <section className={styles.section} aria-label="Image controls">
+          <div className={styles.imageActions}>
+            <Button
+              disabled={selected.locked}
+              onClick={() => {
+                onReplaceImage(selected.id);
+              }}
+            >
+              Replace image
+            </Button>
+            {selected.type === 'image' ? (
+              <Button
+                disabled={selected.locked || !canCrop}
+                onClick={() => {
+                  onOpenCrop(selected);
+                }}
+              >
+                Crop image
+              </Button>
+            ) : null}
+          </div>
+          {selected.locked ? (
+            <p className={styles.hint}>Unlock this layer to edit its image.</p>
+          ) : null}
+        </section>
+      ) : null}
+
+      {desktop && selected?.role === 'background' && candidates.length ? (
         <section className={styles.section} aria-label="Background options">
           <h2>Background options</h2>
           {selected.locked && editable ? (
@@ -130,7 +163,7 @@ export function EditorPanels({
           <div className={styles.candidates}>
             {candidates.map((assetId, index) => {
               const url = urls.get(assetId)?.download_url;
-              const active = assetId === selected.props.asset_id;
+              const active = selected.type === 'image' && assetId === selected.props.asset_id;
               const label = 'Background option ' + String(index + 1);
               return (
                 <button

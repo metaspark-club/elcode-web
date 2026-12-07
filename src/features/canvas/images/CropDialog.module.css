@@ -1,0 +1,51 @@
+.content {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.preview {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 45dvh;
+  background: var(--ink);
+  touch-action: none;
+  user-select: none;
+}
+
+.shade {
+  fill: color-mix(in srgb, var(--ink) 65%, transparent);
+  pointer-events: none;
+}
+
+.crop {
+  fill: transparent;
+  stroke: var(--surface);
+  stroke-width: 2px;
+  cursor: move;
+}
+
+.edge {
+  stroke: transparent;
+  stroke-width: 16px;
+  cursor: crosshair;
+}
+
+.corner {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 1px;
+  cursor: crosshair;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  gap: var(--space-12);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}

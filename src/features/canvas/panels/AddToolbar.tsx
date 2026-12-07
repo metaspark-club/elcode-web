@@ -10,7 +10,15 @@ import {
 import type { CanvasStore } from '../store';
 import styles from '../interaction/CanvasStage.module.css';
 
-export function AddToolbar({ store, measure }: { store: CanvasStore; measure: MeasureText }) {
+export function AddToolbar({
+  store,
+  measure,
+  onAddImage,
+}: {
+  store: CanvasStore;
+  measure: MeasureText;
+  onAddImage: () => void;
+}) {
   function add(preset?: ShapePreset) {
     const { document } = store.getSnapshot();
     let layer = preset ? createShapeLayer(document, preset) : createTextLayer(document);
@@ -33,6 +41,7 @@ export function AddToolbar({ store, measure }: { store: CanvasStore; measure: Me
       >
         Text
       </Button>
+      <Button onClick={onAddImage}>Add image</Button>
       {(Object.keys(shapePresets) as ShapePreset[]).map((preset) => (
         <Button
           key={preset}

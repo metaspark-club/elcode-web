@@ -21,6 +21,7 @@ import { useCurrentBrand } from '../../app/CurrentBrand';
 import { postDesignPath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
 import { RefreshNotice } from '../../components/RefreshNotice/RefreshNotice';
+import { photoAssetId, postPhotoBlock } from '../assets/postPhotos';
 import { DesignScene } from '../canvas/render';
 import { useDesignResources } from '../canvas/render/useDesignResources';
 import styles from './Content.module.css';
@@ -305,31 +306,27 @@ function LibraryPhoto({
   const files = useAssets(client, brandId, false, true);
   const photos =
     files.data?.flatMap((file) =>
-      file.kind === 'photo' && !file.archived && file.current_revision !== null
-        ? [{ id: file.id, name: file.name, revision: file.current_revision }]
+      file.brand_id === brandId &&
+      file.kind === 'photo' &&
+      !file.archived &&
+      file.current_revision !== null
+        ? [{ file, revision: file.current_revision }]
         : [],
     ) ?? [];
   const decisions = useQueries({
-    queries: photos.map(({ id, revision }) => ({
+    queries: photos.map(({ file: { id }, revision }) => ({
       queryKey: sourceUsageKey(brandId, id, revision),
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         getSourceUsage(client, brandId, id, revision, signal),
     })),
   });
-  const eligible = photos.filter((photo, index) => {
-    const usage = decisions[index]?.data?.usage;
-    return (
-      !decisions[index]?.isError &&
-      usage?.decision === 'use_in_posts' &&
-      usage.brand_id === brandId &&
-      usage.file_id === photo.id &&
-      usage.source_revision === photo.revision &&
-      usage.rights_confirmed &&
-      usage.people_consent !== 'unknown' &&
-      (usage.people_present === false || usage.people_consent === 'yes')
-    );
+  const eligible = photos.flatMap(({ file }, index) => {
+    const decision = decisions[index];
+    return postPhotoBlock(brandId, file, decision?.isSuccess ? decision.data : undefined)
+      ? []
+      : [file];
   });
-  const selected = eligible.some(({ id }) => `asset_${id}` === value) ? value : '';
+  const selected = eligible.some(({ id }) => photoAssetId(id) === value) ? value : '';
   const loading = files.isPending || decisions.some((decision) => decision.isPending);
   const error = files.isError || decisions.some((decision) => decision.isError);
   useEffect(() => {
@@ -349,7 +346,7 @@ function LibraryPhoto({
         >
           <option value="">Choose a photo</option>
           {eligible.map(({ id, name }) => (
-            <option key={id} value={`asset_${id}`}>
+            <option key={id} value={photoAssetId(id)}>
               {name}
             </option>
           ))}

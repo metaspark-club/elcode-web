@@ -111,6 +111,21 @@
   color: var(--conflict-ink);
 }
 
+.rejectedLayers {
+  display: grid;
+  gap: var(--space-8);
+  inline-size: 100%;
+  padding: 0;
+  list-style: none;
+}
+
+.rejectedLayers li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
 .workbench {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(230px, 290px);

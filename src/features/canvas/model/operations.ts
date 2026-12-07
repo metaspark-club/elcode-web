@@ -479,5 +479,35 @@ export function replaceAsset(
   id: DesignLayer['id'],
   assetId: ContentAssetId,
 ): DesignDocument {
-  return patchLayerProps(document, id, { type: 'image', props: { asset_id: assetId } });
+  return updateLayer(document, id, (layer) => {
+    if (layer.locked) return layer;
+    if (layer.type === 'image') {
+      if (layer.props.asset_id === assetId) return layer;
+      const props = { ...layer.props, asset_id: assetId };
+      delete props.crop;
+      delete props.mask_asset_id;
+      delete props.alt;
+      return { ...layer, props };
+    }
+    if (layer.type === 'shape' && layer.role === 'background') {
+      return {
+        ...layer,
+        type: 'image',
+        role: 'background',
+        props: { asset_id: assetId, fit: 'cover', opacity: layer.props.opacity },
+      };
+    }
+    return layer;
+  });
+}
+
+export function removeRejectedAssetLayer(document: DesignDocument, id: string): DesignDocument {
+  const background = document.layers[0];
+  if (background.id !== id) return removeLayer(setLocked(document, id, false), id);
+  return updateLayer(document, id, (layer) => ({
+    ...layer,
+    type: 'shape',
+    role: 'background',
+    props: { kind: 'rect', fill: '#ffffff', opacity: 1 },
+  }));
 }
