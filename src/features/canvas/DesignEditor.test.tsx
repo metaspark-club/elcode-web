@@ -1,0 +1,390 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { ApiProvider, createQueryClient } from '../../api/ApiProvider';
+import { createApiClient } from '../../api/client';
+import type { DesignDraft, DesignGeneration, GenerateVisual } from '../../api/designs';
+import { appRoutes } from '../../app/router';
+import { postDesignPath, postPath } from '../../app/routes';
+import { testPost, testVersion } from '../../test/contentFixtures';
+import { fakeContentApi } from '../../test/fakeContentApi';
+import type { DesignDocument } from './model';
+import { testDocument } from './testDocument';
+
+const captionId = '019a9000-0000-7000-8000-000000000123';
+const date = '2026-12-03T12:00:00Z';
+const brandSlug = 'el-os';
+const candidate = 'asset_gen_alternate';
+const approvedPhoto = '019a9000-0000-7000-8000-000000000098';
+const referencePhoto = '019a9000-0000-7000-8000-000000000099';
+
+beforeAll(() => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = true;
+      },
+    },
+    close: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = false;
+        this.dispatchEvent(new Event('close'));
+      },
+    },
+  });
+});
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    font: '',
+    measureText: (text: string) => ({ width: text.length * 12 }),
+  } as CanvasRenderingContext2D);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function poster(text = 'Tell us'): DesignDocument {
+  const document = testDocument();
+  const cta = document.layers.find((layer) => layer.id === 'layer_cta');
+  if (cta?.type !== 'text') throw new Error('Fixture must have a CTA text layer');
+  cta.props.text = text;
+  cta.props.lines = [text];
+  return document;
+}
+
+function error(status: number, code: string) {
+  return Response.json({ error: { code, message: code, request_id: 'design-test' } }, { status });
+}
+
+function setup({ editor = false, viewer = false } = {}) {
+  const post = { ...testPost(), state: 'caption_approved' as const, can_edit: !viewer };
+  const content = fakeContentApi([testVersion(1)], [post]);
+  const api = {
+    draft: editor
+      ? ({
+          caption_revision_id: captionId,
+          caption_changed: false,
+          draft_revision: 4,
+          document: poster(),
+          versions: [{ number: 1, caption_revision_id: captionId, created_at: date }],
+        } satisfies DesignDraft)
+      : (null as DesignDraft | null),
+    generation: null as DesignGeneration['generation'],
+    completeOnPoll: false,
+    starts: [] as GenerateVisual[],
+    restores: [] as { number: number; expected_revision: number }[],
+    saves: [] as { expected_revision: number; document: DesignDocument }[],
+    freezes: [] as { expected_revision: number }[],
+  };
+  const base = `/brands/${post.brand_id}`;
+  const designPath = `${base}/posts/${post.id}/design`;
+  const fetch: typeof globalThis.fetch = async (input) => {
+    if (!(input instanceof Request)) throw new Error('Expected a Request');
+    const url = new URL(input.url);
+    const path = url.pathname;
+    if (path === `${base}/files`) {
+      return Response.json({
+        files: [approvedPhoto, referencePhoto].map((id) => ({
+          id,
+          name: id === approvedPhoto ? 'Training photo' : 'Reference photo',
+          kind: 'photo',
+          brand_id: post.brand_id,
+          archived: false,
+          current_revision: 1,
+          created_at: date,
+          updated_at: date,
+        })),
+      });
+    }
+    const photo = [approvedPhoto, referencePhoto].find(
+      (id) => path === `${base}/files/${id}/revisions/1/usage`,
+    );
+    if (photo) {
+      return Response.json({
+        usage: {
+          brand_id: post.brand_id,
+          file_id: photo,
+          source_revision: 1,
+          revision: 1,
+          decision: photo === approvedPhoto ? 'use_in_posts' : 'reference_only',
+          rights_confirmed: true,
+          people_present: false,
+          people_consent: null,
+          reuse: null,
+          avoid: null,
+          created_at: date,
+          updated_at: date,
+        },
+        ai_people_present: null,
+      });
+    }
+    if (path === `${base}/design-assets`) {
+      return Response.json({
+        assets: (url.searchParams.get('ids') ?? '').split(',').map((asset_id) => ({
+          asset_id,
+          download_url: `https://images.example.test/${asset_id}.png`,
+          content_type: 'image/png',
+          width: 1080,
+          height: 1350,
+          expires_in: 120,
+        })),
+      });
+    }
+    if (path === designPath) return api.draft ? Response.json(api.draft) : error(404, 'NOT_FOUND');
+    if (path === `${designPath}/generate`) {
+      api.starts.push((await input.json()) as GenerateVisual);
+      api.generation = {
+        operation_id: crypto.randomUUID(),
+        state: 'running',
+        stage: 'checking',
+        proposal_state: null,
+        result: null,
+        failure: null,
+      };
+      return Response.json({ generation: api.generation }, { status: 202 });
+    }
+    if (path === `${designPath}/generation/cancel` && api.generation) {
+      api.generation = { ...api.generation, state: 'cancelled' };
+      return Response.json({ generation: api.generation });
+    }
+    if (path === `${designPath}/generation`) {
+      if (api.completeOnPoll && api.generation?.state === 'running') {
+        api.generation = {
+          ...api.generation,
+          state: 'succeeded',
+          stage: null,
+          proposal_state: 'applied',
+          result: {
+            background_candidates: [candidate],
+            warnings: [],
+            needs_input: [],
+            poster_copy: null,
+          },
+        };
+        api.draft = {
+          caption_revision_id: captionId,
+          caption_changed: false,
+          draft_revision: 1,
+          document: poster(),
+          versions: [],
+        };
+      }
+      return Response.json({ generation: api.generation });
+    }
+    if (path === `${designPath}/draft` && api.draft) {
+      const body = (await input.json()) as (typeof api.saves)[number];
+      api.saves.push(body);
+      if (body.expected_revision !== api.draft.draft_revision)
+        return error(409, 'REVISION_CONFLICT');
+      api.draft = {
+        ...api.draft,
+        document: body.document,
+        draft_revision: body.expected_revision + 1,
+      };
+      return Response.json(api.draft);
+    }
+    if (path === `${designPath}/versions` && api.draft) {
+      const body = (await input.json()) as (typeof api.freezes)[number];
+      api.freezes.push(body);
+      if (body.expected_revision !== api.draft.draft_revision)
+        return error(409, 'REVISION_CONFLICT');
+      const version = { number: 2, caption_revision_id: captionId, created_at: date };
+      api.draft = { ...api.draft, versions: [version, ...api.draft.versions] };
+      return Response.json({ ...version, document: api.draft.document }, { status: 201 });
+    }
+    if (path === `${designPath}/versions/1/restore` && api.draft) {
+      const body = (await input.json()) as { expected_revision: number };
+      api.restores.push({ number: 1, ...body });
+      api.draft = {
+        ...api.draft,
+        document: poster('Original offer'),
+        draft_revision: body.expected_revision + 1,
+      };
+      return Response.json(api.draft);
+    }
+    return content.fetch(input);
+  };
+  const router = createMemoryRouter(appRoutes, {
+    initialEntries: [editor ? postDesignPath(brandSlug, post.id) : postPath(brandSlug, post.id)],
+  });
+  render(
+    <ApiProvider
+      client={createApiClient('http://api.test', fetch)}
+      queryClient={createQueryClient()}
+    >
+      <RouterProvider router={router} />
+    </ApiProvider>,
+  );
+  return { api, user: userEvent.setup() };
+}
+
+it('creates a visual after caption approval, polls through a stage, cancels and retries', async () => {
+  const { api, user } = setup();
+  await user.click(await screen.findByRole('radio', { name: 'Plain colour' }));
+  await user.click(screen.getByRole('button', { name: 'Create visual' }));
+  expect(await screen.findByText('Preparing the background and poster copy.')).toBeVisible();
+  expect(api.starts).toEqual([{ background_mode: 'solid', selected_asset_ids: [] }]);
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(await screen.findByText('Visual creation was cancelled.')).toBeVisible();
+  api.completeOnPoll = true;
+  await user.click(screen.getByRole('button', { name: 'Try again' }));
+  const editor = await screen.findByRole('link', { name: 'Open editor' }, { timeout: 4500 });
+  expect(screen.getByRole('img', { name: 'Poster preview' })).toBeVisible();
+  await user.click(editor);
+  expect(await screen.findByRole('region', { name: 'Poster canvas' })).toBeVisible();
+});
+
+it('selects text with the keyboard, commits the canvas textarea and autosaves computed lines', async () => {
+  const { api, user } = setup({ editor: true });
+  const layer = await screen.findByRole('button', { name: 'Call to action' });
+  layer.focus();
+  await user.keyboard('{Enter}');
+  expect(layer).toHaveAttribute('aria-pressed', 'true');
+  await waitFor(() =>
+    expect(screen.getByRole('textbox', { name: 'Text content' })).not.toHaveAttribute('readonly'),
+  );
+  await user.keyboard('{Enter}');
+  const text = screen.getByRole('textbox', { name: 'Edit text on canvas' });
+  expect(text).toHaveFocus();
+  fireEvent.change(text, { target: { value: 'Book today\nBring a friend' } });
+  await user.keyboard('{Control>}{Enter}{/Control}');
+  await waitFor(() => {
+    expect(api.saves).toHaveLength(1);
+  });
+  expect(api.saves[0]?.expected_revision).toBe(4);
+  expect(api.saves[0]?.document.layers.find(({ id }) => id === 'layer_cta')?.props).toMatchObject({
+    text: 'Book today\nBring a friend',
+    lines: ['Book today', 'Bring a friend'],
+  });
+  expect(await screen.findByText('Saved')).toBeVisible();
+});
+
+it('offers only eligible current library photos and sends the file asset ID', async () => {
+  const { api, user } = setup();
+  api.generation = {
+    operation_id: crypto.randomUUID(),
+    state: 'failed',
+    stage: null,
+    proposal_state: null,
+    failure: null,
+    result: {
+      needs_input: ['selected_asset_ids'],
+      warnings: [],
+      background_candidates: [],
+      poster_copy: null,
+    },
+  };
+  await user.click(await screen.findByRole('radio', { name: 'Use a library photo' }));
+  expect(
+    await screen.findByText(
+      'Choose a photo approved for use in posts, or pick another background.',
+    ),
+  ).toBeVisible();
+  expect(await screen.findByRole('option', { name: 'Training photo' })).toBeInTheDocument();
+  expect(screen.queryByRole('option', { name: 'Reference photo' })).not.toBeInTheDocument();
+  await user.selectOptions(
+    screen.getByRole('combobox', { name: 'Photo approved for posts' }),
+    `asset_${approvedPhoto}`,
+  );
+  await user.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(api.starts).toEqual([
+    { background_mode: 'asset', selected_asset_ids: [`asset_${approvedPhoto}`] },
+  ]);
+});
+
+it('coalesces a pointer drag into one undo step', async () => {
+  const { user } = setup({ editor: true });
+  const stage = await screen.findByRole('group', { name: 'Poster' });
+  await waitFor(() => {
+    expect(stage).toHaveAttribute('data-editable', 'true');
+  });
+  Object.defineProperty(stage, 'setPointerCapture', { value: vi.fn() });
+  const cta = stage.querySelector('[data-layer-id="layer_cta"] text');
+  expect(cta).toHaveAttribute('x', '100');
+  fireEvent.pointerDown(stage, { pointerId: 1, button: 0, clientX: 50, clientY: 160 });
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 60, clientY: 160 });
+  fireEvent.pointerMove(stage, { pointerId: 1, clientX: 65, clientY: 160 });
+  fireEvent.pointerUp(stage, { pointerId: 1, clientX: 70, clientY: 160 });
+  expect(cta).toHaveAttribute('x', '150');
+  const undo = screen.getByRole('button', { name: 'Undo' });
+  await user.click(undo);
+  expect(cta).toHaveAttribute('x', '100');
+  expect(undo).toBeDisabled();
+});
+
+it('keeps an edit on revision conflict and reloads the latest draft explicitly', async () => {
+  const { api, user } = setup({ editor: true });
+  await user.click(await screen.findByRole('button', { name: 'Call to action' }));
+  const field = screen.getByRole('textbox', { name: 'Text content' });
+  await waitFor(() => expect(field).not.toHaveAttribute('readonly'));
+  if (!api.draft) throw new Error('Expected draft');
+  api.draft = { ...api.draft, draft_revision: 5, document: poster('Newer draft') };
+  fireEvent.change(field, { target: { value: 'My local edit' } });
+  fireEvent.blur(field);
+  expect(await screen.findByText('Save conflict')).toBeVisible();
+  expect(field).toHaveValue('My local edit');
+  await user.click(screen.getByRole('button', { name: 'Reload latest' }));
+  expect(await screen.findByText('Latest design loaded.')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Call to action' }));
+  expect(screen.getByRole('textbox', { name: 'Text content' })).toHaveValue('Newer draft');
+});
+
+it('saves an immutable version and only restores after confirmation', async () => {
+  const { api, user } = setup({ editor: true });
+  const save = await screen.findByRole('button', { name: 'Save version' });
+  await waitFor(() => expect(save).toBeEnabled());
+  await user.click(save);
+  expect(await screen.findByText('Version 2 saved.')).toBeVisible();
+  expect(api.freezes).toEqual([{ expected_revision: 4 }]);
+  await user.click(screen.getByText('Versions', { selector: 'summary' }));
+  await user.click(screen.getByRole('button', { name: 'Restore version 1' }));
+  const dialog = screen.getByRole('dialog', { name: 'Restore version 1?' });
+  expect(api.restores).toEqual([]);
+  await user.click(within(dialog).getByRole('button', { name: 'Restore version' }));
+  expect(await screen.findByText('Version 1 restored to the draft.')).toBeVisible();
+  expect(api.restores).toEqual([{ number: 1, expected_revision: 4 }]);
+  await user.click(screen.getByRole('button', { name: 'Call to action' }));
+  expect(screen.getByRole('textbox', { name: 'Text content' })).toHaveValue('Original offer');
+});
+
+it('opens a view-only design with no write controls', async () => {
+  const { api, user } = setup({ editor: true, viewer: true });
+  expect(await screen.findByText('This design is read-only.')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Call to action' }));
+  expect(screen.getByRole('textbox', { name: 'Text content' })).toHaveAttribute('readonly');
+  expect(screen.queryByRole('button', { name: 'Save version' })).not.toBeInTheDocument();
+  expect(api.saves).toEqual([]);
+});
+
+it('offers text-only editing on narrow screens', async () => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  const { api, user } = setup({ editor: true });
+  await user.click(await screen.findByRole('button', { name: 'Call to action' }));
+  expect(screen.getByRole('group', { name: 'Poster' })).toHaveAttribute('data-editable', 'false');
+  expect(screen.queryByRole('button', { name: 'Logo' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('spinbutton', { name: 'Font size (px)' })).not.toBeInTheDocument();
+  const field = screen.getByRole('textbox', { name: 'Text content' });
+  await waitFor(() => {
+    expect(field).not.toHaveAttribute('readonly');
+  });
+  fireEvent.change(field, { target: { value: 'New text on mobile' } });
+  fireEvent.blur(field);
+  await waitFor(() => {
+    expect(api.saves).toHaveLength(1);
+  });
+});

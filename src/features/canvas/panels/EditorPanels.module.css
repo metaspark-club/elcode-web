@@ -1,0 +1,120 @@
+.panel {
+  min-inline-size: 0;
+  border: 1px solid var(--ink);
+  background: var(--surface);
+}
+
+.section {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-16);
+}
+
+.section + .section {
+  border-block-start: 1px solid var(--grid-line);
+}
+
+.section h2 {
+  font-size: var(--type-h3-size);
+  line-height: var(--type-h3-line);
+}
+
+.layers {
+  display: grid;
+  gap: var(--space-4);
+  max-block-size: 270px;
+  margin: 0;
+  padding: var(--space-4);
+  overflow: auto;
+  list-style: none;
+}
+
+.layer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-8);
+  inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding: var(--space-8);
+  border: 1px solid var(--grid-line);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.layer:hover {
+  background: var(--surface-hover);
+}
+
+.layer[aria-pressed='true'],
+.candidate[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--lime);
+}
+
+.layerState,
+.hint {
+  color: var(--muted);
+  font-size: var(--type-helper-size);
+}
+
+.actions,
+.candidates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.field :is(textarea, input, select) {
+  inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding: var(--space-8);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-weight: var(--weight-regular);
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.field textarea:read-only {
+  background: var(--readonly-bg);
+  color: var(--readonly-ink);
+}
+
+.candidate {
+  display: grid;
+  gap: var(--space-4);
+  inline-size: 68px;
+  min-block-size: var(--control-height);
+  padding: var(--space-4);
+  border: 1px solid var(--grid-line);
+  background: var(--surface);
+  font-size: var(--type-helper-size);
+}
+
+.candidate:enabled {
+  cursor: pointer;
+}
+
+.candidate:enabled:hover {
+  border-color: var(--ink);
+}
+
+.candidate img {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+}

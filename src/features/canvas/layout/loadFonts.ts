@@ -1,3 +1,11 @@
+import archivo400 from '../../../assets/fonts/archivo-0.ttf?url';
+import archivo500 from '../../../assets/fonts/archivo-1.ttf?url';
+import archivo600 from '../../../assets/fonts/archivo-2.ttf?url';
+import archivo700 from '../../../assets/fonts/archivo-3.ttf?url';
+import archivoNarrow400 from '../../../assets/fonts/archivo-narrow-0.ttf?url';
+import archivoNarrow500 from '../../../assets/fonts/archivo-narrow-1.ttf?url';
+import archivoNarrow600 from '../../../assets/fonts/archivo-narrow-2.ttf?url';
+import archivoNarrow700 from '../../../assets/fonts/archivo-narrow-3.ttf?url';
 import bricolage400 from '../../../assets/fonts/bricolage-grotesque-0.ttf?url';
 import bricolage500 from '../../../assets/fonts/bricolage-grotesque-1.ttf?url';
 import bricolage600 from '../../../assets/fonts/bricolage-grotesque-2.ttf?url';
@@ -9,8 +17,14 @@ import dmSans700 from '../../../assets/fonts/dm-sans-3.ttf?url';
 import type { ContentAssetId } from '../model';
 import { cssString, fontKey, registeredFamily, type FontRequirement } from './fontRequirement';
 
-// The bundled faces also appear in src/styles/fonts.css for the app UI.
+// DM Sans and Bricolage Grotesque also appear in src/styles/fonts.css for the app UI.
+// Archivo is only used by artwork.
 const bundled = new Map([
+  ['archivo', [archivo400, archivo500, archivo600, archivo700] as const],
+  [
+    'archivo narrow',
+    [archivoNarrow400, archivoNarrow500, archivoNarrow600, archivoNarrow700] as const,
+  ],
   ['dm sans', [dmSans400, dmSans500, dmSans600, dmSans700] as const],
   ['bricolage grotesque', [bricolage400, bricolage500, bricolage600, bricolage700] as const],
 ]);

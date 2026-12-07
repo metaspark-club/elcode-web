@@ -1,0 +1,118 @@
+.canvas {
+  min-inline-size: 0;
+  border: 1px solid var(--ink);
+  background: var(--surface);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+  min-block-size: var(--control-height);
+  padding: var(--space-8) var(--space-16);
+  border-block-end: 1px solid var(--grid-line);
+}
+
+.toolbar label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.zoomRange {
+  inline-size: min(24vw, 150px);
+}
+
+.zoomRange input {
+  inline-size: 100%;
+  accent-color: var(--violet);
+}
+
+.srOnly {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.viewport {
+  block-size: clamp(360px, 66dvh, 900px);
+  overflow: auto;
+  background: var(--bg);
+}
+
+.mat {
+  display: flex;
+  box-sizing: border-box;
+  inline-size: max-content;
+  min-inline-size: 100%;
+  min-block-size: 100%;
+  padding: var(--space-16);
+}
+
+.stage {
+  position: relative;
+  flex: none;
+  margin: auto;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.stage[data-editable='true'] {
+  touch-action: none;
+  user-select: none;
+}
+
+.stage > svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+}
+
+.outline {
+  position: absolute;
+  border: 2px solid var(--focus-color);
+  pointer-events: none;
+}
+
+.handle {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  inline-size: var(--space-24);
+  block-size: var(--space-24);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: translate(-50%, -50%);
+}
+
+.handle::after {
+  inline-size: var(--space-8);
+  block-size: var(--space-8);
+  border: 1px solid var(--focus-color);
+  background: var(--surface);
+  content: '';
+}
+
+.inline {
+  position: absolute;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0;
+  border: 1px solid var(--focus-color);
+  background: var(--surface);
+  color: var(--ink);
+  resize: none;
+  user-select: text;
+}
+
+@media (width < 900px) {
+  .viewport {
+    block-size: clamp(280px, 54dvh, 620px);
+  }
+}
