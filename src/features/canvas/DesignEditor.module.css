@@ -85,7 +85,8 @@
   border-block-start: 1px solid var(--grid-line);
 }
 
-.versionList time {
+.versionList time,
+.exportStatus {
   color: var(--muted);
   font-size: var(--type-helper-size);
 }

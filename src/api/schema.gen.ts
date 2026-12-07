@@ -1104,7 +1104,7 @@ export interface paths {
         get?: never;
         /**
          * Save the design draft and advance its revision
-         * @description Accepts a format 2 design document up to 200 layers and 512 KB (524,288 UTF-8 bytes). Returns 409 REVISION_CONFLICT for a stale draft revision and 409 DESIGN_NOT_EDITABLE when the post is outside caption approval or design editing.
+         * @description Accepts a format 2 design document up to 200 layers and 512 KB (524,288 UTF-8 bytes). Saving cancels any final approval and keeps caption approval. Returns 409 REVISION_CONFLICT for a stale draft revision and 409 DESIGN_NOT_EDITABLE when the post does not allow design editing.
          */
         put: operations["saveDesignDraft"];
         post?: never;
@@ -1185,6 +1185,47 @@ export interface paths {
          * @description Returns 409 REVISION_CONFLICT for a stale draft revision or 409 DESIGN_NOT_EDITABLE when the post cannot be edited.
          */
         post: operations["restoreDesignVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/posts/{postId}/final-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the final approval, saved design, caption and approval blockers */
+        get: operations["getFinalApproval"];
+        put?: never;
+        /**
+         * Approve the saved post and add it to the library with its tags
+         * @description Both checks must be true and each added or edited text layer must be acknowledged. Returns 409 with an approval blocker code or REVISION_CONFLICT for a stale version or caption. Missing layer acknowledgements return 400 UNACKNOWLEDGED_LAYER.
+         */
+        post: operations["approveFinalPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/posts/{postId}/final-approval/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a short-lived attachment URL for the approved PNG
+         * @description Returns 409 FINAL_APPROVAL_REQUIRED when the post has no active final approval.
+         */
+        get: operations["downloadFinalPost"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1639,6 +1680,48 @@ export interface components {
          */
         "api-fact-list": {
             facts: components["schemas"]["api-fact"][];
+        };
+        /**
+         * ApiFinalApproval
+         * @description Final approval history and the design and caption available for review.
+         */
+        "api-final-approval": {
+            /** @enum {string} */
+            status: "none" | "approved" | "cancelled";
+            /** @description Latest approval, including when it has been cancelled. */
+            approval: {
+                version_number: number;
+                caption_revision_id: components["schemas"]["uuid"];
+                tags: string[];
+                /** Format: date-time */
+                approved_at: string;
+            } | null;
+            /** @description The approved version when approval is active, or the latest saved version otherwise, with the caption it was saved against. */
+            candidate: {
+                version_number: number;
+                render: components["schemas"]["api-design-render"];
+                caption: {
+                    revision_id: components["schemas"]["uuid"];
+                    text: string;
+                };
+                changed_text: {
+                    layer_id: string;
+                    text: string;
+                }[];
+            } | null;
+            blockers: {
+                /** @enum {string} */
+                code: "NO_VERSION" | "UNSAVED_DESIGN_CHANGES" | "CAPTION_NOT_APPROVED" | "CAPTION_CHANGED" | "RENDER_NOT_READY" | "INELIGIBLE_SOURCE";
+                message: string;
+            }[];
+        };
+        /**
+         * ApiFinalApprovalDownload
+         * @description A short-lived download URL that sets Content-Disposition to attachment with the file name.
+         */
+        "api-final-approval-download": {
+            download_url: string;
+            file_name: string;
         };
         /**
          * ApiFollowUpQuestion
@@ -10829,6 +10912,297 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["api-design-draft"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+        };
+    };
+    getFinalApproval: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                "X-Request-Id"?: string;
+            };
+            path: {
+                /** @description Brand workspace UUID. */
+                brandId: string;
+                /** @description Post UUID. */
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-final-approval"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+        };
+    };
+    approveFinalPost: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                "X-Request-Id"?: string;
+            };
+            path: {
+                /** @description Brand workspace UUID. */
+                brandId: string;
+                /** @description Post UUID. */
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version_number: number;
+                    /** Format: uuid */
+                    caption_revision_id: string;
+                    /** @constant */
+                    caption_checked: true;
+                    /** @constant */
+                    design_checked: true;
+                    acknowledged_layer_ids: string[];
+                    tags: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-final-approval"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+        };
+    };
+    downloadFinalPost: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                "X-Request-Id"?: string;
+            };
+            path: {
+                /** @description Brand workspace UUID. */
+                brandId: string;
+                /** @description Post UUID. */
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-final-approval-download"];
                 };
             };
             /** @description Bad Request */

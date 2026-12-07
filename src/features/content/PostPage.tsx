@@ -11,6 +11,7 @@ import { PageHeader } from '../../components/PageHeader/PageHeader';
 import { UnsavedChangesScope } from '../../components/UnsavedChanges/UnsavedChanges';
 import { BriefEditor } from './BriefEditor';
 import { Captions } from './Captions';
+import { FinalApproval } from './FinalApproval';
 import { Visual } from './Visual';
 import styles from './Content.module.css';
 
@@ -60,7 +61,7 @@ export function PostPage() {
       {back}
       <PageHeader
         title={post.data.name}
-        description="Set the content brief, approve a caption and create the visual."
+        description="Set the content brief, review the caption and visual, then approve the post."
       />
       <PostStages key={post.data.id} post={post.data} />
     </>
@@ -74,10 +75,17 @@ function PostStages({ post }: { post: Post }) {
   const [stage, setStage] = useState(0);
   const [visitedCaptions, setVisitedCaptions] = useState(false);
   const captionStep = useRef<HTMLButtonElement>(null);
+  const canvasStep = useRef<HTMLButtonElement>(null);
+  const canvasAvailable = post.state !== 'drafting' || !!design.data;
 
   function openCaptions() {
     setVisitedCaptions(true);
     setStage(1);
+  }
+
+  function goToCaptions() {
+    openCaptions();
+    captionStep.current?.focus();
   }
 
   return (
@@ -86,11 +94,11 @@ function PostStages({ post }: { post: Post }) {
         {stages.map((label, index) => (
           <li key={label}>
             <button
-              ref={index === 1 ? captionStep : undefined}
+              ref={index === 1 ? captionStep : index === 2 ? canvasStep : undefined}
               type="button"
               className={styles.stage}
               aria-current={index === stage ? 'step' : undefined}
-              disabled={index === 3 || (index === 2 && post.state === 'drafting' && !design.data)}
+              disabled={index === 2 && !canvasAvailable}
               onClick={
                 index === 1
                   ? openCaptions
@@ -108,20 +116,29 @@ function PostStages({ post }: { post: Post }) {
         ))}
       </ol>
       <div hidden={stage !== 0}>
-        <BriefEditor
-          post={post}
-          onContinue={() => {
-            openCaptions();
-            captionStep.current?.focus();
-          }}
-        />
+        <BriefEditor post={post} onContinue={goToCaptions} />
       </div>
       {visitedCaptions ? (
         <div hidden={stage !== 1}>
           <Captions post={post} />
         </div>
       ) : null}
-      <Visual post={post} design={design} />
+      {stage === 2 ? <Visual post={post} design={design} /> : null}
+      {stage === 3 ? (
+        <FinalApproval
+          post={post}
+          hasDesign={!!design.data}
+          openCaptions={goToCaptions}
+          openCanvas={
+            canvasAvailable
+              ? () => {
+                  setStage(2);
+                  canvasStep.current?.focus();
+                }
+              : undefined
+          }
+        />
+      ) : null}
     </UnsavedChangesScope>
   );
 }
