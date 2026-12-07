@@ -2,14 +2,25 @@ export type FieldRole = 'hook' | 'cta';
 
 const hashtagsOnly = /^(?:#[\p{L}\p{M}\p{N}_]+\s*)+$/u;
 
-/** The text to suggest for a role: the first line for the hook, the last line that isn't only hashtags for the CTA. */
+// Split after end punctuation, so each sentence stays an exact piece of the caption.
+const sentences = (line: string) => line.split(/(?<=[.!?\u061F])\s+/u);
+
+/**
+ * The text to suggest for a role: the first sentence for the hook; for the CTA, the last sentence
+ * of the last line that isn't only hashtags. Generated captions are often one long line.
+ */
 export function defaultTarget(caption: string, role: FieldRole): string {
   const lines = caption
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
-  if (role === 'hook') return lines[0] ?? '';
-  return lines.filter((line) => !hashtagsOnly.test(line)).at(-1) ?? '';
+  if (role === 'hook') return sentences(lines[0] ?? '')[0] ?? '';
+  const last = lines.filter((line) => !hashtagsOnly.test(line)).at(-1) ?? '';
+  return (
+    sentences(last)
+      .filter((sentence) => !hashtagsOnly.test(sentence))
+      .at(-1) ?? ''
+  );
 }
 
 export type TargetProblem = 'empty' | 'missing' | 'repeated';
