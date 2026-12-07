@@ -9,7 +9,10 @@ import type {
 } from '@elcode-org/contracts';
 
 export function availableLayerId(document: DesignDocument, base: string): DesignLayer['id'] {
-  const ids = new Set(document.layers.map((layer) => layer.id));
+  return unusedLayerId(new Set(document.layers.map((layer) => layer.id)), base);
+}
+
+export function unusedLayerId(ids: ReadonlySet<string>, base: string): DesignLayer['id'] {
   let id = base;
   for (let suffix = 2; ids.has(id); suffix += 1) id = `${base}_${String(suffix)}`;
   return id;

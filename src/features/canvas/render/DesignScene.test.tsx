@@ -6,6 +6,7 @@ import {
   createImageLayer,
   createShapeLayer,
   createTextLayer,
+  moveLayers,
   type DesignLayerShape,
 } from '../model';
 import { testDocument } from '../testDocument';
@@ -112,6 +113,28 @@ function byLayer(root: HTMLElement, id: string) {
 }
 
 describe('DesignScene', () => {
+  it('skips unchanged artwork when a layer moves in a 50-layer scene', () => {
+    const document = testDocument();
+    const text = createTextLayer(document, 'Measure this line');
+    const layers = Array.from({ length: 49 }, (_, index) => ({
+      ...text,
+      id: `text_${String(index)}`,
+    }));
+    document.layers = [document.layers[0], ...layers];
+    const measure = vi.fn((line: string) => line.length);
+    const { rerender, container } = render(
+      <DesignScene document={document} images={assets} fonts={emptyFonts} measure={measure} />,
+    );
+    const callsPerLayer = measure.mock.calls.length / layers.length;
+    expect(callsPerLayer).toBeGreaterThan(0);
+    measure.mockClear();
+    const moved = moveLayers(document, ['text_0'], { x: 42, y: 0 });
+    rerender(<DesignScene document={moved} images={assets} fonts={emptyFonts} measure={measure} />);
+    expect(measure).toHaveBeenCalledTimes(callsPerLayer);
+    expect(byLayer(container, 'text_0').querySelector('text')).toHaveAttribute('x', '342');
+    expect(byLayer(container, 'text_1').querySelector('text')).toHaveAttribute('x', '300');
+  });
+
   it('draws shape kinds, gradients and a shadow in layer order and skips hidden layers', () => {
     const { document } = artwork();
     const { container } = render(

@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import { Button } from '../../../components/Button/Button';
+import { toggleLayerSelection } from '../interaction/useCanvasGesture';
 import {
-  reorderLayer,
   replaceAsset,
   setHidden,
   setLocked,
@@ -12,6 +12,7 @@ import {
 } from '../model';
 import type { CanvasSnapshot, CanvasStore } from '../store';
 import styles from './EditorPanels.module.css';
+import { LayerArrangement } from './LayerArrangement';
 
 const roleNames: Record<DesignLayer['role'], string> = {
   background: 'Background',
@@ -62,7 +63,7 @@ export function EditorPanels({
   const layerList = desktop
     ? layers
     : layers.filter((layer) => layer.type === 'text' && !layer.hidden);
-  const index = selected ? layers.indexOf(selected) : -1;
+  const selection = new Set(snapshot.selection);
   const editableText =
     editable && textReady && selected?.type === 'text' && !selected.locked && !selected.hidden;
   return (
@@ -76,9 +77,11 @@ export function EditorPanels({
                 <button
                   type="button"
                   className={styles.layer}
-                  aria-pressed={layer.id === selected?.id}
-                  onClick={() => {
-                    store.setSelection([layer.id]);
+                  aria-pressed={selection.has(layer.id)}
+                  onClick={(event) => {
+                    if (desktop && (event.shiftKey || event.ctrlKey || event.metaKey)) {
+                      toggleLayerSelection(store, layer);
+                    } else store.setSelection([layer.id]);
                   }}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && desktop && editableText && layer === selected) {
@@ -124,29 +127,11 @@ export function EditorPanels({
             >
               {selected.locked ? 'Unlock' : 'Lock'}
             </Button>
-            {index > 0 ? (
-              <>
-                <Button
-                  disabled={index === layers.length - 1}
-                  onClick={() => {
-                    store.apply((document) => reorderLayer(document, selected.id, 'forward'));
-                  }}
-                >
-                  Move up
-                </Button>
-                <Button
-                  disabled={index === 1}
-                  onClick={() => {
-                    store.apply((document) => reorderLayer(document, selected.id, 'backward'));
-                  }}
-                >
-                  Move down
-                </Button>
-              </>
-            ) : null}
           </div>
         </section>
       ) : null}
+
+      {editable && desktop && <LayerArrangement snapshot={snapshot} store={store} />}
 
       {selected?.type === 'text' && !selected.hidden ? (
         <section className={styles.section} aria-label="Text properties">

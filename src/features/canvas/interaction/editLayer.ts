@@ -1,4 +1,4 @@
-import { layoutDocument, type MeasureText } from '../layout';
+import { layoutDocument, layoutText, type MeasureText } from '../layout';
 import {
   patchLayerProps,
   setBbox,
@@ -7,7 +7,6 @@ import {
   type DesignLayer,
   type DesignTextProps,
 } from '../model';
-import { equalValues } from '../model/equalValues';
 
 export function editText(
   document: DesignDocument,
@@ -30,16 +29,14 @@ export function transformLayer(
   const layer = edited.layers[index];
   if (edited === document || !layer) return document;
 
-  // Use the original text size throughout the gesture so autofit can grow back as the box grows.
-  let replacement = layer;
-  if (equalValues(layer.bbox, original.bbox)) {
-    replacement = original;
-  } else if (layer.type === 'text' && original.type === 'text') {
-    const props = { ...original.props };
-    if (layer.bbox.w !== original.bbox.w || layer.bbox.h !== original.bbox.h) delete props.lines;
-    replacement = { ...layer, props };
-  }
+  if (
+    layer.type !== 'text' ||
+    (layer.bbox.w === original.bbox.w && layer.bbox.h === original.bbox.h)
+  )
+    return edited;
+  const props = { ...layer.props };
+  delete props.lines;
   const layers: DesignDocument['layers'] = [...edited.layers];
-  layers[index] = replacement;
-  return layoutDocument({ ...edited, layers }, measure);
+  layers[index] = { ...layer, props: { ...props, ...layoutText(props, layer.bbox, measure) } };
+  return { ...edited, layers };
 }

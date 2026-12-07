@@ -1,7 +1,13 @@
 import bounds from '@elcode-org/contracts/schemas/design-bbox.json';
-import type { DesignBbox, DesignLayer } from '../model';
-
-export type Point = { x: number; y: number };
+import {
+  boxCenter,
+  isSelectable,
+  rotate,
+  type DesignBbox,
+  type DesignLayer,
+  type Point,
+} from '../model';
+export type { Point } from '../model';
 
 export const handles = {
   nw: { x: -1, y: -1, label: 'top left', cursor: 'nwse-resize' },
@@ -16,13 +22,6 @@ export const handles = {
 
 export type ResizeHandle = keyof typeof handles;
 export const resizeHandles = Object.keys(handles) as ResizeHandle[];
-
-function rotate(point: Point, degrees: number): Point {
-  const radians = (degrees * Math.PI) / 180;
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
-  return { x: point.x * cos - point.y * sin, y: point.x * sin + point.y * cos };
-}
 
 export function canvasPoint(
   point: Point,
@@ -40,6 +39,28 @@ export function handlePosition(box: DesignBbox, rotation: number, name: ResizeHa
   const handle = handles[name];
   const offset = rotate({ x: (handle.x * box.w) / 2, y: (handle.y * box.h) / 2 }, rotation);
   return { x: box.x + box.w / 2 + offset.x, y: box.y + box.h / 2 + offset.y };
+}
+
+export function rotationHandlePosition(box: DesignBbox, rotation: number, distance: number): Point {
+  const center = boxCenter(box);
+  const offset = rotate({ x: 0, y: -box.h / 2 - distance }, rotation);
+  return { x: center.x + offset.x, y: center.y + offset.y };
+}
+
+export function rotateFromPointer(
+  box: DesignBbox,
+  rotation: number,
+  start: Point,
+  current: Point,
+  snap: boolean,
+): number {
+  const center = boxCenter(box);
+  const angle = (point: Point) => Math.atan2(point.y - center.y, point.x - center.x);
+  const degrees =
+    current.x === center.x && current.y === center.y
+      ? rotation
+      : rotation + ((angle(current) - angle(start)) * 180) / Math.PI;
+  return snap ? Math.round(degrees / 15) * 15 : Math.round(degrees * 10) / 10;
 }
 
 export function resizeBox(
@@ -71,7 +92,18 @@ export function resizeBox(
     h = box.h * bounded;
   }
 
+  return resizeAroundAnchor(box, rotation, name, w, h);
+}
+
+export function resizeAroundAnchor(
+  box: DesignBbox,
+  rotation: number,
+  name: ResizeHandle,
+  w: number,
+  h: number,
+): DesignBbox {
   // Shift the centre in the layer's local axes to keep the opposite anchor fixed.
+  const handle = handles[name];
   const shift = rotate(
     { x: ((w - box.w) * handle.x) / 2, y: ((h - box.h) * handle.y) / 2 },
     rotation,
@@ -82,7 +114,7 @@ export function resizeBox(
 export function hitTest(layers: readonly DesignLayer[], point: Point): DesignLayer | undefined {
   for (let index = layers.length - 1; index >= 0; index--) {
     const layer = layers[index];
-    if (!layer || layer.hidden || layer.locked) continue;
+    if (!layer || !isSelectable(layer)) continue;
     const { x, y, w, h } = layer.bbox;
     const local = rotate(
       { x: point.x - x - w / 2, y: point.y - y - h / 2 },

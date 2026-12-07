@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { isRevisionConflict } from '../../api/captions';
@@ -139,10 +139,10 @@ function EditorSession({
   const candidates = generation.data?.generation?.result?.background_candidates ?? [];
   const resources = useDesignResources(target.brandId, snapshot.document, candidates);
   const measureRef = useRef<MeasureText | null>(null);
-  const measure: MeasureText = (text, props) => {
+  const measure = useCallback<MeasureText>((text, props) => {
     measureRef.current ??= createBrowserMeasurer();
     return measureRef.current(text, props);
-  };
+  }, []);
   const [text, setText] = useState<TextDraft | null>(null);
   const currentText = useRef<TextDraft | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -157,7 +157,10 @@ function EditorSession({
   const permissionDenied = isDesignWriteForbidden(writeError) || isDesignWriteForbidden(saveError);
   const allowed = isDesignEditable(post, draft, brand) && !permissionDenied;
   const editable = allowed && !pending && !restore && !conflict;
-  const selected = snapshot.document.layers.find(({ id }) => id === snapshot.selection[0]);
+  const selected =
+    snapshot.selection.length === 1 || !desktop
+      ? snapshot.document.layers.find(({ id }) => id === snapshot.selection[0])
+      : undefined;
   const textChanged = text !== null && text.text !== text.layer.props.text;
   const blocked = useUnsavedChangesGuard(saved.status !== 'saved' || textChanged || !!pending);
   useEffect(
