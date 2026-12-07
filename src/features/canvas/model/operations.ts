@@ -478,9 +478,10 @@ export function replaceAsset(
   document: DesignDocument,
   id: DesignLayer['id'],
   assetId: ContentAssetId,
+  { allowLockedBackground = false } = {},
 ): DesignDocument {
   return updateLayer(document, id, (layer) => {
-    if (layer.locked) return layer;
+    if (layer.locked && !(allowLockedBackground && layer.role === 'background')) return layer;
     if (layer.type === 'image') {
       if (layer.props.asset_id === assetId) return layer;
       const props = { ...layer.props, asset_id: assetId };

@@ -1,37 +1,20 @@
 ﻿import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Button } from '../../../components/Button/Button';
+import { useFocusAfterClose } from '../../../components/Dialog/useFocusAfterClose';
 import { toggleLayerSelection } from '../interaction/useCanvasGesture';
 import {
   duplicateLayer,
   duplicateLayers,
-  removeLayer,
-  removeLayers,
   reorderLayerTo,
   setHidden,
   setLocked,
   setName,
-  type DesignLayer,
   type DesignLayerText,
 } from '../model';
 import type { CanvasSnapshot, CanvasStore } from '../store';
 import styles from './EditorPanels.module.css';
 import { NameField } from './InspectorFields';
-
-const roleNames: Record<DesignLayer['role'], string> = {
-  background: 'Background',
-  logo: 'Logo',
-  cutout: 'Cutout',
-  photo: 'Photo',
-  graphic: 'Graphic',
-  scrim: 'Scrim',
-  decoration: 'Decoration',
-  headline: 'Headline',
-  subhead: 'Subhead',
-  cta: 'Call to action',
-  tag: 'Tag',
-  disclaimer: 'Disclaimer',
-  text: 'Text',
-};
+import { layerLabel, layerState } from './layerLabel';
 
 interface LayerDrag {
   id: string;
@@ -45,21 +28,19 @@ export function LayerList({
   snapshot,
   store,
   editable,
-  desktop,
   onOpenText,
+  onDelete,
 }: {
   snapshot: CanvasSnapshot;
   store: CanvasStore;
   editable: boolean;
-  desktop: boolean;
   onOpenText: (layer: DesignLayerText) => void;
+  onDelete: () => void;
 }) {
   const { layers } = snapshot.document;
-  const rows = desktop ? layers : layers.filter((layer) => layer.type === 'text' && !layer.hidden);
   const selection = new Set(snapshot.selection);
-  const selected = rows.filter(({ id }) => selection.has(id));
+  const selected = layers.filter(({ id }) => selection.has(id));
   const single = selected.length === 1 ? selected[0] : undefined;
-  const mayArrange = desktop && editable;
   const canDuplicate = selected.some(
     (layer) => !layer.locked && layer.role !== 'background' && (single || !layer.hidden),
   );
@@ -68,6 +49,7 @@ export function LayerList({
   const [drop, setDrop] = useState<string>();
   const [rename, setRename] = useState<string>();
   const renameTrigger = useRef<HTMLButtonElement>(null);
+  const focusAfterRename = useFocusAfterClose(rename !== undefined);
 
   useEffect(
     () => () => {
@@ -131,11 +113,7 @@ export function LayerList({
 
   function closeRename(restoreFocus: boolean) {
     setRename(undefined);
-    if (!restoreFocus) return;
-    const trigger = renameTrigger.current;
-    requestAnimationFrame(() => {
-      if (trigger?.isConnected) trigger.focus();
-    });
+    if (restoreFocus) focusAfterRename(() => renameTrigger.current);
   }
 
   function duplicate() {
@@ -153,41 +131,62 @@ export function LayerList({
   }
 
   return (
-    <section className={styles.section} aria-label={desktop ? 'Layers' : 'Text layers'}>
-      <h2>{desktop ? 'Layers' : 'Text layers'}</h2>
-      {rows.length ? (
+    <section className={[styles.panel, styles.section].join(' ')} aria-label="Layers">
+      <h2>Layers</h2>
+      {layers.length ? (
         <ul className={styles.layers} ref={list}>
-          {[...rows].reverse().map((layer) => {
-            const name = layer.name || roleNames[layer.role];
+          {[...layers].reverse().map((layer) => {
+            const name = layerLabel(layer);
             return (
               <li
                 key={layer.id}
                 className={styles.layerRow}
                 data-row-id={layer.id}
-                data-drop={(mayArrange && drop === layer.id) || undefined}
+                data-drop={(editable && drop === layer.id) || undefined}
               >
                 <button
                   type="button"
                   className={styles.layer}
+                  data-layer-select={layer.id}
                   aria-pressed={selection.has(layer.id)}
                   onClick={(event) => {
-                    if (desktop && (event.shiftKey || event.ctrlKey || event.metaKey))
+                    if (event.shiftKey || event.ctrlKey || event.metaKey)
                       toggleLayerSelection(store, layer);
                     else store.setSelection([layer.id]);
                   }}
                   onDoubleClick={(event) => {
-                    if (!mayArrange) return;
+                    if (!editable) return;
                     renameTrigger.current = event.currentTarget;
                     setRename(layer.id);
                   }}
                   onKeyDown={(event) => {
-                    if (mayArrange && event.key === 'F2') {
+                    if (
+                      ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key) &&
+                      !event.ctrlKey &&
+                      !event.metaKey &&
+                      !event.altKey &&
+                      !event.shiftKey
+                    ) {
+                      const controls = Array.from(
+                        list.current?.querySelectorAll<HTMLButtonElement>('[data-layer-select]') ??
+                          [],
+                      );
+                      const index = controls.indexOf(event.currentTarget);
+                      const next =
+                        event.key === 'Home'
+                          ? 0
+                          : event.key === 'End'
+                            ? controls.length - 1
+                            : index + (event.key === 'ArrowUp' ? -1 : 1);
+                      event.preventDefault();
+                      controls[next]?.focus();
+                    } else if (editable && event.key === 'F2') {
                       event.preventDefault();
                       renameTrigger.current = event.currentTarget;
                       setRename(layer.id);
                     } else if (
                       event.key === 'Enter' &&
-                      mayArrange &&
+                      editable &&
                       layer === single &&
                       layer.type === 'text' &&
                       !layer.hidden &&
@@ -200,14 +199,10 @@ export function LayerList({
                 >
                   <span>{name}</span>
                   {(layer.hidden || layer.locked) && (
-                    <span className={styles.layerState}>
-                      {[layer.hidden && 'Hidden', layer.locked && 'Locked']
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
+                    <span className={styles.layerState}>{layerState(layer)}</span>
                   )}
                 </button>
-                {mayArrange && layer.role !== 'background' && !layer.locked && (
+                {editable && layer.role !== 'background' && !layer.locked && (
                   <button
                     type="button"
                     className={styles.dragHandle}
@@ -261,7 +256,7 @@ export function LayerList({
                     </svg>
                   </button>
                 )}
-                {mayArrange && rename === layer.id && (
+                {editable && rename === layer.id && (
                   <div className={styles.rename}>
                     <NameField
                       label="Rename layer"
@@ -280,9 +275,9 @@ export function LayerList({
           })}
         </ul>
       ) : (
-        <p className={styles.hint}>There are no text layers in this design.</p>
+        <p className={styles.hint}>There are no layers in this design.</p>
       )}
-      {mayArrange && selected.length > 0 && (
+      {editable && selected.length > 0 && (
         <div className={styles.actions} role="group" aria-label="Layer actions">
           {single && (
             <>
@@ -311,16 +306,7 @@ export function LayerList({
               <Button className={styles.compactButton} onClick={duplicate}>
                 Duplicate
               </Button>
-              <Button
-                className={styles.compactButton}
-                onClick={() => {
-                  store.apply((document) =>
-                    single
-                      ? removeLayer(document, single.id)
-                      : removeLayers(document, snapshot.selection),
-                  );
-                }}
-              >
+              <Button className={styles.compactButton} onClick={onDelete}>
                 Delete
               </Button>
             </>

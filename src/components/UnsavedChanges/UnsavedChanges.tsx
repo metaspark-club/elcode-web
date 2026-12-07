@@ -47,17 +47,23 @@ export function useUnsavedChangesGuard(dirty: boolean, sameRoute: SameRoute = 'a
 export function LeaveWithoutSavingDialog({
   blocker,
   children,
+  onStay,
 }: {
   blocker: Blocker;
   /** What would be lost, in a sentence or two. */
   children: ReactNode;
+  onStay?: () => void;
 }) {
   if (blocker.state !== 'blocked') return null;
+  function stay() {
+    onStay?.();
+    if (blocker.state === 'blocked') blocker.reset();
+  }
   return (
-    <Dialog open title="Leave without saving?" onClose={blocker.reset}>
+    <Dialog open title="Leave without saving?" onClose={stay}>
       <div className={styles.body}>{children}</div>
       <div className={styles.actions}>
-        <Button onClick={blocker.reset}>Stay</Button>
+        <Button onClick={stay}>Stay</Button>
         <Button variant="primary" onClick={blocker.proceed}>
           Leave without saving
         </Button>

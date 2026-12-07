@@ -305,6 +305,7 @@ it('selects text with the keyboard, commits the canvas textarea and autosaves co
   expect(text).toHaveFocus();
   fireEvent.change(text, { target: { value: 'Book today\nBring a friend' } });
   await user.keyboard('{Control>}{Enter}{/Control}');
+  await waitFor(() => expect(layer).toHaveFocus());
   await waitFor(() => {
     expect(api.saves).toHaveLength(1);
   });
@@ -366,7 +367,7 @@ it('coalesces a pointer drag into one undo step', async () => {
   const undo = screen.getByRole('button', { name: 'Undo' });
   await user.click(undo);
   expect(cta).toHaveAttribute('x', '100');
-  expect(undo).toBeDisabled();
+  expect(undo).toHaveAttribute('aria-disabled', 'true');
 });
 
 it('combines marquee and modifier selection, then drags the group in one undo step', async () => {
@@ -409,7 +410,7 @@ it('combines marquee and modifier selection, then drags the group in one undo st
   await user.click(screen.getByRole('button', { name: 'Undo' }));
   expect(ctaArt).toHaveAttribute('x', '100');
   expect(logoArt).toHaveAttribute('x', '100');
-  expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Undo' })).toHaveAttribute('aria-disabled', 'true');
 });
 
 it('previews a rotated layer and live angle once per frame, then saves on release', async () => {
@@ -433,7 +434,7 @@ it('previews a rotated layer and live angle once per frame, then saves on releas
   });
   expect(screen.getByLabelText('Current rotation')).toHaveTextContent('30°');
   expect(artwork).toHaveAttribute('transform', 'rotate(30 537.5 465)');
-  expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Undo' })).toHaveAttribute('aria-disabled', 'true');
 
   fireEvent.pointerUp(stage, { pointerId: 1, clientX: 248, clientY: 129, shiftKey: true });
   expect(screen.queryByLabelText('Current rotation')).not.toBeInTheDocument();
@@ -504,7 +505,7 @@ it('keeps an edit on revision conflict and reloads the latest draft explicitly',
 it('saves an immutable version and only restores after confirmation', async () => {
   const { api, user } = setup({ editor: true });
   const save = await screen.findByRole('button', { name: 'Save version' });
-  await waitFor(() => expect(save).toBeEnabled());
+  await waitFor(() => expect(save).toHaveAttribute('aria-disabled', 'false'));
   await user.click(save);
   expect(await screen.findByText(/Version 2 saved. Go to Final approval/)).toBeVisible();
   expect(api.freezes).toEqual([{ expected_revision: 4 }]);
@@ -512,11 +513,16 @@ it('saves an immutable version and only restores after confirmation', async () =
   expect(
     within(screen.getByRole('list', { name: 'Saved versions' })).getAllByText('Export queued'),
   ).toHaveLength(2);
-  await user.click(screen.getByRole('button', { name: 'Restore version 1' }));
+  const trigger = screen.getByRole('button', { name: 'Restore version 1' });
+  await user.click(trigger);
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(trigger).toHaveFocus());
+  await user.keyboard('{Enter}');
   const dialog = screen.getByRole('dialog', { name: 'Restore version 1?' });
   expect(api.restores).toEqual([]);
   await user.click(within(dialog).getByRole('button', { name: 'Restore version' }));
   expect(await screen.findByText('Version 1 restored to the draft.')).toBeVisible();
+  expect(screen.getByText('Versions', { selector: 'summary' })).toHaveFocus();
   expect(api.restores).toEqual([{ number: 1, expected_revision: 4 }]);
   await user.click(screen.getByRole('button', { name: 'Call to action' }));
   expect(screen.getByRole('textbox', { name: 'Text content' })).toHaveValue('Original offer');
@@ -533,7 +539,7 @@ it('opens a view-only design with no write controls', async () => {
 
 it('adds, renames, reorders, duplicates, hides, locks and removes a layer', async () => {
   const { user } = setup({ editor: true });
-  const add = await screen.findByRole('group', { name: 'Add layer' });
+  const add = await screen.findByRole('toolbar', { name: 'Add layer' });
   await user.click(within(add).getByRole('button', { name: 'Ribbon' }));
   const layers = screen.getByRole('region', { name: 'Layers' });
   const ribbon = within(layers).getByRole('button', { name: 'Ribbon' });
@@ -561,24 +567,125 @@ it('adds, renames, reorders, duplicates, hides, locks and removes a layer', asyn
   expect(within(layers).getAllByRole('button', { name: 'Offer ribbon' })).toHaveLength(1);
 });
 
-it('offers text-only editing on narrow screens', async () => {
+it('keeps keyboard focus in the editor after dismissing the image picker or deleting a layer', async () => {
+  const { user } = setup({ editor: true });
+  const tools = within(await screen.findByRole('toolbar', { name: 'Add layer' }));
+  tools.getByRole('button', { name: 'Text' }).focus();
+  await user.keyboard('{ArrowRight}');
+  const addImage = tools.getByRole('button', { name: 'Add image' });
+  expect(addImage).toHaveFocus();
+  expect(addImage).toHaveAttribute('tabindex', '0');
+  expect(tools.getByRole('button', { name: 'Text' })).toHaveAttribute('tabindex', '-1');
+  await user.keyboard('{Enter}');
+  const dialog = within(screen.getByRole('dialog', { name: 'Add image' }));
+  await user.click(dialog.getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(addImage).toHaveFocus());
+
+  const layers = within(screen.getByRole('region', { name: 'Layers' }));
+  const logo = layers.getByRole('button', { name: 'Logo' });
+  await user.click(logo);
+  await user.keyboard('{Delete}');
+  expect(logo).not.toBeInTheDocument();
+  const cta = layers.getByRole('button', { name: 'Call to action' });
+  expect(cta).toHaveFocus();
+  await user.keyboard('{Enter}');
+  await user.click(layers.getByRole('button', { name: 'Delete' }));
+  expect(cta).not.toBeInTheDocument();
+  expect(layers.getByRole('button', { name: 'Editor note Hidden' })).toHaveFocus();
+});
+
+it('offers light editing and saves the latest changes from the phone drawer', async () => {
   vi.stubGlobal('matchMedia', () => ({
     matches: true,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   }));
   const { api, user } = setup({ editor: true });
-  await user.click(await screen.findByRole('button', { name: 'Call to action' }));
-  expect(screen.getByRole('group', { name: 'Poster' })).toHaveAttribute('data-editable', 'false');
-  expect(screen.queryByRole('button', { name: 'Logo' })).not.toBeInTheDocument();
+  api.generation = {
+    operation_id: crypto.randomUUID(),
+    state: 'succeeded',
+    stage: null,
+    proposal_state: 'applied',
+    result: {
+      background_candidates: [candidate],
+      warnings: [],
+      needs_input: [],
+      poster_copy: null,
+    },
+    failure: null,
+  };
+  const layer = await screen.findByRole('combobox', { name: 'Layer' });
+  const stage = screen.getByRole('group', { name: 'Poster' });
+  expect(screen.queryByRole('toolbar', { name: 'Add layer' })).not.toBeInTheDocument();
+  expect(screen.getByRole('option', { name: 'Logo' })).toBeInTheDocument();
+  await user.selectOptions(layer, 'layer_bg');
+  const background = await screen.findByRole('button', { name: 'Background option 1' });
+  await waitFor(() => expect(background).toBeEnabled());
+  await user.click(background);
+  expect(background).toHaveAttribute('aria-pressed', 'true');
+
+  await user.selectOptions(layer, 'layer_cta');
+  expect(screen.getByText('Call to action selected.')).toHaveAttribute('role', 'status');
   expect(screen.queryByRole('spinbutton', { name: 'Font size (px)' })).not.toBeInTheDocument();
   const field = screen.getByRole('textbox', { name: 'Text content' });
   await waitFor(() => {
     expect(field).not.toHaveAttribute('readonly');
   });
+  await user.click(field);
   fireEvent.change(field, { target: { value: 'New text on mobile' } });
-  fireEvent.blur(field);
+  await user.click(screen.getByRole('button', { name: 'Move right' }));
+  const art = stage.querySelector('[data-layer-id="layer_cta"] text');
+  expect(art).toHaveAttribute('x', '110');
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(art).toHaveAttribute('x', '100');
+  await user.click(screen.getByRole('button', { name: 'Redo' }));
+  expect(art).toHaveAttribute('x', '110');
+
+  fireEvent.pointerDown(stage, {
+    pointerId: 1,
+    pointerType: 'touch',
+    button: 0,
+    clientX: 20,
+    clientY: 160,
+  });
+  fireEvent.pointerUp(stage, { pointerId: 1, pointerType: 'touch', clientX: 30, clientY: 160 });
+  expect(art).toHaveAttribute('x', '110');
+  const drag = stage.querySelector('[data-layer-drag]');
+  if (!drag) throw new Error('Expected a selected layer drag surface');
+  fireEvent.pointerDown(drag, {
+    pointerId: 2,
+    pointerType: 'touch',
+    button: 0,
+    clientX: 50,
+    clientY: 160,
+  });
+  fireEvent.pointerUp(stage, {
+    pointerId: 2,
+    pointerType: 'touch',
+    clientX: 70,
+    clientY: 160,
+    altKey: true,
+  });
+  expect(art).toHaveAttribute('x', '160');
+  await user.click(screen.getByRole('button', { name: 'Hide layer' }));
+  expect(art).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Show layer' }));
+  expect(stage.querySelector('[data-layer-id="layer_cta"] text')).toHaveTextContent(
+    'New text on mobile',
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Save version' }));
+  expect(await screen.findByText(/Version 2 saved/)).toBeVisible();
   await waitFor(() => {
-    expect(api.saves).toHaveLength(1);
+    expect(api.freezes).toEqual([{ expected_revision: api.draft?.draft_revision }]);
+    expect(api.draft?.document.layers.find(({ id }) => id === 'layer_cta')).toMatchObject({
+      bbox: { x: 160 },
+      hidden: false,
+      props: { text: 'New text on mobile' },
+    });
+    expect(api.draft?.document.layers[0]).toMatchObject({
+      locked: true,
+      props: { asset_id: candidate },
+    });
   });
 });

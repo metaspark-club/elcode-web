@@ -1,5 +1,5 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useApiClient } from '../../../api/ApiProvider';
 import { assetsKey, getAsset, useAssets } from '../../../api/assets';
 import { factsKey } from '../../../api/facts';
@@ -7,6 +7,7 @@ import { nextActionKey } from '../../../api/knowledge';
 import { getSourceUsage, reviewQueueKey, sourceUsageKey } from '../../../api/sourceUsage';
 import { Button } from '../../../components/Button/Button';
 import { Dialog } from '../../../components/Dialog/Dialog';
+import { useFocusAfterClose } from '../../../components/Dialog/useFocusAfterClose';
 import { AddAssetsDialog } from '../../assets/AddAssetsDialog';
 import { photoAssetId, postPhotoBlock } from '../../assets/postPhotos';
 import type { ReviewTarget } from '../../review-queue/ReviewQueue';
@@ -42,6 +43,9 @@ export function ImagePicker({
   const [review, setReview] = useState<ReviewTarget>();
   const [checkingUpload, setCheckingUpload] = useState(false);
   const [notice, setNotice] = useState('');
+  const searchField = useRef<HTMLInputElement>(null);
+  const uploadButton = useRef<HTMLButtonElement>(null);
+  const focusAfterSubdialog = useFocusAfterClose(upload || !!review || checkingUpload);
   const photos = (files.data ?? []).filter(
     (file) => file.brand_id === brandId && file.kind === 'photo' && !file.archived,
   );
@@ -115,8 +119,22 @@ export function ImagePicker({
     } catch {
       setNotice('Could not open the usage review. Refresh photos to check the upload.');
     } finally {
+      focusAfterSubdialog(() => uploadButton.current);
       setCheckingUpload(false);
     }
+  }
+
+  function closeReview() {
+    const fileId = review?.file.id;
+    focusAfterSubdialog(() => {
+      if (!fileId) return searchField.current;
+      const dialog = searchField.current?.closest('dialog');
+      const trigger = Array.from(
+        dialog?.querySelectorAll<HTMLButtonElement>('[data-review-file]') ?? [],
+      ).find((button) => button.dataset.reviewFile === fileId);
+      return trigger ?? searchField.current;
+    });
+    setReview(undefined);
   }
 
   if (upload) {
@@ -125,6 +143,7 @@ export function ImagePicker({
         brandId={brandId}
         fixed={photoUpload}
         onClose={() => {
+          focusAfterSubdialog(() => uploadButton.current);
           setUpload(false);
         }}
         onSaved={(_count, [fileId]) => {
@@ -139,9 +158,7 @@ export function ImagePicker({
       <ReviewUsageDialog
         brandId={brandId}
         target={review}
-        onClose={() => {
-          setReview(undefined);
-        }}
+        onClose={closeReview}
         onUnsavedChange={onUnsavedChange}
         onSaved={async ({ file_id, source_revision }) => {
           await Promise.all([
@@ -153,12 +170,12 @@ export function ImagePicker({
             cache.invalidateQueries({ queryKey: nextActionKey(brandId) }),
             cache.invalidateQueries({ queryKey: factsKey(brandId) }),
           ]);
-          setReview(undefined);
+          closeReview();
         }}
         onSourceChanged={() => {
           void cache.invalidateQueries({ queryKey: assetsKey(brandId) });
           setNotice('The photo changed in the library. Review its current version to continue.');
-          setReview(undefined);
+          closeReview();
         }}
       />
     );
@@ -170,6 +187,7 @@ export function ImagePicker({
         <label className={styles.search}>
           Search photos
           <input
+            ref={searchField}
             type="search"
             value={search}
             onChange={(event) => {
@@ -178,6 +196,7 @@ export function ImagePicker({
           />
         </label>
         <Button
+          ref={uploadButton}
           disabled={checkingUpload}
           onClick={() => {
             setUpload(true);
@@ -244,6 +263,7 @@ export function ImagePicker({
                   </div>
                   {version !== null && needsReview ? (
                     <Button
+                      data-review-file={file.id}
                       onClick={() => {
                         setReview({ file, version });
                       }}
