@@ -26,6 +26,14 @@ import { PostPage } from '../features/content/PostPage';
 export const appRoutes: RouteObject[] = [
   { path: '/', element: <BrandsHome /> },
   {
+    path: '/render/design',
+    lazy: async () => {
+      const { DesignRenderPage, loadDesignRender } =
+        await import('../features/canvas/render/DesignRenderPage');
+      return { Component: DesignRenderPage, loader: loadDesignRender, HydrateFallback: () => null };
+    },
+  },
+  {
     path: brandRoutePath,
     element: <BrandScope />,
     children: [
