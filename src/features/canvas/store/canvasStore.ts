@@ -23,7 +23,7 @@ export interface CanvasStore {
   apply(command: CanvasCommand, options?: ApplyOptions): void;
   undo(): void;
   redo(): void;
-  endGesture(): void;
+  endGesture: () => void;
   setSelection(ids: Iterable<LayerId>): void;
 }
 

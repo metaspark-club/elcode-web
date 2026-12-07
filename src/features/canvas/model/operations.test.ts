@@ -10,16 +10,21 @@ import {
   patchLayerProps,
   removeLayer,
   reorderLayer,
+  reorderLayerTo,
   replaceAsset,
   setBbox,
   setHidden,
   setLocked,
+  setLayersColour,
+  setLayersOpacity,
   setName,
   setRotation,
+  setShadow,
   type DesignDocument,
   type DesignLayer,
   type LayerOrder,
   type LayerPropsPatch,
+  type ShapePreset,
 } from './index';
 
 const background = 'layer_bg';
@@ -44,6 +49,28 @@ function valid(document: DesignDocument) {
 }
 
 describe('user layers', () => {
+  it.each<[ShapePreset, string]>([
+    ['rect', 'rect'],
+    ['ellipse', 'ellipse'],
+    ['line', 'line'],
+    ['triangle', 'polygon'],
+    ['parallelogram', 'polygon'],
+    ['ribbon', 'polygon'],
+  ])('centres and adds the %s preset', (preset, kind) => {
+    const initial = testDocument();
+    const layer = createShapeLayer(initial, preset);
+    const { x, y, w, h } = layer.bbox;
+    expect([x + w / 2, y + h / 2]).toEqual([initial.canvas.w / 2, initial.canvas.h / 2]);
+    expect(layer.props.kind).toBe(kind);
+    if (preset === 'triangle' || preset === 'parallelogram' || preset === 'ribbon') {
+      expect(layer.props).toHaveProperty(
+        'points.length',
+        { triangle: 3, parallelogram: 4, ribbon: 6 }[preset],
+      );
+    }
+    expect(valid(addLayer(initial, layer)).layers.at(-1)).toEqual(layer);
+  });
+
   it.each([
     ['text', (document: DesignDocument) => createTextLayer(document)],
     ['shape', createShapeLayer],
@@ -109,6 +136,52 @@ describe('user layers', () => {
     });
     expect(copy?.id).not.toBe(first.layers[index + 1]?.id);
     expect(second.layers[index + 2]).toBe(first.layers[index + 1]);
+  });
+});
+
+describe('inspector operations', () => {
+  it.each([
+    [logo, triangle, [background, logo, triangle, note, cta]],
+    [triangle, logo, [background, note, cta, logo, triangle]],
+    [cta, background, [background, cta, triangle, note, logo]],
+  ] as const)('moves %s to %s while keeping the background first', (id, target, expected) => {
+    const document = setLocked(testDocument(), id, false);
+    expect(valid(reorderLayerTo(document, id, target)).layers.map(({ id }) => id)).toEqual(
+      expected,
+    );
+    expect(reorderLayerTo(document, background, target)).toBe(document);
+    const locked = setLocked(document, id, true);
+    expect(reorderLayerTo(locked, id, target)).toBe(locked);
+  });
+
+  it.each([0, 0.25, 1, -1, 2, NaN])('validates a batch opacity of %s', (opacity) => {
+    const document = testDocument();
+    const next = valid(setLayersOpacity(document, [note, triangle, logo], opacity));
+    if (opacity >= 0 && opacity <= 1) {
+      expect(byId(next, note).props.opacity).toBe(opacity);
+      expect(byId(next, triangle).props.opacity).toBe(opacity);
+      expect(byId(next, logo).props.opacity).toBe(opacity);
+    } else expect(next).toBe(document);
+  });
+
+  it.each(['#ab12ef', '#ABCDEF', 'invalid'])('validates a batch colour of %s', (colour) => {
+    const document = testDocument();
+    const next = valid(setLayersColour(document, [note, triangle, logo], colour));
+    if (colour === 'invalid') expect(next).toBe(document);
+    else {
+      expect(byId(next, note).props).toMatchObject({ colour });
+      expect(byId(next, triangle).props).toMatchObject({ fill: colour });
+    }
+    expect(byId(next, logo)).toBe(byId(document, logo));
+  });
+
+  it.each([-200, 0, 200, 201])('validates shadow offsets of %s', (dx) => {
+    const document = testDocument();
+    const shadow = { dx, dy: 3, blur: 4, colour: '#102030', opacity: 0.5 };
+    const next = valid(setShadow(document, note, shadow));
+    if (dx === 201) expect(next).toBe(document);
+    else expect(byId(next, note)).toHaveProperty('shadow', shadow);
+    expect(byId(valid(setShadow(next, note, undefined)), note)).not.toHaveProperty('shadow');
   });
 });
 

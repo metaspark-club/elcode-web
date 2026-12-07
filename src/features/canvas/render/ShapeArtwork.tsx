@@ -34,7 +34,7 @@ export function ShapeArtwork({ layer, id }: { layer: DesignLayerShape; id: strin
           y1={y}
           x2={x + w}
           y2={y + h}
-          stroke={stroke?.colour ?? fill}
+          stroke={gradient ? fill : (stroke?.colour ?? fill)}
           strokeWidth={stroke?.width ?? 1}
         />
       );

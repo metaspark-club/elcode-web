@@ -1,4 +1,4 @@
-import { layoutDocument, layoutText, type MeasureText } from '../layout';
+import { layoutText, type MeasureText } from '../layout';
 import {
   patchLayerProps,
   setBbox,
@@ -15,7 +15,13 @@ export function editText(
   measure: MeasureText,
 ): DesignDocument {
   const edited = patchLayerProps(document, id, { type: 'text', props });
-  return edited === document ? document : layoutDocument(edited, measure);
+  if (edited === document) return document;
+  const layer = edited.layers.find((layer) => layer.id === id);
+  if (layer?.type !== 'text' || layer.props.lines) return edited;
+  return patchLayerProps(edited, id, {
+    type: 'text',
+    props: layoutText(layer.props, layer.bbox, measure),
+  });
 }
 
 export function transformLayer(

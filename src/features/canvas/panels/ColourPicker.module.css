@@ -1,0 +1,129 @@
+﻿.picker {
+  min-inline-size: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--type-helper-size);
+}
+
+.picker summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-block-size: var(--space-32);
+  padding: var(--space-4) var(--space-8);
+  cursor: pointer;
+}
+
+.picker summary:hover {
+  background: var(--surface-hover);
+}
+
+.code {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sample,
+.swatches button {
+  flex: none;
+  inline-size: var(--space-20);
+  block-size: var(--space-20);
+  border: 1px solid var(--border);
+}
+
+.sample {
+  background: repeating-linear-gradient(135deg, var(--surface) 0 3px, var(--grid-line) 3px 6px);
+}
+
+.controls {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  border-block-start: 1px solid var(--border);
+}
+
+.area {
+  position: relative;
+  block-size: 112px;
+  border: 1px solid var(--border);
+  background-image:
+    linear-gradient(transparent, #000), linear-gradient(to right, #fff, transparent);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.marker {
+  position: absolute;
+  inline-size: var(--space-12);
+  block-size: var(--space-12);
+  transform: translate(-50%, -50%);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #000;
+  pointer-events: none;
+}
+
+.hue {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.hue input {
+  appearance: none;
+  inline-size: 100%;
+  block-size: var(--space-16);
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--space-8);
+  background: linear-gradient(to right, red, yellow, lime, cyan, blue, magenta, red);
+  touch-action: none;
+  cursor: pointer;
+}
+
+.hue input::-webkit-slider-thumb {
+  appearance: none;
+  inline-size: var(--space-16);
+  block-size: var(--space-16);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #000;
+}
+
+.hue input::-moz-range-thumb {
+  inline-size: var(--space-12);
+  block-size: var(--space-12);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 0 0 1px #000;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.swatches span {
+  flex-basis: 100%;
+}
+
+.swatches button {
+  padding: 0;
+  cursor: pointer;
+}
+
+.swatches button[aria-pressed='true'] {
+  outline: 1px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.visuallyHidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

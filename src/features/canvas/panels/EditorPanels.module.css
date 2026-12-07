@@ -118,3 +118,130 @@
   aspect-ratio: 4 / 5;
   object-fit: cover;
 }
+
+.layerRow {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.layerRow[data-drop] {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -2px;
+}
+
+.layerRow[data-drop] .layer {
+  border-color: var(--focus-color);
+}
+
+.dragHandle {
+  display: grid;
+  place-items: center;
+  inline-size: var(--space-32);
+  padding: 0;
+  border: 1px solid var(--grid-line);
+  border-inline-start: 0;
+  background: var(--surface);
+  color: var(--muted);
+  touch-action: none;
+  cursor: grab;
+}
+
+.dragHandle:active {
+  cursor: grabbing;
+}
+
+.dragHandle:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.rename {
+  grid-column: 1 / -1;
+  padding-block-start: var(--space-4);
+}
+
+.fieldGroup,
+.fieldGrid {
+  display: grid;
+  gap: var(--space-8);
+  min-inline-size: 0;
+}
+
+.fieldGroup {
+  border: 1px solid var(--grid-line);
+  margin: 0;
+  padding: var(--space-8);
+}
+
+.fieldGroup legend {
+  padding-inline: var(--space-4);
+  font-size: var(--type-helper-size);
+  font-weight: var(--weight-semibold);
+}
+
+.fieldGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+.compactField {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  font-size: var(--type-helper-size);
+  font-weight: var(--weight-semibold);
+}
+
+.compactField :is(input, select) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--space-32);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--weight-regular);
+}
+
+.compactField input:disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
+}
+
+.compactField input[aria-invalid='true'] {
+  border-color: var(--conflict-border);
+}
+
+.fieldError {
+  font-size: var(--type-helper-size);
+  font-weight: var(--weight-regular);
+  color: var(--conflict-ink);
+}
+
+.checkField {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-block-size: var(--space-24);
+  font-size: var(--type-helper-size);
+}
+
+.checkField input {
+  margin: 0;
+  accent-color: var(--violet);
+}
+
+.compactButton {
+  min-block-size: var(--space-32);
+  padding: var(--space-4) var(--space-8);
+  font-size: var(--type-helper-size);
+}
+
+.stop {
+  display: grid;
+  gap: var(--space-8);
+  padding-block-end: var(--space-8);
+  border-block-end: 1px solid var(--grid-line);
+}

@@ -20,14 +20,16 @@ import { cssString, fontKey, registeredFamily, type FontRequirement } from './fo
 // DM Sans and Bricolage Grotesque also appear in src/styles/fonts.css for the app UI.
 // Archivo is only used by artwork.
 const bundled = new Map([
-  ['archivo', [archivo400, archivo500, archivo600, archivo700] as const],
+  ['Archivo', [archivo400, archivo500, archivo600, archivo700] as const],
   [
-    'archivo narrow',
+    'Archivo Narrow',
     [archivoNarrow400, archivoNarrow500, archivoNarrow600, archivoNarrow700] as const,
   ],
-  ['dm sans', [dmSans400, dmSans500, dmSans600, dmSans700] as const],
-  ['bricolage grotesque', [bricolage400, bricolage500, bricolage600, bricolage700] as const],
+  ['DM Sans', [dmSans400, dmSans500, dmSans600, dmSans700] as const],
+  ['Bricolage Grotesque', [bricolage400, bricolage500, bricolage600, bricolage700] as const],
 ]);
+
+export const bundledFontFamilies = [...bundled.keys()];
 
 type Face = Pick<FontFace, 'load'>;
 
@@ -61,7 +63,11 @@ export async function loadFonts(
         const faceIndex = index === -1 ? weights.length - 1 : index;
         const url = font.assetId
           ? assetUrls.get(font.assetId)
-          : bundled.get(font.family.toLowerCase())?.[faceIndex];
+          : bundled.get(
+              bundledFontFamilies.find(
+                (family) => family.toLowerCase() === font.family.toLowerCase(),
+              ) ?? '',
+            )?.[faceIndex];
         if (!url) {
           throw new Error(
             font.assetId

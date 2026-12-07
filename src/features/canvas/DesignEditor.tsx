@@ -18,6 +18,7 @@ import {
   type DesignTarget,
 } from '../../api/designs';
 import { usePost, type Post } from '../../api/posts';
+import { useStrategyAnswers } from '../../api/strategy';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { postPath } from '../../app/routes';
 import { NotFound } from '../../app/ScreenPlaceholder';
@@ -33,7 +34,8 @@ import { CanvasStage, type InlineText } from './interaction/CanvasStage';
 import { editText } from './interaction/editLayer';
 import { canvasShortcut } from './interaction/shortcuts';
 import { createBrowserMeasurer, type MeasureText } from './layout';
-import type { DesignLayerText, DesignTextProps } from './model';
+import type { DesignLayerText } from './model';
+import { readBrandStyle } from './panels/brandStyle';
 import { EditorPanels } from './panels/EditorPanels';
 import { useDesignResources } from './render/useDesignResources';
 import { createAutosaveController, createCanvasStore, useCanvasStore } from './store';
@@ -157,6 +159,8 @@ function EditorSession({
   const permissionDenied = isDesignWriteForbidden(writeError) || isDesignWriteForbidden(saveError);
   const allowed = isDesignEditable(post, draft, brand) && !permissionDenied;
   const editable = allowed && !pending && !restore && !conflict;
+  const strategy = useStrategyAnswers(client, target.brandId, allowed && desktop);
+  const brandStyle = readBrandStyle(strategy.data);
   const selected =
     snapshot.selection.length === 1 || !desktop
       ? snapshot.document.layers.find(({ id }) => id === snapshot.selection[0])
@@ -190,11 +194,6 @@ function EditorSession({
     if (!editable || resources.fontsPending || layer.locked || layer.hidden) return;
     store.setSelection([layer.id]);
     setTextDraft({ source: 'canvas', layer, text: layer.props.text });
-  }
-
-  function textProps(props: Partial<DesignTextProps>) {
-    if (!editable || resources.fontsPending || selected?.type !== 'text') return;
-    store.apply((document) => editText(document, selected.id, props, measure));
   }
 
   function replaceDraft(latest: DesignDraft) {
@@ -426,6 +425,7 @@ function EditorSession({
           snapshot={snapshot}
           store={store}
           editable={editable && !resources.fontsPending}
+          canAdd={editable}
           desktop={desktop}
           inline={desktop && text?.source === 'canvas' ? text : null}
           onOpenText={openText}
@@ -448,12 +448,15 @@ function EditorSession({
           }
           candidates={candidates}
           urls={resources.assets}
+          brandColours={brandStyle.colours}
+          brandFonts={brandStyle.fonts}
+          measure={measure}
+          prepareFont={resources.prepareFont}
           onTextChange={(value) => {
             if (selected?.type === 'text' && editable)
               setTextDraft({ source: 'panel', layer: selected, text: value });
           }}
           onTextEnd={closeText}
-          onTextProps={textProps}
           onOpenText={openText}
         />
       </div>
