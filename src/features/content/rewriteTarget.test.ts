@@ -14,6 +14,13 @@ describe('defaultTarget', () => {
     expect(defaultTarget('Join us #today', 'cta')).toBe('Join us #today');
   });
 
+  it('suggests only one sentence of a caption written as one line', () => {
+    const line = 'See the progress? We report every 4.5 weeks. Book a trial session #Demo';
+    expect(defaultTarget(line, 'hook')).toBe('See the progress?');
+    expect(defaultTarget(line, 'cta')).toBe('Book a trial session #Demo');
+    expect(defaultTarget('Join today. #Gym #Training', 'cta')).toBe('Join today.');
+  });
+
   it('suggests nothing for an empty caption or one with only hashtags', () => {
     expect(defaultTarget('  \n ', 'hook')).toBe('');
     expect(defaultTarget('#Gym #Training', 'cta')).toBe('');
