@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
+import { useDesign } from '../../api/designs';
 import { usePost, type Post } from '../../api/posts';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { brandPath, contentStudioPath } from '../../app/routes';
@@ -10,6 +11,7 @@ import { PageHeader } from '../../components/PageHeader/PageHeader';
 import { UnsavedChangesScope } from '../../components/UnsavedChanges/UnsavedChanges';
 import { BriefEditor } from './BriefEditor';
 import { Captions } from './Captions';
+import { Visual } from './Visual';
 import styles from './Content.module.css';
 
 const stages = ['Content brief', 'Caption review', 'Editable canvas', 'Final approval'];
@@ -58,7 +60,7 @@ export function PostPage() {
       {back}
       <PageHeader
         title={post.data.name}
-        description="Set the content brief, then review and approve a caption."
+        description="Set the content brief, approve a caption and create the visual."
       />
       <PostStages key={post.data.id} post={post.data} />
     </>
@@ -66,6 +68,9 @@ export function PostPage() {
 }
 
 function PostStages({ post }: { post: Post }) {
+  const client = useApiClient();
+  const brand = useCurrentBrand();
+  const design = useDesign(client, { brandId: brand.id, postId: post.id });
   const [stage, setStage] = useState(0);
   const [visitedCaptions, setVisitedCaptions] = useState(false);
   const captionStep = useRef<HTMLButtonElement>(null);
@@ -85,12 +90,12 @@ function PostStages({ post }: { post: Post }) {
               type="button"
               className={styles.stage}
               aria-current={index === stage ? 'step' : undefined}
-              disabled={index > 1}
+              disabled={index === 3 || (index === 2 && post.state === 'drafting' && !design.data)}
               onClick={
                 index === 1
                   ? openCaptions
                   : () => {
-                      setStage(0);
+                      setStage(index);
                     }
               }
             >
@@ -116,6 +121,7 @@ function PostStages({ post }: { post: Post }) {
           <Captions post={post} />
         </div>
       ) : null}
+      <Visual post={post} design={design} />
     </UnsavedChangesScope>
   );
 }

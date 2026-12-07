@@ -1,0 +1,94 @@
+import bounds from '@elcode-org/contracts/schemas/design-bbox.json';
+import type { DesignBbox, DesignLayer } from '../model';
+
+export type Point = { x: number; y: number };
+
+export const handles = {
+  nw: { x: -1, y: -1, label: 'top left', cursor: 'nwse-resize' },
+  n: { x: 0, y: -1, label: 'top', cursor: 'ns-resize' },
+  ne: { x: 1, y: -1, label: 'top right', cursor: 'nesw-resize' },
+  e: { x: 1, y: 0, label: 'right', cursor: 'ew-resize' },
+  se: { x: 1, y: 1, label: 'bottom right', cursor: 'nwse-resize' },
+  s: { x: 0, y: 1, label: 'bottom', cursor: 'ns-resize' },
+  sw: { x: -1, y: 1, label: 'bottom left', cursor: 'nesw-resize' },
+  w: { x: -1, y: 0, label: 'left', cursor: 'ew-resize' },
+} as const;
+
+export type ResizeHandle = keyof typeof handles;
+export const resizeHandles = Object.keys(handles) as ResizeHandle[];
+
+function rotate(point: Point, degrees: number): Point {
+  const radians = (degrees * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  return { x: point.x * cos - point.y * sin, y: point.x * sin + point.y * cos };
+}
+
+export function canvasPoint(
+  point: Point,
+  rect: Pick<DOMRectReadOnly, 'left' | 'top'>,
+  scale: number,
+): Point {
+  return { x: (point.x - rect.left) / scale, y: (point.y - rect.top) / scale };
+}
+
+export function moveBox(box: DesignBbox, delta: Point): DesignBbox {
+  return { ...box, x: box.x + delta.x, y: box.y + delta.y };
+}
+
+export function handlePosition(box: DesignBbox, rotation: number, name: ResizeHandle): Point {
+  const handle = handles[name];
+  const offset = rotate({ x: (handle.x * box.w) / 2, y: (handle.y * box.h) / 2 }, rotation);
+  return { x: box.x + box.w / 2 + offset.x, y: box.y + box.h / 2 + offset.y };
+}
+
+export function resizeBox(
+  box: DesignBbox,
+  rotation: number,
+  name: ResizeHandle,
+  delta: Point,
+  keepRatio: boolean,
+): DesignBbox {
+  const handle = handles[name];
+  const local = rotate(delta, -rotation);
+  const width = box.w + local.x * handle.x;
+  const height = box.h + local.y * handle.y;
+  const maxWidth = bounds.properties.w.maximum;
+  const maxHeight = bounds.properties.h.maximum;
+  let w = Math.min(maxWidth, Math.max(1, width));
+  let h = Math.min(maxHeight, Math.max(1, height));
+  if (keepRatio) {
+    const sx = width / box.w;
+    const sy = height / box.h;
+    const scale =
+      handle.x === 0 || (handle.y !== 0 && Math.abs(sy - 1) > Math.abs(sx - 1)) ? sy : sx;
+    const bounded = Math.min(
+      maxWidth / box.w,
+      maxHeight / box.h,
+      Math.max(1 / box.w, 1 / box.h, scale),
+    );
+    w = box.w * bounded;
+    h = box.h * bounded;
+  }
+
+  // Shift the centre in the layer's local axes to keep the opposite anchor fixed.
+  const shift = rotate(
+    { x: ((w - box.w) * handle.x) / 2, y: ((h - box.h) * handle.y) / 2 },
+    rotation,
+  );
+  return { x: box.x + (box.w - w) / 2 + shift.x, y: box.y + (box.h - h) / 2 + shift.y, w, h };
+}
+
+export function hitTest(layers: readonly DesignLayer[], point: Point): DesignLayer | undefined {
+  for (let index = layers.length - 1; index >= 0; index--) {
+    const layer = layers[index];
+    if (!layer || layer.hidden || layer.locked) continue;
+    const { x, y, w, h } = layer.bbox;
+    const local = rotate(
+      { x: point.x - x - w / 2, y: point.y - y - h / 2 },
+      -(layer.rotation ?? 0),
+    );
+    if (Math.abs(local.x) <= w / 2 && Math.abs(local.y) <= h / 2) return layer;
+  }
+  return undefined;
+}

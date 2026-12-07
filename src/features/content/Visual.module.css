@@ -1,0 +1,50 @@
+.visual {
+  margin-block-start: var(--layout-gap);
+}
+
+.create,
+.photo,
+.previewDetails {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-12);
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-20);
+  padding: 0;
+  border: 0;
+}
+
+.options legend {
+  margin-block-end: var(--space-8);
+  font-weight: var(--weight-semibold);
+}
+
+.options label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-block-size: var(--control-height);
+}
+
+.preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-20);
+  margin-block-start: var(--space-12);
+}
+
+.thumbnail {
+  inline-size: min(100%, 160px);
+  border: 1px solid var(--ink);
+}
+
+.thumbnail svg {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}

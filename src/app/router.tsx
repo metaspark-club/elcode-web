@@ -74,6 +74,14 @@ export const appRoutes: RouteObject[] = [
             element: <PostPage />,
             handle: { screen: contentStudioPath },
           },
+          {
+            id: '/content-studio/posts/:postId/design',
+            path: 'content-studio/posts/:postId/design',
+            lazy: async () => ({
+              Component: (await import('../features/canvas/DesignEditor')).DesignEditor,
+            }),
+            handle: { screen: contentStudioPath },
+          },
           { path: '*', element: <NotFound /> },
         ],
       },

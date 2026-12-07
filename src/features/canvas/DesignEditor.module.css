@@ -1,0 +1,128 @@
+.editor {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-16);
+}
+
+.back {
+  display: inline-flex;
+  margin-block-end: var(--space-8);
+  color: var(--ink);
+}
+
+.top h1 {
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.saveStatus {
+  padding-inline: var(--space-4);
+  color: var(--muted);
+}
+
+.versions {
+  position: relative;
+}
+
+.versions summary {
+  display: list-item;
+  align-content: center;
+  min-block-size: var(--control-height);
+  padding: 0 var(--space-12);
+  border: 1px solid var(--ink);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.versions summary:hover {
+  background: var(--surface-hover);
+}
+
+.versionList {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(100% + var(--space-4));
+  inset-inline-end: 0;
+  inline-size: min(240px, 75vw);
+  max-block-size: 320px;
+  overflow: auto;
+  padding: var(--space-12);
+  border: 1px solid var(--ink);
+  background: var(--surface);
+  box-shadow: var(--shadow-hard);
+}
+
+.versionList ul {
+  display: grid;
+  gap: var(--space-8);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.versionList li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.versionList li + li {
+  padding-block-start: var(--space-8);
+  border-block-start: 1px solid var(--grid-line);
+}
+
+.versionList time {
+  color: var(--muted);
+  font-size: var(--type-helper-size);
+}
+
+.note,
+.alert {
+  max-inline-size: none;
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--review-border);
+  background: var(--review-bg);
+  color: var(--review-ink);
+  overflow-wrap: anywhere;
+}
+
+.alert {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+  border-color: var(--conflict-border);
+  background: var(--conflict-bg);
+  color: var(--conflict-ink);
+}
+
+.workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 290px);
+  gap: var(--space-16);
+  align-items: start;
+}
+
+@media (width < 900px) {
+  .workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .versionList {
+    inset-inline: 0 auto;
+  }
+}
