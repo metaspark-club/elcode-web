@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react';
+import type { Blocker } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { getAsset, type SourceFile } from '../../api/assets';
 import { ApiRequestError } from '../../api/client';
@@ -22,6 +23,12 @@ type DialogProps = {
   onClose: () => void;
   onSaved: (saved: UsageDecision) => Promise<void>;
   onSourceChanged: (file: SourceFile) => void;
+  onUnsavedChange?: (unsaved: boolean) => void;
+};
+
+type ReviewFormProps = DialogProps & {
+  initialUsage: UsageDecision | null;
+  hint: boolean | null;
 };
 
 const decisions = {
@@ -85,14 +92,10 @@ function isCurrent(target: ReviewTarget, file: SourceFile) {
 export function ReviewUsageDialog(props: DialogProps) {
   const { brandId, target, onClose } = props;
   const usage = useSourceUsage(useApiClient(), brandId, target.file.id, target.version);
-  if (usage.data)
-    return (
-      <ReviewUsageForm
-        {...props}
-        initialUsage={usage.data.usage}
-        hint={usage.data.ai_people_present}
-      />
-    );
+  if (usage.data) {
+    const Form = props.onUnsavedChange ? ReviewUsageForm : GuardedReviewUsageForm;
+    return <Form {...props} initialUsage={usage.data.usage} hint={usage.data.ai_people_present} />;
+  }
   return (
     <Dialog open title={`Review usage: ${target.file.name}`} onClose={onClose}>
       {usage.error ? (
@@ -111,6 +114,12 @@ export function ReviewUsageDialog(props: DialogProps) {
   );
 }
 
+function GuardedReviewUsageForm(props: ReviewFormProps) {
+  const [unsaved, setUnsaved] = useState(false);
+  const blocker = useUnsavedChangesGuard(unsaved, 'block');
+  return <ReviewUsageForm {...props} blocker={blocker} onUnsavedChange={setUnsaved} />;
+}
+
 function ReviewUsageForm({
   brandId,
   target,
@@ -119,7 +128,9 @@ function ReviewUsageForm({
   onClose,
   onSaved,
   onSourceChanged,
-}: DialogProps & { initialUsage: UsageDecision | null; hint: boolean | null }) {
+  onUnsavedChange,
+  blocker,
+}: ReviewFormProps & { blocker?: Blocker }) {
   const client = useApiClient();
   const id = useId();
   const fields = useRef<HTMLFormElement>(null);
@@ -138,9 +149,12 @@ function ReviewUsageForm({
   const [busy, setBusy] = useState<'save' | 'reload' | null>(null);
   const [discard, setDiscard] = useState(false);
   const dirty = JSON.stringify(values) !== JSON.stringify(formValues(savedUsage));
-  // Any navigation closes the dialog, so every one is guarded (D-42).
-  const blocker = useUnsavedChangesGuard(dirty || busy !== null, 'block');
-  const confirming = !busy && (discard || blocker.state === 'blocked');
+  const unsaved = dirty || busy !== null;
+  useEffect(() => {
+    onUnsavedChange?.(unsaved);
+    return () => onUnsavedChange?.(false);
+  }, [onUnsavedChange, unsaved]);
+  const confirming = !busy && (discard || blocker?.state === 'blocked');
   const errors = validate(target.file.kind, values, aiPeoplePresent);
   const showPeople =
     target.file.kind === 'photo' ||
@@ -166,7 +180,7 @@ function ReviewUsageForm({
     if (busyRequest.current) return;
     if (confirming) {
       setDiscard(false);
-      if (blocker.state === 'blocked') blocker.reset();
+      if (blocker?.state === 'blocked') blocker.reset();
     } else if (dirty) setDiscard(true);
     else onClose();
   }
@@ -281,7 +295,7 @@ function ReviewUsageForm({
             </Button>
             <Button
               onClick={() => {
-                if (blocker.state === 'blocked') {
+                if (blocker?.state === 'blocked') {
                   setDiscard(false);
                   onClose();
                   blocker.proceed();

@@ -245,3 +245,8 @@
   padding-block-end: var(--space-8);
   border-block-end: 1px solid var(--grid-line);
 }
+.imageActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}

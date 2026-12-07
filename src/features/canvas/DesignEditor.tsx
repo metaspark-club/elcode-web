@@ -30,13 +30,25 @@ import {
   LeaveWithoutSavingDialog,
 } from '../../components/UnsavedChanges/UnsavedChanges';
 import { useDisplayTimeZone } from '../settings/DisplayTimeZone';
+import { CropDialog } from './images/CropDialog';
+import { ImagePicker } from './images/ImagePicker';
+import { RejectedAssets, RejectedDesignAssets } from './images/RejectedAssets';
 import { CanvasStage, type InlineText } from './interaction/CanvasStage';
 import { editText } from './interaction/editLayer';
 import { canvasShortcut } from './interaction/shortcuts';
 import { createBrowserMeasurer, type MeasureText } from './layout';
-import type { DesignLayerText } from './model';
+import {
+  addLayer,
+  createImageLayer,
+  patchLayerProps,
+  replaceAsset,
+  type DesignLayerImage,
+  type DesignLayerText,
+} from './model';
+import { removeRejectedAssetLayer } from './model/operations';
 import { readBrandStyle } from './panels/brandStyle';
 import { EditorPanels } from './panels/EditorPanels';
+import type { SceneImage } from './render/sceneResources';
 import { useDesignResources } from './render/useDesignResources';
 import { createAutosaveController, createCanvasStore, useCanvasStore } from './store';
 import styles from './DesignEditor.module.css';
@@ -105,6 +117,10 @@ export function DesignEditor() {
 type TextDraft = InlineText & { source: 'canvas' | 'panel' };
 type Pending = 'freeze' | 'restore' | 'reload';
 type VersionInfo = DesignDraft['versions'][number];
+type ImageTool =
+  | { mode: 'add' }
+  | { mode: 'replace'; layerId: string }
+  | { mode: 'crop'; layerId: string; image: SceneImage };
 
 function EditorSession({
   post,
@@ -127,7 +143,18 @@ function EditorSession({
     createAutosaveController({
       initialRevision: draft.draft_revision,
       save: async (document, expected_revision) => {
-        const saved = await saveDesign(client, target, { document, expected_revision });
+        const saved = await saveDesign(client, target, { document, expected_revision }).catch(
+          (error: unknown) => {
+            if (
+              error instanceof ApiRequestError &&
+              error.status === 400 &&
+              error.code === 'INVALID_DESIGN_ASSET'
+            ) {
+              throw new RejectedDesignAssets(document);
+            }
+            throw error;
+          },
+        );
         await cache.cancelQueries({ queryKey, exact: true });
         cache.setQueryData(queryKey, saved);
         return { revision: saved.draft_revision };
@@ -152,6 +179,9 @@ function EditorSession({
   const [versionConflict, setVersionConflict] = useState(false);
   const [notice, setNotice] = useState('');
   const [restore, setRestore] = useState<VersionInfo | null>(null);
+  const [imageTool, setImageTool] = useState<ImageTool>();
+  const [usageUnsaved, setUsageUnsaved] = useState(false);
+  const imageTrigger = useRef<HTMLElement | null>(null);
   const restoreTrigger = useRef<HTMLButtonElement>(null);
   const versionsToggle = useRef<HTMLElement>(null);
   const saveError = 'error' in saved ? saved.error : null;
@@ -166,7 +196,16 @@ function EditorSession({
       ? snapshot.document.layers.find(({ id }) => id === snapshot.selection[0])
       : undefined;
   const textChanged = text !== null && text.text !== text.layer.props.text;
-  const blocked = useUnsavedChangesGuard(saved.status !== 'saved' || textChanged || !!pending);
+  const cropLayer =
+    imageTool?.mode === 'crop' && selected?.id === imageTool.layerId && selected.type === 'image'
+      ? selected
+      : undefined;
+  const cropImage =
+    cropLayer && imageTool?.mode === 'crop'
+      ? (resources.images.get(cropLayer.props.asset_id) ?? imageTool.image)
+      : undefined;
+  const designUnsaved = saved.status !== 'saved' || textChanged || !!pending;
+  const blocked = useUnsavedChangesGuard(designUnsaved || usageUnsaved);
   useEffect(
     () => () => {
       autosave.reset(autosave.getSnapshot().revision);
@@ -196,12 +235,33 @@ function EditorSession({
     setTextDraft({ source: 'canvas', layer, text: layer.props.text });
   }
 
+  function openImageTool(tool: ImageTool) {
+    if (!editable || !desktop) return;
+    imageTrigger.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeText(true);
+    setImageTool(tool);
+  }
+
+  function openCrop(layer: DesignLayerImage) {
+    const image = resources.images.get(layer.props.asset_id);
+    if (!editable || !desktop || layer.locked || !image) return;
+    store.setSelection([layer.id]);
+    openImageTool({ mode: 'crop', layerId: layer.id, image });
+  }
+
+  function closeImageTool() {
+    setImageTool(undefined);
+    requestAnimationFrame(() => imageTrigger.current?.focus());
+  }
+
   function replaceDraft(latest: DesignDraft) {
     cache.setQueryData(queryKey, latest);
     autosave.reset(latest.draft_revision);
     setVersionConflict(false);
     setStore(createCanvasStore(latest.document, autosave));
     setTextDraft(null);
+    setImageTool(undefined);
   }
 
   function closeRestore(restored = false) {
@@ -266,7 +326,7 @@ function EditorSession({
     <div
       className={styles.editor}
       onKeyDown={(event) => {
-        if (editable && desktop) canvasShortcut(event, store, selected, openText);
+        if (editable && desktop && !imageTool) canvasShortcut(event, store, selected, openText);
       }}
     >
       <header className={styles.top}>
@@ -393,7 +453,21 @@ function EditorSession({
           </Button>
         </div>
       ) : null}
-      {saved.status === 'error' ? (
+      {saveError instanceof RejectedDesignAssets ? (
+        <RejectedAssets
+          brandId={target.brandId}
+          rejected={saveError}
+          document={snapshot.document}
+          onRetry={editable ? () => void autosave.flush() : undefined}
+          onRemove={
+            editable && desktop
+              ? (id) => {
+                  store.apply((document) => removeRejectedAssetLayer(document, id));
+                }
+              : undefined
+          }
+        />
+      ) : saved.status === 'error' ? (
         <div className={styles.alert} role="alert">
           <p>
             Couldn’t save your changes.
@@ -428,6 +502,10 @@ function EditorSession({
           canAdd={editable}
           desktop={desktop}
           inline={desktop && text?.source === 'canvas' ? text : null}
+          onAddImage={() => {
+            openImageTool({ mode: 'add' });
+          }}
+          onOpenCrop={openCrop}
           onOpenText={openText}
           onChangeText={(value) => {
             if (currentText.current) setTextDraft({ ...currentText.current, text: value });
@@ -452,6 +530,11 @@ function EditorSession({
           brandFonts={brandStyle.fonts}
           measure={measure}
           prepareFont={resources.prepareFont}
+          canCrop={selected?.type === 'image' && resources.images.has(selected.props.asset_id)}
+          onOpenCrop={openCrop}
+          onReplaceImage={(layerId) => {
+            openImageTool({ mode: 'replace', layerId });
+          }}
           onTextChange={(value) => {
             if (selected?.type === 'text' && editable)
               setTextDraft({ source: 'panel', layer: selected, text: value });
@@ -461,6 +544,41 @@ function EditorSession({
         />
       </div>
 
+      {editable && imageTool && imageTool.mode !== 'crop' ? (
+        <ImagePicker
+          brandId={target.brandId}
+          title={imageTool.mode === 'replace' ? 'Replace image' : 'Add image'}
+          onClose={closeImageTool}
+          onUnsavedChange={setUsageUnsaved}
+          onChoose={(assetId, name) => {
+            if (imageTool.mode === 'replace') {
+              store.apply((document) => replaceAsset(document, imageTool.layerId, assetId));
+            } else {
+              const layer = {
+                ...createImageLayer(store.getSnapshot().document, assetId),
+                name: Array.from(name).slice(0, 80).join(''),
+              };
+              store.apply((document) => addLayer(document, layer));
+              store.setSelection([layer.id]);
+            }
+            closeImageTool();
+          }}
+        />
+      ) : null}
+      {editable && cropLayer && cropImage ? (
+        <CropDialog
+          key={cropLayer.id}
+          layer={cropLayer}
+          image={cropImage}
+          onClose={closeImageTool}
+          onApply={(crop) => {
+            store.apply((document) =>
+              patchLayerProps(document, cropLayer.id, { type: 'image', props: { crop } }),
+            );
+            closeImageTool();
+          }}
+        />
+      ) : null}
       {restore ? (
         <Dialog
           open
@@ -499,7 +617,8 @@ function EditorSession({
         </Dialog>
       ) : null}
       <LeaveWithoutSavingDialog blocker={blocked}>
-        <p>Your latest design edits may be lost.</p>
+        {designUnsaved ? <p>Your latest design edits may be lost.</p> : null}
+        {usageUnsaved ? <p>Your latest photo usage edits may be lost.</p> : null}
       </LeaveWithoutSavingDialog>
     </div>
   );

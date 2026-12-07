@@ -94,6 +94,7 @@ function setup({ editor = false, viewer = false } = {}) {
       : (null as DesignDraft | null),
     generation: null as DesignGeneration['generation'],
     completeOnPoll: false,
+    unavailableAsset: '',
     starts: [] as GenerateVisual[],
     restores: [] as { number: number; expected_revision: number }[],
     saves: [] as { expected_revision: number; document: DesignDocument }[],
@@ -144,14 +145,17 @@ function setup({ editor = false, viewer = false } = {}) {
     }
     if (path === `${base}/design-assets`) {
       return Response.json({
-        assets: (url.searchParams.get('ids') ?? '').split(',').map((asset_id) => ({
-          asset_id,
-          download_url: `https://images.example.test/${asset_id}.png`,
-          content_type: 'image/png',
-          width: 1080,
-          height: 1350,
-          expires_in: 120,
-        })),
+        assets: (url.searchParams.get('ids') ?? '')
+          .split(',')
+          .filter((assetId) => assetId !== api.unavailableAsset)
+          .map((asset_id) => ({
+            asset_id,
+            download_url: `https://images.example.test/${asset_id}.png`,
+            content_type: 'image/png',
+            width: 1080,
+            height: 1350,
+            expires_in: 120,
+          })),
       });
     }
     if (path === designPath) return api.draft ? Response.json(api.draft) : error(404, 'NOT_FOUND');
@@ -200,6 +204,12 @@ function setup({ editor = false, viewer = false } = {}) {
       api.saves.push(body);
       if (body.expected_revision !== api.draft.draft_revision)
         return error(409, 'REVISION_CONFLICT');
+      if (
+        body.document.layers.some(
+          (layer) => layer.type === 'image' && layer.props.asset_id === api.unavailableAsset,
+        )
+      )
+        return error(400, 'INVALID_DESIGN_ASSET');
       api.draft = {
         ...api.draft,
         document: body.document,
@@ -262,6 +272,23 @@ it('creates a visual after caption approval, polls through a stage, cancels and 
   expect(screen.getByRole('img', { name: 'Poster preview' })).toBeVisible();
   await user.click(editor);
   expect(await screen.findByRole('region', { name: 'Poster canvas' })).toBeVisible();
+});
+
+it('names the layer with a rejected asset and saves again after it is removed', async () => {
+  const { api, user } = setup({ editor: true });
+  await user.click(await screen.findByRole('button', { name: 'Add image' }));
+  const photo = await screen.findByRole('button', { name: 'Training photo' });
+  api.unavailableAsset = `asset_${approvedPhoto}`;
+  await user.click(photo);
+  const remove = await screen.findByRole('button', { name: /^Remove Training photo$/ });
+  expect(remove.closest('[role=alert]')).toHaveTextContent(
+    'The draft contains an unavailable file',
+  );
+  await user.click(remove);
+  await waitFor(() => {
+    expect(api.draft?.draft_revision).toBe(5);
+  });
+  expect(api.draft?.document.layers.some((layer) => layer.id === 'layer_image')).toBe(false);
 });
 
 it('selects text with the keyboard, commits the canvas textarea and autosaves computed lines', async () => {

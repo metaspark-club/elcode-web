@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { cssFontFamily } from '../layout/fontRequirement';
 import type { CanvasSnapshot, CanvasStore } from '../store';
-import { setRotation, type DesignLayerText } from '../model';
+import { setRotation, type DesignLayerImage, type DesignLayerText } from '../model';
 import { DesignScene, type DesignSceneProps } from '../render';
 import { AddToolbar } from '../panels/AddToolbar';
 import { transformLayer } from './editLayer';
@@ -24,6 +24,8 @@ export function CanvasStage({
   canAdd,
   desktop,
   inline,
+  onAddImage,
+  onOpenCrop,
   onOpenText,
   onChangeText,
   onCloseText,
@@ -35,6 +37,8 @@ export function CanvasStage({
   canAdd: boolean;
   desktop: boolean;
   inline: InlineText | null;
+  onAddImage: () => void;
+  onOpenCrop: (layer: DesignLayerImage) => void;
   onOpenText: (layer: DesignLayerText) => void;
   onChangeText: (text: string) => void;
   onCloseText: (commit: boolean) => void;
@@ -137,7 +141,7 @@ export function CanvasStage({
     <section className={styles.canvas} aria-label="Poster canvas">
       {desktop ? (
         <div className={styles.toolbar}>
-          {canAdd && <AddToolbar store={store} measure={scene.measure} />}
+          {canAdd && <AddToolbar store={store} measure={scene.measure} onAddImage={onAddImage} />}
           <label>
             Zoom{' '}
             <select
@@ -196,8 +200,9 @@ export function CanvasStage({
             onKeyUp={keys}
             onDoubleClick={(event) => {
               if (!direct || inline) return;
-              const layer = hitTest(snapshot.document.layers, point(event));
+              const layer = hitTest(snapshot.document.layers, point(event), true);
               if (layer?.type === 'text') onOpenText(layer);
+              if (layer?.type === 'image') onOpenCrop(layer);
             }}
           >
             <DesignScene {...scene} document={document} />

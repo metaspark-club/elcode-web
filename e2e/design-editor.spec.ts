@@ -6,6 +6,7 @@ import { createShapeLayer } from '../src/features/canvas/model/layers';
 import { testDocument } from '../src/features/canvas/testDocument';
 import { testPost, testVersion } from '../src/test/contentFixtures';
 import { fakeContentApi } from '../src/test/fakeContentApi';
+import { sourceFile } from '../src/test/ingestionFixtures';
 import { mockBrands } from './mock-api';
 
 async function mockEditor(page: Page) {
@@ -135,6 +136,102 @@ test('rotates a layer, multi-selects, aligns and undoes in the editor', async ({
   await page.keyboard.press('Control+z');
   await expect(squareArt).not.toHaveAttribute('transform', /.+/);
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+});
+
+test('adds a library image, crops it from the canvas and undoes the crop in one step', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const post = await mockEditor(page);
+  const file = { ...sourceFile, brand_id: post.brand_id, name: 'Studio photo.png', kind: 'photo' };
+  const base = `http://localhost:3000/brands/${post.brand_id}`;
+  const assetId = `asset_${file.id}`;
+  const fixture =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="teal"/></svg>';
+  const download_url = `data:image/svg+xml,${encodeURIComponent(fixture)}`;
+  const headers = { 'access-control-allow-origin': '*' };
+  await page.route(`${base}/files?*`, (route) =>
+    route.fulfill({ json: { files: [file] }, headers }),
+  );
+  await page.route(`${base}/files/${file.id}/revisions/2/usage`, (route) =>
+    route.fulfill({
+      json: {
+        usage: {
+          brand_id: post.brand_id,
+          file_id: file.id,
+          source_revision: 2,
+          revision: 1,
+          decision: 'use_in_posts',
+          people_present: false,
+          people_consent: null,
+          rights_confirmed: true,
+        },
+        ai_people_present: null,
+      },
+      headers,
+    }),
+  );
+  await page.route(`${base}/design-assets?*`, (route) =>
+    route.fulfill({
+      json: {
+        assets: [
+          {
+            asset_id: assetId,
+            download_url,
+            content_type: 'image/png',
+            width: null,
+            height: null,
+            expires_in: 300,
+          },
+        ],
+      },
+      headers,
+    }),
+  );
+
+  await page.goto(postDesignPath('el-os', post.id));
+  await page.getByRole('button', { name: 'Add image' }).click();
+  const picker = page.getByRole('dialog', { name: 'Add image' });
+  await picker.getByRole('searchbox').fill('studio');
+  await picker.getByRole('button', { name: file.name }).click();
+  const stage = page.getByRole('group', { name: 'Poster', exact: true });
+  const image = stage.locator('[data-layer-id="layer_image"] svg');
+  await expect(image).toHaveAttribute('viewBox', '0 0 400 200');
+  await expect(page.getByRole('button', { name: 'Crop image' })).toBeEnabled();
+  // The stage takes the pointer, so double-click where the image is drawn.
+  const box = await image.boundingBox();
+  if (!box) throw new Error('The added image must be visible');
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+  const crop = page.getByRole('dialog', { name: `Crop ${file.name}` });
+  await expect(crop).toBeVisible();
+  const graphic = crop.getByRole('img', { name: 'Full image with crop rectangle' });
+  const bounds = await graphic.locator('image').boundingBox();
+  if (!bounds) throw new Error('Crop source must be visible');
+  const y = bounds.y + bounds.height / 2;
+  await page.mouse.move(bounds.x + bounds.width, y);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * 0.75, y, { steps: 4 });
+  await page.mouse.up();
+  const width = crop.getByRole('spinbutton', { name: 'Width (%)' });
+  await expect.poll(async () => Number(await width.inputValue())).toBeCloseTo(75, 0);
+  const left = crop.getByRole('spinbutton', { name: 'Left (%)' });
+  await left.fill('10');
+  await left.press('Enter');
+  await crop.getByRole('button', { name: 'Apply crop' }).click();
+  await expect
+    .poll(async () => (await image.getAttribute('viewBox'))?.split(' ').map(Number))
+    .toEqual([40, 0, expect.closeTo(300, 0), 200]);
+  const applied = await image.getAttribute('viewBox');
+  if (!applied) throw new Error('Expected an applied crop');
+
+  await page.getByRole('button', { name: 'Crop image' }).click();
+  await crop.getByRole('button', { name: 'Reset crop' }).click();
+  await expect(width).toHaveValue('100');
+  await crop.getByRole('button', { name: 'Cancel' }).click();
+  await expect(image).toHaveAttribute('viewBox', applied);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(image).toHaveAttribute('viewBox', '0 0 400 200');
+  await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
 });
 
 test('adds a shape, edits its gradient, reorders layers and adds text', async ({ page }) => {

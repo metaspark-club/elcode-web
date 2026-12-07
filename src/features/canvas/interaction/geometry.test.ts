@@ -111,3 +111,11 @@ it.each([
     expect(hitTest(layers, point)?.id).toBe(expected);
   },
 );
+
+it('can hit an unlocked background for opening crop mode', () => {
+  const background = { ...testDocument().layers[0], locked: false };
+  const point = { x: background.bbox.x + 1, y: background.bbox.y + 1 };
+  expect(hitTest([background], point)).toBeUndefined();
+  expect(hitTest([background], point, true)).toBe(background);
+  expect(hitTest([{ ...background, locked: true }], point, true)).toBeUndefined();
+});
