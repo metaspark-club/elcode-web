@@ -7,13 +7,13 @@ import {
   type DesignLayer,
   type Point,
 } from '../model';
+import { safeMargin } from '../model/bounds';
 import { handles, moveBox, resizeAroundAnchor, resizeBox, type ResizeHandle } from './geometry';
 
 type Axis = keyof Point;
 type Guides = Partial<Point>;
 export type SnapTargets = Record<Axis, number[]>;
 const axes = ['x', 'y'] as const;
-const margin = 64;
 const threshold = 6;
 const epsilon = 1e-8;
 
@@ -25,8 +25,8 @@ function anchors(box: DesignBbox, axis: Axis) {
 export function snapTargets(document: DesignDocument, moving: readonly string[]): SnapTargets {
   const { w, h } = document.canvas;
   const targets = { x: [0, w / 2, w], y: [0, h / 2, h] };
-  if (w >= margin * 2) targets.x.push(margin, w - margin);
-  if (h >= margin * 2) targets.y.push(margin, h - margin);
+  if (w >= safeMargin * 2) targets.x.push(safeMargin, w - safeMargin);
+  if (h >= safeMargin * 2) targets.y.push(safeMargin, h - safeMargin);
   const excluded = new Set(moving);
   for (const layer of document.layers) {
     if (layer.hidden || layer.role === 'background' || excluded.has(layer.id)) continue;

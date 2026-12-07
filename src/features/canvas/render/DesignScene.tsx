@@ -1,4 +1,4 @@
-import { memo, useId, useMemo } from 'react';
+import { memo, useId, useMemo, type Ref } from 'react';
 import { createBrowserMeasurer } from '../layout/browserMeasurer';
 import type { SceneFonts } from '../layout/loadFonts';
 import type { MeasureText } from '../layout/textLayout';
@@ -21,7 +21,8 @@ export const DesignScene = memo(function DesignScene({
   images,
   fonts,
   measure,
-}: DesignSceneProps) {
+  svgRef,
+}: DesignSceneProps & { svgRef?: Ref<SVGSVGElement> }) {
   const sceneId = Array.from(useId(), (char) => char.codePointAt(0)?.toString(16)).join('-');
   const { canvas, layers } = document;
   const measureText = useMemo((): MeasureText => {
@@ -35,6 +36,7 @@ export const DesignScene = memo(function DesignScene({
 
   return (
     <svg
+      ref={svgRef}
       viewBox={[0, 0, canvas.w, canvas.h].join(' ')}
       width={canvas.w}
       height={canvas.h}

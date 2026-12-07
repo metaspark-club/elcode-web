@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { isRevisionConflict } from '../../api/captions';
@@ -50,6 +50,7 @@ import {
 } from './model';
 import { removeRejectedAssetLayer } from './model/operations';
 import { readBrandStyle } from './panels/brandStyle';
+import { DesignReviewPanels } from './panels/DesignReviewPanels';
 import { EditorPanels } from './panels/EditorPanels';
 import { layerLabel } from './panels/layerLabel';
 import { Toolbar } from './panels/Toolbar';
@@ -204,8 +205,14 @@ function EditorSession({
   const permissionDenied = isDesignWriteForbidden(writeError) || isDesignWriteForbidden(saveError);
   const allowed = isDesignEditable(post, draft, brand) && !permissionDenied;
   const editable = allowed && !pending && !restore && !conflict;
-  const strategy = useStrategyAnswers(client, target.brandId, allowed && desktop);
-  const brandStyle = readBrandStyle(strategy.data);
+  const strategy = useStrategyAnswers(client, target.brandId, allowed);
+  const brandStyle = useMemo(() => readBrandStyle(strategy.data), [strategy.data]);
+  const scene = {
+    document: snapshot.document,
+    images: resources.images,
+    fonts: resources.fonts,
+    measure,
+  };
   const selected =
     snapshot.selection.length === 1 || !desktop
       ? snapshot.document.layers.find(({ id }) => id === snapshot.selection[0])
@@ -577,12 +584,7 @@ function EditorSession({
       <div className={styles.workbench}>
         <CanvasStage
           stage={stage}
-          scene={{
-            document: snapshot.document,
-            images: resources.images,
-            fonts: resources.fonts,
-            measure,
-          }}
+          scene={scene}
           snapshot={snapshot}
           store={store}
           editable={editable && !resources.fontsPending}
@@ -638,6 +640,13 @@ function EditorSession({
           }
         />
       </div>
+      <DesignReviewPanels
+        scene={scene}
+        resources={resources}
+        brandStyle={brandStyle}
+        store={store}
+        editable={editable}
+      />
 
       {editable && imageTool && imageTool.mode !== 'crop' ? (
         <ImagePicker

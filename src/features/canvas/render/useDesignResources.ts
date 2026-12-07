@@ -89,12 +89,14 @@ export function useDesignAssetLinks(brandId: string, assetIds: readonly ContentA
 
 export function useDesignResources(
   brandId: string,
-  document: DesignDocument,
+  document: DesignDocument | undefined,
   candidates: readonly ContentAssetId[] = [],
 ) {
   const client = useApiClient();
   const cache = useQueryClient();
-  const { assetIds, fonts: requirements } = collectSceneResources(document);
+  const { assetIds, fonts: requirements } = document
+    ? collectSceneResources(document)
+    : { assetIds: [], fonts: [] };
   const links = useDesignAssetLinks(brandId, [...assetIds, ...candidates]);
   const assets = new Map<ContentAssetId, DesignAsset>(
     links.data?.assets.map((asset) => [asset.asset_id, asset]),
@@ -160,5 +162,16 @@ export function useDesignResources(
     );
   }
 
-  return { assets, images, fonts, fontsPending, failedFonts: [...failedFonts], links, prepareFont };
+  return {
+    assets,
+    images,
+    fonts,
+    fontsPending,
+    imagesPending:
+      (links.isPending && links.isFetching) ||
+      sizes.some((size) => size.isPending && size.isFetching),
+    failedFonts: [...failedFonts],
+    links,
+    prepareFont,
+  };
 }

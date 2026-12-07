@@ -33,6 +33,7 @@ async function mockEditor(page: Page, includeText = false) {
       ...createTextLayer(document, 'Original headline'),
       id: 'headline',
       name: 'Headline',
+      role: 'headline',
       bbox: { x: 100, y: 370, w: 480, h: 140 },
     });
   }
@@ -118,6 +119,60 @@ async function mockEditor(page: Page, includeText = false) {
   });
   return post;
 }
+
+test('applies a live layout and fixes a design warning with undo', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const post = await mockEditor(page, true);
+  await page.goto(postDesignPath('el-os', post.id));
+  const stage = page.getByRole('group', { name: 'Poster' });
+  await expect(stage).toHaveAttribute('data-editable', 'true');
+  const headline = stage.locator('[data-layer-id="headline"] text');
+  await expect(headline).toHaveAttribute('x', '100');
+  await page
+    .locator('summary')
+    .filter({ hasText: /^Layouts$/ })
+    .click();
+  const layouts = page.getByRole('region', { name: 'Layouts' });
+  const statement = layouts.getByRole('button', { name: 'Statement' });
+  await expect(statement.locator('svg')).toContainText('Original headline');
+  await expect(layouts.getByRole('button', { name: 'Cut-out hero' })).toHaveCount(0);
+  await statement.click();
+  await expect(headline).toHaveAttribute('x', '540');
+  const undo = page.getByRole('button', { name: 'Undo' });
+  await undo.click();
+  await expect(headline).toHaveAttribute('x', '100');
+  await statement.click();
+
+  await stage.scrollIntoViewIfNeeded();
+  const poster = await stage.boundingBox();
+  if (!poster) throw new Error('The poster must be visible');
+  const scale = poster.width / 1080;
+  const startX = poster.x + 540 * scale;
+  const y = poster.y + 620 * scale;
+  await page.mouse.move(startX, y);
+  await page.mouse.down();
+  await page.mouse.move(startX - 57 * scale, y, { steps: 5 });
+  await page.mouse.up();
+  await expect(headline).not.toHaveAttribute('x', '540');
+  const draggedX = await headline.getAttribute('x');
+  if (!draggedX) throw new Error('The moved headline must have a position');
+
+  await page
+    .locator('summary')
+    .filter({ hasText: /^Checks$/ })
+    .click();
+  const checks = page.getByRole('region', { name: 'Checks' });
+  await expect(checks.getByRole('button', { name: /less than 4.5:1 contrast/ })).toBeVisible();
+  await checks.getByRole('button', { name: /outside the 64 px safe margin/ }).click();
+  await expect(page.getByRole('button', { name: 'Headline', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await checks.getByRole('button', { name: 'Move inside margin' }).click();
+  await expect(headline).toHaveAttribute('x', '524');
+  await undo.click();
+  await expect(headline).toHaveAttribute('x', draggedX);
+});
 
 test('rotates a layer, multi-selects, aligns and undoes in the editor', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

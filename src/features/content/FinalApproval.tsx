@@ -3,7 +3,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { ApiRequestError } from '../../api/client';
-import { designKey, isExportPending, retryDesignRender } from '../../api/designs';
+import { designKey, isExportPending, retryDesignRender, useDesignVersion } from '../../api/designs';
 import {
   approveFinalPost,
   downloadFinalPost,
@@ -18,6 +18,11 @@ import { assetLibraryPath, brandPath, factsLedgerPath, postDesignPath } from '..
 import { Button } from '../../components/Button/Button';
 import { RefreshNotice } from '../../components/RefreshNotice/RefreshNotice';
 import { storageUrl } from '../assets/assetFiles';
+import type { DesignWarning } from '../canvas/checks/designChecks';
+import { checksUnavailable, useDesignChecks } from '../canvas/checks/useDesignChecks';
+import { createBrowserMeasurer, type MeasureText } from '../canvas/layout';
+import { DesignScene } from '../canvas/render/DesignScene';
+import { useDesignResources } from '../canvas/render/useDesignResources';
 import { useDisplayTimeZone } from '../settings/DisplayTimeZone';
 import contentStyles from './Content.module.css';
 import styles from './FinalApproval.module.css';
@@ -48,6 +53,26 @@ export function FinalApproval({
   const query = useFinalApproval(client, target);
   const { data } = query;
   const candidate = data?.candidate;
+  const version = useDesignVersion(client, target, candidate?.version_number);
+  const resources = useDesignResources(brand.id, version.data);
+  const [measure] = useState(() => {
+    let browserMeasure: MeasureText | undefined;
+    const measure: MeasureText = (text, props) => {
+      browserMeasure ??= createBrowserMeasurer();
+      return browserMeasure(text, props);
+    };
+    return measure;
+  });
+  const scene = version.data
+    ? { document: version.data, images: resources.images, fonts: resources.fonts, measure }
+    : undefined;
+  const { warnings, svgRef } = useDesignChecks(
+    scene,
+    resources.assets,
+    [],
+    resources.fontsPending || resources.imagesPending,
+  );
+  const candidateWarnings = version.isError && !version.data ? [checksUnavailable] : warnings;
   const render = candidate?.render;
   const url = render?.state === 'succeeded' ? render.download_url : undefined;
   const [preview, setPreview] = useState<{ url: string; loaded: boolean }>();
@@ -237,6 +262,31 @@ export function FinalApproval({
           </div>
         </div>
       ) : null}
+      {candidate ? (
+        <section
+          className={styles.detail}
+          aria-label="Design checks"
+          aria-busy={candidateWarnings === undefined}
+        >
+          {scene ? (
+            <div hidden>
+              <DesignScene {...scene} svgRef={svgRef} />
+            </div>
+          ) : null}
+          {candidateWarnings === undefined && <p>Checking the saved design…</p>}
+          {!!candidateWarnings?.length && (
+            <>
+              <h3>Design warnings</h3>
+              <ul className={styles.blockers}>
+                {candidateWarnings.map(({ code, layerId, message }) => (
+                  <li key={code + (layerId ?? '')}>{message}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {candidateWarnings?.length === 0 && <p>No design warnings.</p>}
+        </section>
+      ) : null}
       {!approved && data?.blockers.length ? (
         <div className={styles.detail}>
           <h3>Before you approve</h3>
@@ -270,6 +320,7 @@ export function FinalApproval({
             reviewAttempt,
           ])}
           candidate={candidate}
+          warnings={candidateWarnings}
           blocked={
             !!data.blockers.length ||
             !!pending ||
@@ -287,11 +338,13 @@ export function FinalApproval({
 
 function ApprovalForm({
   candidate,
+  warnings,
   blocked,
   pending,
   onApprove,
 }: {
   candidate: Candidate | null | undefined;
+  warnings: readonly DesignWarning[] | undefined;
   blocked: boolean;
   pending: boolean;
   onApprove: (body: ApproveFinalPost) => void;
@@ -300,6 +353,10 @@ function ApprovalForm({
   const factCheckNote = useId();
   const [captionChecked, setCaptionChecked] = useState(false);
   const [designChecked, setDesignChecked] = useState(false);
+  const [seenWarnings, setSeenWarnings] = useState<string>();
+  const warningKey = JSON.stringify(
+    warnings?.map(({ code, layerId, message }) => [code, layerId, message]),
+  );
   const [layers, setLayers] = useState<string[]>([]);
   const [tagText, setTagText] = useState('');
   const tags = tagText
@@ -321,6 +378,8 @@ function ApprovalForm({
     !pending &&
     captionChecked &&
     designChecked &&
+    warnings !== undefined &&
+    (!warnings.length || seenWarnings === warningKey) &&
     candidate.changed_text.every(({ layer_id }) => layers.includes(layer_id)) &&
     !tagError;
 
@@ -362,6 +421,18 @@ function ApprovalForm({
           />
           The design, text and logo are OK
         </label>
+        {!!warnings?.length && (
+          <label>
+            <input
+              type="checkbox"
+              checked={seenWarnings === warningKey}
+              onChange={(event) => {
+                setSeenWarnings(event.currentTarget.checked ? warningKey : undefined);
+              }}
+            />
+            I have seen these warnings
+          </label>
+        )}
       </fieldset>
       {candidate?.changed_text.length ? (
         <fieldset className={styles.checks} disabled={pending} aria-describedby={factCheckNote}>
