@@ -1,15 +1,15 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { validate } from '@elcode-org/contracts';
 import type { DesignDraft, saveDesign } from '../src/api/designs';
 import { postDesignPath } from '../src/app/routes';
-import { createShapeLayer } from '../src/features/canvas/model/layers';
+import { createShapeLayer, createTextLayer } from '../src/features/canvas/model/layers';
 import { testDocument } from '../src/features/canvas/testDocument';
 import { testPost, testVersion } from '../src/test/contentFixtures';
 import { fakeContentApi } from '../src/test/fakeContentApi';
 import { sourceFile } from '../src/test/ingestionFixtures';
 import { mockBrands } from './mock-api';
 
-async function mockEditor(page: Page) {
+async function mockEditor(page: Page, includeText = false) {
   const post = { ...testPost(), state: 'caption_approved' as const, can_edit: true };
   const api = fakeContentApi([testVersion(1)], [post]);
   const document = testDocument();
@@ -28,6 +28,14 @@ async function mockEditor(page: Page) {
   };
   const block = { ...square, id: 'block', name: 'Block', bbox: { x: 430, y: 500, w: 160, h: 120 } };
   document.layers = [background, square, block];
+  if (includeText) {
+    document.layers.push({
+      ...createTextLayer(document, 'Original headline'),
+      id: 'headline',
+      name: 'Headline',
+      bbox: { x: 100, y: 370, w: 480, h: 140 },
+    });
+  }
   let draft: DesignDraft = {
     document,
     caption_revision_id: '019a9000-0000-7000-8000-000000000123',
@@ -38,7 +46,7 @@ async function mockEditor(page: Page) {
   const design = `/brands/${post.brand_id}/posts/${post.id}/design`;
   const headers = {
     'access-control-allow-origin': '*',
-    'access-control-allow-methods': 'GET, PUT',
+    'access-control-allow-methods': 'GET, PUT, POST',
     'access-control-allow-headers': 'content-type, x-request-id',
   };
   await mockBrands(page);
@@ -79,6 +87,26 @@ async function mockEditor(page: Page) {
         draft_revision: draft.draft_revision + 1,
       };
       return route.fulfill({ json: draft, headers });
+    }
+    if (path === `${design}/versions` && request.method() === 'POST') {
+      expect(request.postDataJSON()).toEqual({ expected_revision: draft.draft_revision });
+      if (includeText) {
+        const headline = draft.document.layers.find(({ id }) => id === 'headline');
+        expect(headline?.props).toMatchObject({ text: 'Updated headline' });
+        expect(headline?.bbox.x).toBeGreaterThan(100);
+      }
+      const version = {
+        number: 1,
+        caption_revision_id: draft.caption_revision_id,
+        created_at: '2026-12-03T12:00:00Z',
+        render: { state: 'queued' as const, failure: null },
+      };
+      draft = { ...draft, versions: [version] };
+      return route.fulfill({
+        status: 201,
+        json: { ...version, document: draft.document },
+        headers,
+      });
     }
     const response = await api.fetch(new Request(request.url()));
     await route.fulfill({
@@ -239,7 +267,7 @@ test('adds a shape, edits its gradient, reorders layers and adds text', async ({
   const post = await mockEditor(page);
   await page.goto(postDesignPath('el-os', post.id));
   const stage = page.getByRole('group', { name: 'Poster' });
-  const add = page.getByRole('group', { name: 'Add layer' });
+  const add = page.getByRole('toolbar', { name: 'Add layer' });
   await add.getByRole('button', { name: 'Rectangle' }).click();
   await expect(page.getByRole('button', { name: 'Rectangle', exact: true }).last()).toHaveAttribute(
     'aria-pressed',
@@ -290,5 +318,93 @@ test('adds a shape, edits its gradient, reorders layers and adds text', async ({
   await content.fill('A new headline');
   await content.press('Control+Enter');
   await expect(stage.locator('[data-layer-id="layer_text"] text')).toHaveText('A new headline');
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+});
+
+test('edits, moves and saves a poster at 375px without horizontal scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const post = await mockEditor(page, true);
+  await page.goto(postDesignPath('el-os', post.id));
+  const layer = page.getByRole('combobox', { name: 'Layer' });
+  await layer.selectOption({ label: 'Headline' });
+  const field = page.getByRole('textbox', { name: 'Text content' });
+  await expect(field).toBeEditable();
+  await field.fill('Updated headline');
+  await field.press('Control+Enter');
+  const poster = page.getByRole('group', { name: 'Poster', exact: true });
+  const artwork = poster.locator('[data-layer-id="headline"] text').first();
+  await expect(artwork).toHaveText('Updated headline');
+  const dragSurface = poster.locator('[data-layer-drag]');
+  await expect(dragSurface).toHaveCSS('touch-action', 'none');
+  await expect(poster).toHaveCSS('touch-action', 'auto');
+  await poster.scrollIntoViewIfNeeded();
+  const layerBox = await dragSurface.boundingBox();
+  const posterBox = await poster.boundingBox();
+  const drawerBox = await page.getByText('Design controls', { exact: true }).boundingBox();
+  if (!layerBox || !posterBox || !drawerBox) throw new Error('Expected the poster and its drawer');
+  expect(drawerBox.y).toBeGreaterThanOrEqual(posterBox.y + posterBox.height);
+  const x = layerBox.x + layerBox.width / 2;
+  const y = layerBox.y + layerBox.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 24, y + 12, { steps: 5 });
+  await page.mouse.up();
+  await expect(artwork).not.toHaveAttribute('x', '100');
+
+  const save = page.getByRole('button', { name: 'Save version' });
+  const saveBox = await save.boundingBox();
+  expect(saveBox?.height).toBeGreaterThanOrEqual(44);
+  await save.click();
+  await expect(page.getByRole('status').filter({ hasText: /^Version 1 saved/ })).toBeVisible();
+  expect(
+    await page.evaluate(() => {
+      const { scrollWidth, clientWidth } = document.documentElement;
+      return scrollWidth - clientWidth;
+    }),
+  ).toBe(0);
+});
+
+async function tabTo(page: Page, target: Locator, key = 'Tab') {
+  for (let step = 0; step < 45; step++) {
+    if (await target.evaluate((element) => element === document.activeElement)) return;
+    await page.keyboard.press(key);
+  }
+  await expect(target).toBeFocused();
+}
+
+test('selects, moves, changes colour and undoes using only the keyboard', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const post = await mockEditor(page);
+  await page.goto(postDesignPath('el-os', post.id));
+  const layers = page.getByRole('region', { name: 'Layers' });
+  const poster = page.getByRole('group', { name: 'Poster', exact: true });
+  await expect(poster).toBeInViewport({ ratio: 1 });
+  const block = layers.getByRole('button', { name: 'Block', exact: true });
+  const square = layers.getByRole('button', { name: 'Square', exact: true });
+  await tabTo(page, block);
+  await page.keyboard.press('ArrowDown');
+  await expect(square).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(square).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('status').filter({ hasText: /^Square selected/ })).toBeAttached();
+  const artwork = page.locator('[data-layer-id="square"] rect');
+  await page.keyboard.press('ArrowRight');
+  await expect(artwork).toHaveAttribute('x', '101');
+
+  const summary = page.locator('summary').filter({ hasText: 'Fill colour' });
+  await tabTo(page, summary);
+  await page.keyboard.press('Enter');
+  const hex = page.getByRole('textbox', { name: 'Hex', exact: true });
+  await tabTo(page, hex);
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('#6e2abc');
+  await page.keyboard.press('Enter');
+  await expect(artwork).toHaveAttribute('fill', '#6e2abc');
+  await page.keyboard.press('Escape');
+  await expect(summary).toBeFocused();
+  await tabTo(page, square, 'Shift+Tab');
+  await page.keyboard.press('Control+z');
+  await expect(artwork).toHaveAttribute('fill', '#161616');
+  await expect(artwork).toHaveAttribute('x', '101');
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 });

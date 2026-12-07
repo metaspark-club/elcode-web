@@ -9,6 +9,7 @@ import {
 } from '../model';
 import type { CanvasSnapshot, CanvasStore } from '../store';
 import styles from './EditorPanels.module.css';
+import { Toolbar } from './Toolbar';
 
 const alignments: readonly [LayerAlignment, string, string][] = [
   ['left', 'Align left', 'M4 3v18M4 8h13M4 16h9'],
@@ -57,7 +58,7 @@ export function LayerArrangement({
   return (
     <section className={styles.section} aria-label="Arrange layers">
       <h2>Arrange</h2>
-      <div className={styles.actions} role="group" aria-label="Alignment and distribution">
+      <Toolbar className={styles.actions} label="Alignment and distribution">
         {alignments.map(([alignment, label, path]) => (
           <IconButton
             key={alignment}
@@ -87,8 +88,8 @@ export function LayerArrangement({
             store.apply((document) => distributeLayers(document, selection, 'y'));
           }}
         />
-      </div>
-      <div className={styles.actions} role="group" aria-label="Layer order">
+      </Toolbar>
+      <Toolbar className={styles.actions} label="Layer order">
         {directions.map(([direction, label, path]) => (
           <IconButton
             key={direction}
@@ -101,7 +102,7 @@ export function LayerArrangement({
             }}
           />
         ))}
-      </div>
+      </Toolbar>
     </section>
   );
 }

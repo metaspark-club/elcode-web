@@ -9,6 +9,7 @@ import {
 } from '../model';
 import type { CanvasStore } from '../store';
 import styles from '../interaction/CanvasStage.module.css';
+import { Toolbar } from './Toolbar';
 
 export function AddToolbar({
   store,
@@ -17,7 +18,7 @@ export function AddToolbar({
 }: {
   store: CanvasStore;
   measure: MeasureText;
-  onAddImage: () => void;
+  onAddImage: (trigger: HTMLButtonElement) => void;
 }) {
   function add(preset?: ShapePreset) {
     const { document } = store.getSnapshot();
@@ -32,8 +33,8 @@ export function AddToolbar({
     store.setSelection([layer.id]);
   }
   return (
-    <div className={styles.add} role="group" aria-label="Add layer">
-      <span>Add</span>
+    <Toolbar className={styles.add} label="Add layer">
+      <span aria-hidden="true">Add</span>
       <Button
         onClick={() => {
           add();
@@ -41,7 +42,13 @@ export function AddToolbar({
       >
         Text
       </Button>
-      <Button onClick={onAddImage}>Add image</Button>
+      <Button
+        onClick={(event) => {
+          onAddImage(event.currentTarget);
+        }}
+      >
+        Add image
+      </Button>
       {(Object.keys(shapePresets) as ShapePreset[]).map((preset) => (
         <Button
           key={preset}
@@ -52,6 +59,6 @@ export function AddToolbar({
           {shapePresets[preset]}
         </Button>
       ))}
-    </div>
+    </Toolbar>
   );
 }

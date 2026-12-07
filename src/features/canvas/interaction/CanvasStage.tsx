@@ -1,7 +1,14 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react';
 import { cssFontFamily } from '../layout/fontRequirement';
 import type { CanvasSnapshot, CanvasStore } from '../store';
-import { setRotation, type DesignLayerImage, type DesignLayerText } from '../model';
+import { isSelectable, setRotation, type DesignLayerImage, type DesignLayerText } from '../model';
 import { DesignScene, type DesignSceneProps } from '../render';
 import { AddToolbar } from '../panels/AddToolbar';
 import { transformLayer } from './editLayer';
@@ -18,6 +25,7 @@ export type InlineText = { layer: DesignLayerText; text: string };
 
 export function CanvasStage({
   scene,
+  stage,
   snapshot,
   store,
   editable,
@@ -31,21 +39,21 @@ export function CanvasStage({
   onCloseText,
 }: {
   scene: DesignSceneProps & { measure: NonNullable<DesignSceneProps['measure']> };
+  stage: RefObject<HTMLDivElement | null>;
   snapshot: CanvasSnapshot;
   store: CanvasStore;
   editable: boolean;
   canAdd: boolean;
   desktop: boolean;
   inline: InlineText | null;
-  onAddImage: () => void;
-  onOpenCrop: (layer: DesignLayerImage) => void;
+  onAddImage: (trigger: HTMLButtonElement) => void;
+  onOpenCrop: (layer: DesignLayerImage, trigger: HTMLElement) => void;
   onOpenText: (layer: DesignLayerText) => void;
   onChangeText: (text: string) => void;
-  onCloseText: (commit: boolean) => void;
+  onCloseText: (commit: boolean, restoreFocus?: boolean) => void;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   const mat = useRef<HTMLDivElement>(null);
-  const stage = useRef<HTMLDivElement>(null);
   const textArea = useRef<HTMLTextAreaElement>(null);
   const [zoom, setZoom] = useState<Zoom>('fit');
   const [fit, setFit] = useState(0.4);
@@ -57,7 +65,7 @@ export function CanvasStage({
     stage,
     store,
     snapshot.document,
-    direct && !inline,
+    editable && !inline ? (desktop ? 'desktop' : 'phone') : undefined,
     scale,
     scene.measure,
   );
@@ -65,22 +73,28 @@ export function CanvasStage({
   const selection = new Set(preview?.selection ?? snapshot.selection);
   const selected = document.layers.filter((layer) => selection.has(layer.id) && !layer.hidden);
   const single = selection.size === 1 ? selected[0] : undefined;
+  const phoneLayer =
+    !desktop &&
+    document.layers.find(
+      (layer) => layer.id === (preview?.selection ?? snapshot.selection)[0] && !layer.hidden,
+    );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = viewport.current;
-    const padding = mat.current ? getComputedStyle(mat.current) : undefined;
-    if (!element || !padding) return;
-    const horizontal = parseFloat(padding.paddingLeft) + parseFloat(padding.paddingRight) || 0;
-    const vertical = parseFloat(padding.paddingTop) + parseFloat(padding.paddingBottom) || 0;
+    const surface = mat.current;
+    if (!element || !surface) return;
     function measure() {
-      if (!element?.clientWidth || !element.clientHeight) return;
+      if (!element?.clientWidth || !surface) return;
+      const padding = getComputedStyle(surface);
+      const horizontal = parseFloat(padding.paddingLeft) + parseFloat(padding.paddingRight) || 0;
+      const vertical = parseFloat(padding.paddingTop) + parseFloat(padding.paddingBottom) || 0;
       setFit(
         Math.max(
           0.01,
           Math.min(
             (element.clientWidth - horizontal) / w,
-            (element.clientHeight - vertical) / h,
-            1,
+            desktop ? (element.clientHeight - vertical) / h : Infinity,
+            desktop ? 1 : Infinity,
           ),
         ),
       );
@@ -124,16 +138,12 @@ export function CanvasStage({
     if (inlineId) textArea.current?.focus();
   }, [inlineId]);
 
-  function finishText(commit: boolean) {
-    onCloseText(commit);
-    stage.current?.focus({ preventScroll: true });
-  }
-
   function textKeys(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.nativeEvent.isComposing) return;
     if (event.key === 'Escape' || (event.key === 'Enter' && (event.ctrlKey || event.metaKey))) {
       event.preventDefault();
       event.stopPropagation();
-      finishText(event.key === 'Enter');
+      onCloseText(event.key === 'Enter', true);
     }
   }
 
@@ -181,10 +191,15 @@ export function CanvasStage({
             style={{ width: w * scale, height: h * scale }}
             role="group"
             aria-label="Poster"
-            tabIndex={direct ? 0 : undefined}
+            tabIndex={editable ? (desktop ? 0 : -1) : undefined}
             data-editable={direct}
             onPointerDown={(event) => {
-              start(event);
+              if (
+                desktop ||
+                (event.target instanceof HTMLElement &&
+                  event.target.hasAttribute('data-layer-drag'))
+              )
+                start(event);
             }}
             onPointerMove={move}
             onPointerUp={(event) => {
@@ -202,10 +217,18 @@ export function CanvasStage({
               if (!direct || inline) return;
               const layer = hitTest(snapshot.document.layers, point(event), true);
               if (layer?.type === 'text') onOpenText(layer);
-              if (layer?.type === 'image') onOpenCrop(layer);
+              if (layer?.type === 'image') onOpenCrop(layer, event.currentTarget);
             }}
           >
             <DesignScene {...scene} document={document} />
+            {editable && phoneLayer && (
+              <div
+                aria-hidden="true"
+                className={styles.outline}
+                style={boxStyle(phoneLayer.bbox, scale, phoneLayer.rotation)}
+                data-layer-drag={isSelectable(phoneLayer) || undefined}
+              />
+            )}
             {preview?.guides?.x !== undefined && (
               <div
                 aria-hidden="true"

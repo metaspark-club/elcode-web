@@ -3,7 +3,6 @@ import {
   duplicateLayers,
   isSelectable,
   moveLayers,
-  removeLayers,
   reorderLayers,
   type DesignLayer,
   type Point,
@@ -22,11 +21,12 @@ export function canvasShortcut(
   store: CanvasStore,
   selected: DesignLayer | undefined,
   openText: (layer: Extract<DesignLayer, { type: 'text' }>) => void,
+  deleteSelection: () => void,
 ) {
   if (event.defaultPrevented || event.nativeEvent.isComposing) return;
   if (
     event.target instanceof HTMLElement &&
-    event.target.closest('textarea, input, select, [contenteditable], dialog')
+    event.target.closest('textarea, input, select, [contenteditable], dialog, summary')
   )
     return;
 
@@ -82,8 +82,13 @@ export function canvasShortcut(
     if (result.copies.length) store.setSelection(result.copies);
   } else if (!modifier && key === 'delete') {
     event.preventDefault();
-    store.apply((document) => removeLayers(document, selection));
-  } else if (!modifier && Object.hasOwn(directions, event.key)) {
+    deleteSelection();
+  } else if (!modifier && !event.altKey && Object.hasOwn(directions, event.key)) {
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.closest('button:not([data-layer-select]), a')
+    )
+      return;
     event.preventDefault();
     const direction = directions[event.key];
     if (!direction) return;

@@ -116,6 +116,7 @@ export function CanvasSelection({
           />
           {rotating && (
             <output
+              aria-live="off"
               aria-label="Current rotation"
               className={styles.angle}
               style={positionStyle(

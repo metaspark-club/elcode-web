@@ -64,7 +64,7 @@
 }
 
 .viewport {
-  block-size: clamp(360px, 66dvh, 900px);
+  block-size: clamp(300px, 62dvh, 900px);
   overflow: auto;
   background: var(--bg);
 }
@@ -75,7 +75,7 @@
   inline-size: max-content;
   min-inline-size: 100%;
   min-block-size: 100%;
-  padding: var(--space-44);
+  padding: var(--space-32);
 }
 
 .stage {
@@ -101,7 +101,18 @@
 .outline {
   position: absolute;
   border: 2px solid var(--focus-color);
+  box-shadow: 0 0 0 1px var(--surface);
   pointer-events: none;
+}
+
+.outline[data-layer-drag] {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+
+.outline[data-layer-drag]:active {
+  cursor: grabbing;
 }
 
 .marquee {
@@ -193,10 +204,17 @@
 
 @media (width < 900px) {
   .viewport {
-    block-size: clamp(280px, 54dvh, 620px);
+    block-size: auto;
+    overflow: clip;
   }
 
   .mat {
-    padding: var(--space-16);
+    inline-size: 100%;
+    min-block-size: 0;
+    padding: var(--space-8);
+  }
+
+  .stage {
+    overflow: clip;
   }
 }

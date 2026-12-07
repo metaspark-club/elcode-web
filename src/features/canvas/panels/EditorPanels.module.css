@@ -1,7 +1,33 @@
-.panel {
+.panel,
+.drawer {
   min-inline-size: 0;
   border: 1px solid var(--ink);
   background: var(--surface);
+}
+
+.drawer {
+  border-start-start-radius: var(--space-16);
+  border-start-end-radius: var(--space-16);
+}
+
+.drawer summary {
+  min-block-size: var(--control-height);
+  padding: var(--space-12) var(--space-16);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.drawer[open] summary {
+  border-block-end: 1px solid var(--border);
+}
+
+.drawer :is(select, textarea) {
+  font-size: max(16px, 1em);
+}
+
+.nudge {
+  min-inline-size: var(--control-height);
+  padding-inline: var(--space-8);
 }
 
 .section {
@@ -22,7 +48,7 @@
 .layers {
   display: grid;
   gap: var(--space-4);
-  max-block-size: 270px;
+  max-block-size: max(320px, 55dvh);
   margin: 0;
   padding: var(--space-4);
   overflow: auto;
@@ -37,7 +63,7 @@
   inline-size: 100%;
   min-block-size: var(--control-height);
   padding: var(--space-8);
-  border: 1px solid var(--grid-line);
+  border: 1px solid var(--border);
   background: var(--surface);
   color: var(--ink);
   text-align: start;
@@ -76,6 +102,7 @@
 }
 
 .field :is(textarea, input, select) {
+  min-inline-size: 0;
   inline-size: 100%;
   min-block-size: var(--control-height);
   padding: var(--space-8);
@@ -99,7 +126,7 @@
   inline-size: 68px;
   min-block-size: var(--control-height);
   padding: var(--space-4);
-  border: 1px solid var(--grid-line);
+  border: 1px solid var(--border);
   background: var(--surface);
   font-size: var(--type-helper-size);
 }
@@ -139,7 +166,7 @@
   place-items: center;
   inline-size: var(--space-32);
   padding: 0;
-  border: 1px solid var(--grid-line);
+  border: 1px solid var(--border);
   border-inline-start: 0;
   background: var(--surface);
   color: var(--muted);

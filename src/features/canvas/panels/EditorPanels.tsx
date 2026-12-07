@@ -1,8 +1,11 @@
-﻿import { useId, useState, type KeyboardEvent } from 'react';
+﻿import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button } from '../../../components/Button/Button';
 import type { FontRequirement, MeasureText } from '../layout';
 import {
+  isSelectable,
+  moveLayers,
   replaceAsset,
+  setHidden,
   type ContentAssetId,
   type DesignLayer,
   type DesignLayerImage,
@@ -15,6 +18,14 @@ import styles from './EditorPanels.module.css';
 import { Inspector } from './Inspector';
 import { LayerArrangement } from './LayerArrangement';
 import { LayerList } from './LayerList';
+import { layerLabel, layerState } from './layerLabel';
+
+const nudges = [
+  { label: 'Move left', symbol: '←', x: -10, y: 0 },
+  { label: 'Move right', symbol: '→', x: 10, y: 0 },
+  { label: 'Move up', symbol: '↑', x: 0, y: -10 },
+  { label: 'Move down', symbol: '↓', x: 0, y: 10 },
+];
 
 export function EditorPanels({
   snapshot,
@@ -36,6 +47,8 @@ export function EditorPanels({
   onTextChange,
   onTextEnd,
   onOpenText,
+  onDelete,
+  phoneSaveControls,
 }: {
   snapshot: CanvasSnapshot;
   store: CanvasStore;
@@ -51,11 +64,13 @@ export function EditorPanels({
   measure: MeasureText;
   prepareFont: (font: FontRequirement) => Promise<unknown>;
   canCrop: boolean;
-  onOpenCrop: (layer: DesignLayerImage) => void;
-  onReplaceImage: (layerId: string) => void;
+  onOpenCrop: (layer: DesignLayerImage, trigger: HTMLElement) => void;
+  onReplaceImage: (layerId: string, trigger: HTMLElement) => void;
   onTextChange: (text: string) => void;
   onTextEnd: (commit: boolean) => void;
   onOpenText: (layer: DesignLayerText) => void;
+  onDelete: () => void;
+  phoneSaveControls: ReactNode;
 }) {
   const [recent, setRecent] = useState<ColourSwatch[]>([]);
   const group = useId();
@@ -63,11 +78,11 @@ export function EditorPanels({
   const selection = new Set(snapshot.selection);
   const inspector = editable && desktop;
   const textField =
-    selected?.type === 'text' && (desktop || !selected.hidden) ? (
+    selected?.type === 'text' ? (
       <label className={styles.field}>
         Text content
         <textarea
-          rows={desktop ? 3 : 4}
+          rows={3}
           value={text ?? selected.props.text}
           readOnly={!editable || !textReady || !!selected.locked}
           onChange={(event) => {
@@ -83,112 +98,179 @@ export function EditorPanels({
       </label>
     ) : null;
 
+  const background =
+    selected?.role === 'background' && candidates.length ? (
+      <section className={styles.section} aria-label="Background options">
+        <h2>Background options</h2>
+        {desktop && selected.locked && editable ? (
+          <p className={styles.hint}>The background is locked.</p>
+        ) : null}
+        <div className={styles.candidates}>
+          {candidates.map((assetId, index) => {
+            const url = urls.get(assetId)?.download_url;
+            const active = selected.type === 'image' && assetId === selected.props.asset_id;
+            const label = 'Background option ' + String(index + 1);
+            return (
+              <button
+                key={assetId}
+                type="button"
+                className={styles.candidate}
+                aria-label={label}
+                aria-pressed={active}
+                disabled={!editable || (desktop && selected.locked) || !url}
+                onClick={() => {
+                  store.apply((document) =>
+                    replaceAsset(document, selected.id, assetId, {
+                      allowLockedBackground: !desktop,
+                    }),
+                  );
+                }}
+              >
+                {url ? <img src={url} alt="" /> : null}
+                <span>
+                  {index + 1}
+                  {active ? ' · In use' : ''}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    ) : null;
+
+  if (!desktop) {
+    return (
+      <details className={styles.drawer} open>
+        <summary>Design controls</summary>
+        <div className={styles.section}>
+          <label className={styles.field}>
+            Layer
+            <select
+              value={selected?.id ?? ''}
+              onChange={(event) => {
+                onTextEnd(true);
+                const id = event.currentTarget.value;
+                store.setSelection(id ? [id] : []);
+              }}
+            >
+              <option value="">Choose a layer</option>
+              {[...layers].reverse().map((layer) => (
+                <option key={layer.id} value={layer.id}>
+                  {[layerLabel(layer), layerState(layer)].filter(Boolean).join(' · ')}
+                </option>
+              ))}
+            </select>
+          </label>
+          {textField}
+          {editable && selected && selected.role !== 'background' && (
+            <div className={styles.actions} role="group" aria-label="Layer actions">
+              <Button
+                onClick={() => {
+                  store.apply((document) => setHidden(document, selected.id, !selected.hidden));
+                }}
+              >
+                {selected.hidden ? 'Show layer' : 'Hide layer'}
+              </Button>
+              {isSelectable(selected) &&
+                nudges.map(({ label, symbol, x, y }) => (
+                  <Button
+                    key={label}
+                    className={styles.nudge}
+                    aria-label={label}
+                    onClick={() => {
+                      store.apply((document) => moveLayers(document, [selected.id], { x, y }));
+                    }}
+                  >
+                    <span aria-hidden="true">{symbol}</span>
+                  </Button>
+                ))}
+            </div>
+          )}
+          {phoneSaveControls}
+        </div>
+        {background}
+      </details>
+    );
+  }
+
   return (
-    <aside className={styles.panel} aria-label="Design controls">
+    <>
       <LayerList
         snapshot={snapshot}
         store={store}
         editable={editable}
-        desktop={desktop}
         onOpenText={onOpenText}
+        onDelete={onDelete}
       />
-      {inspector ? (
-        <Inspector
-          key={snapshot.selection.join(' ')}
-          layers={layers.filter((layer) => selection.has(layer.id))}
-          store={store}
-          textReady={textReady}
-          textField={textField}
-          palette={{
-            group,
-            brand: brandColours,
-            recent,
-            remember: (colour) => {
-              setRecent((previous) =>
-                [
-                  { colour, label: colour },
-                  ...previous.filter((swatch) => swatch.colour !== colour),
-                ].slice(0, 8),
-              );
-            },
-          }}
-          measure={measure}
-          brandFonts={brandFonts}
-          prepareFont={prepareFont}
-        />
-      ) : (
-        textField && (
-          <section className={styles.section} aria-label="Text properties">
-            <h2>Text</h2>
-            {textField}
-          </section>
-        )
-      )}
-      {inspector && <LayerArrangement snapshot={snapshot} store={store} />}
+      <aside className={styles.panel} aria-label="Layer properties">
+        {inspector ? (
+          <Inspector
+            key={snapshot.selection.join(' ')}
+            layers={layers.filter((layer) => selection.has(layer.id))}
+            store={store}
+            textReady={textReady}
+            textField={textField}
+            palette={{
+              group,
+              brand: brandColours,
+              recent,
+              remember: (colour) => {
+                setRecent((previous) =>
+                  [
+                    { colour, label: colour },
+                    ...previous.filter((swatch) => swatch.colour !== colour),
+                  ].slice(0, 8),
+                );
+              },
+            }}
+            measure={measure}
+            brandFonts={brandFonts}
+            prepareFont={prepareFont}
+          />
+        ) : (
+          textField && (
+            <section className={styles.section} aria-label="Text properties">
+              <h2>Text</h2>
+              {textField}
+            </section>
+          )
+        )}
+        {inspector && <LayerArrangement snapshot={snapshot} store={store} />}
 
-      {inspector && selected && (selected.type === 'image' || selected.role === 'background') ? (
-        <section className={styles.section} aria-label="Image controls">
-          <div className={styles.imageActions}>
-            <Button
-              disabled={selected.locked}
-              onClick={() => {
-                onReplaceImage(selected.id);
-              }}
-            >
-              Replace image
-            </Button>
-            {selected.type === 'image' ? (
+        {inspector && selected && (selected.type === 'image' || selected.role === 'background') ? (
+          <section className={styles.section} aria-label="Image controls">
+            <div className={styles.imageActions}>
               <Button
-                disabled={selected.locked || !canCrop}
-                onClick={() => {
-                  onOpenCrop(selected);
+                disabled={selected.locked}
+                onClick={(event) => {
+                  onReplaceImage(selected.id, event.currentTarget);
                 }}
               >
-                Crop image
+                Replace image
               </Button>
-            ) : null}
-          </div>
-          {selected.locked ? (
-            <p className={styles.hint}>Unlock this layer to edit its image.</p>
-          ) : null}
-        </section>
-      ) : null}
-
-      {desktop && selected?.role === 'background' && candidates.length ? (
-        <section className={styles.section} aria-label="Background options">
-          <h2>Background options</h2>
-          {selected.locked && editable ? (
-            <p className={styles.hint}>Unlock the background to switch images.</p>
-          ) : null}
-          <div className={styles.candidates}>
-            {candidates.map((assetId, index) => {
-              const url = urls.get(assetId)?.download_url;
-              const active = selected.type === 'image' && assetId === selected.props.asset_id;
-              const label = 'Background option ' + String(index + 1);
-              return (
-                <button
-                  key={assetId}
-                  type="button"
-                  className={styles.candidate}
-                  aria-label={label}
-                  aria-pressed={active}
-                  disabled={!editable || selected.locked || !url}
-                  onClick={() => {
-                    store.apply((document) => replaceAsset(document, selected.id, assetId));
+              {selected.type === 'image' ? (
+                <Button
+                  disabled={selected.locked || !canCrop}
+                  onClick={(event) => {
+                    onOpenCrop(selected, event.currentTarget);
                   }}
                 >
-                  {url ? <img src={url} alt="" /> : null}
-                  <span>
-                    {index + 1}
-                    {active ? ' · In use' : ''}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
-    </aside>
+                  Crop image
+                </Button>
+              ) : null}
+            </div>
+            {selected.locked ? (
+              <p className={styles.hint}>Unlock this layer to edit its image.</p>
+            ) : null}
+          </section>
+        ) : null}
+
+        {background}
+        {!selection.size && (
+          <p className={styles.section}>Select a layer to view its properties.</p>
+        )}
+      </aside>
+    </>
   );
 }
 

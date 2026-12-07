@@ -116,8 +116,9 @@
 }
 
 .swatches button[aria-pressed='true'] {
-  outline: 1px solid var(--ink);
-  outline-offset: 2px;
+  box-shadow:
+    0 0 0 1px var(--surface),
+    0 0 0 2px var(--ink);
 }
 
 .visuallyHidden {

@@ -24,6 +24,7 @@ import { postPath } from '../../app/routes';
 import { NotFound } from '../../app/ScreenPlaceholder';
 import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
+import { useFocusAfterClose } from '../../components/Dialog/useFocusAfterClose';
 import { PageHeader } from '../../components/PageHeader/PageHeader';
 import {
   useUnsavedChangesGuard,
@@ -41,6 +42,8 @@ import {
   addLayer,
   createImageLayer,
   patchLayerProps,
+  removeLayer,
+  removeLayers,
   replaceAsset,
   type DesignLayerImage,
   type DesignLayerText,
@@ -48,9 +51,16 @@ import {
 import { removeRejectedAssetLayer } from './model/operations';
 import { readBrandStyle } from './panels/brandStyle';
 import { EditorPanels } from './panels/EditorPanels';
+import { layerLabel } from './panels/layerLabel';
+import { Toolbar } from './panels/Toolbar';
 import type { SceneImage } from './render/sceneResources';
 import { useDesignResources } from './render/useDesignResources';
-import { createAutosaveController, createCanvasStore, useCanvasStore } from './store';
+import {
+  createAutosaveController,
+  createCanvasStore,
+  useCanvasStore,
+  type CanvasCommand,
+} from './store';
 import styles from './DesignEditor.module.css';
 
 const narrowQuery = '(width < 900px)';
@@ -181,9 +191,14 @@ function EditorSession({
   const [restore, setRestore] = useState<VersionInfo | null>(null);
   const [imageTool, setImageTool] = useState<ImageTool>();
   const [usageUnsaved, setUsageUnsaved] = useState(false);
+  const editor = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const textTrigger = useRef<HTMLElement | null>(null);
   const imageTrigger = useRef<HTMLElement | null>(null);
   const restoreTrigger = useRef<HTMLButtonElement>(null);
   const versionsToggle = useRef<HTMLElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
   const saveError = 'error' in saved ? saved.error : null;
   const conflict = saved.status === 'conflict' || versionConflict;
   const permissionDenied = isDesignWriteForbidden(writeError) || isDesignWriteForbidden(saveError);
@@ -206,6 +221,15 @@ function EditorSession({
       : undefined;
   const designUnsaved = saved.status !== 'saved' || textChanged || !!pending;
   const blocked = useUnsavedChangesGuard(designUnsaved || usageUnsaved);
+  const imageOpen = !!(
+    editable &&
+    imageTool &&
+    (imageTool.mode !== 'crop' || (cropLayer && cropImage))
+  );
+  const focusAfterImage = useFocusAfterClose(imageOpen);
+  const focusAfterRestore = useFocusAfterClose(!!restore);
+  const focusAfterText = useFocusAfterClose(desktop && text?.source === 'canvas');
+  const focusAfterStay = useFocusAfterClose(blocked.state === 'blocked');
   useEffect(
     () => () => {
       autosave.reset(autosave.getSnapshot().revision);
@@ -218,7 +242,7 @@ function EditorSession({
     setText(value);
   }
 
-  function closeText(commit: boolean) {
+  function closeText(commit: boolean, restoreFocus = false) {
     const current = currentText.current;
     if (!current) return;
     setTextDraft(null);
@@ -227,32 +251,68 @@ function EditorSession({
         editText(document, current.layer.id, { text: current.text || ' ' }, measure),
       );
     }
+    if (restoreFocus) focusAfterText(() => returnTarget(textTrigger.current));
   }
 
   function openText(layer: DesignLayerText) {
     if (!editable || resources.fontsPending || layer.locked || layer.hidden) return;
+    const active = document.activeElement;
+    textTrigger.current =
+      active instanceof HTMLElement && editor.current?.contains(active) ? active : null;
     store.setSelection([layer.id]);
     setTextDraft({ source: 'canvas', layer, text: layer.props.text });
   }
 
-  function openImageTool(tool: ImageTool) {
+  function returnTarget(trigger: HTMLElement | null) {
+    if (trigger?.isConnected && !trigger.matches(':disabled')) return trigger;
+    return stage.current?.hasAttribute('tabindex') ? stage.current : heading.current;
+  }
+
+  function deleteSelection() {
+    const { selection } = store.getSnapshot();
+    const id = selection[0];
+    if (id === undefined) return;
+    applyDeletion((document) =>
+      selection.length === 1 ? removeLayer(document, id) : removeLayers(document, selection),
+    );
+  }
+
+  function applyDeletion(command: CanvasCommand) {
+    const before = store.getSnapshot();
+    store.apply(command);
+    const after = store.getSnapshot();
+    if (before.document === after.document) return;
+    const rows = Array.from(
+      editor.current?.querySelectorAll<HTMLButtonElement>('[data-layer-select]') ?? [],
+    );
+    const remaining = new Set(after.document.layers.map((layer) => layer.id));
+    const survives = (button: HTMLButtonElement) => remaining.has(button.dataset.layerSelect ?? '');
+    const firstRemoved = rows.findIndex((button) => !survives(button));
+    const next =
+      firstRemoved < 0
+        ? null
+        : (rows.slice(firstRemoved + 1).find(survives) ??
+          rows.slice(0, firstRemoved).reverse().find(survives));
+    returnTarget(next ?? null)?.focus();
+  }
+
+  function openImageTool(tool: ImageTool, trigger: HTMLElement) {
     if (!editable || !desktop) return;
-    imageTrigger.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    imageTrigger.current = trigger;
     closeText(true);
     setImageTool(tool);
   }
 
-  function openCrop(layer: DesignLayerImage) {
+  function openCrop(layer: DesignLayerImage, trigger: HTMLElement) {
     const image = resources.images.get(layer.props.asset_id);
     if (!editable || !desktop || layer.locked || !image) return;
     store.setSelection([layer.id]);
-    openImageTool({ mode: 'crop', layerId: layer.id, image });
+    openImageTool({ mode: 'crop', layerId: layer.id, image }, trigger);
   }
 
   function closeImageTool() {
     setImageTool(undefined);
-    requestAnimationFrame(() => imageTrigger.current?.focus());
+    focusAfterImage(() => returnTarget(imageTrigger.current));
   }
 
   function replaceDraft(latest: DesignDraft) {
@@ -266,12 +326,13 @@ function EditorSession({
 
   function closeRestore(restored = false) {
     setRestore(null);
-    requestAnimationFrame(() => {
-      (restored ? versionsToggle.current : restoreTrigger.current)?.focus();
-    });
+    focusAfterRestore(() =>
+      returnTarget(restored ? versionsToggle.current : restoreTrigger.current),
+    );
   }
 
   async function write(action: Pending, version?: VersionInfo) {
+    closeText(true);
     setPending(action);
     setWriteError(null);
     setNotice('');
@@ -322,11 +383,75 @@ function EditorSession({
     }
   }
 
+  const history = allowed ? (
+    <Toolbar className={styles.history} label="Design history">
+      <Button
+        aria-disabled={!editable || !snapshot.canUndo}
+        onClick={() => {
+          if (!editable) return;
+          closeText(true);
+          store.undo();
+        }}
+      >
+        Undo
+      </Button>
+      <Button
+        aria-disabled={!editable || !snapshot.canRedo}
+        onClick={() => {
+          if (!editable) return;
+          closeText(true);
+          store.redo();
+        }}
+      >
+        Redo
+      </Button>
+      <Button
+        variant="primary"
+        aria-disabled={!editable || resources.fontsPending}
+        onClick={() => {
+          if (editable && !resources.fontsPending) void write('freeze');
+        }}
+      >
+        {pending === 'freeze' ? 'Saving version…' : 'Save version'}
+      </Button>
+    </Toolbar>
+  ) : null;
+  const saveStatus =
+    allowed || saveError ? (
+      <p className={styles.saveStatus} role="status">
+        {conflict
+          ? 'Save conflict'
+          : saved.status === 'saved'
+            ? 'Saved'
+            : saved.status === 'error'
+              ? 'Save failed'
+              : 'Saving…'}
+      </p>
+    ) : null;
+  const saveNotice = (
+    <div className={styles.notice} role="status">
+      {notice && <p className={styles.note}>{notice}</p>}
+    </div>
+  );
+
+  const selectionStatus = selected
+    ? `${layerLabel(selected)} selected.`
+    : snapshot.selection.length
+      ? `${String(snapshot.selection.length)} layers selected.`
+      : 'No layer selected.';
+
   return (
     <div
+      ref={editor}
       className={styles.editor}
+      onFocusCapture={(event) => {
+        if (event.target instanceof HTMLElement && !event.target.closest('dialog')) {
+          previousFocus.current = event.target;
+        }
+      }}
       onKeyDown={(event) => {
-        if (editable && desktop && !imageTool) canvasShortcut(event, store, selected, openText);
+        if (editable && desktop && !imageTool)
+          canvasShortcut(event, store, selected, openText, deleteSelection);
       }}
     >
       <header className={styles.top}>
@@ -334,47 +459,13 @@ function EditorSession({
           <Link className={styles.back} to={back}>
             Back to post
           </Link>
-          <h1 tabIndex={-1}>{post.name}</h1>
+          <h1 ref={heading} tabIndex={-1}>
+            {post.name}
+          </h1>
         </div>
         <div className={styles.actions}>
-          {allowed || saveError ? (
-            <p className={styles.saveStatus} role="status">
-              {conflict
-                ? 'Save conflict'
-                : saved.status === 'saved'
-                  ? 'Saved'
-                  : saved.status === 'error'
-                    ? 'Save failed'
-                    : 'Saving…'}
-            </p>
-          ) : null}
-          {allowed && desktop ? (
-            <>
-              <Button
-                disabled={!editable || !snapshot.canUndo}
-                onClick={() => {
-                  store.undo();
-                }}
-              >
-                Undo
-              </Button>
-              <Button
-                disabled={!editable || !snapshot.canRedo}
-                onClick={() => {
-                  store.redo();
-                }}
-              >
-                Redo
-              </Button>
-              <Button
-                variant="primary"
-                disabled={!editable || resources.fontsPending}
-                onClick={() => void write('freeze')}
-              >
-                {pending === 'freeze' ? 'Saving version…' : 'Save version'}
-              </Button>
-            </>
-          ) : null}
+          {desktop && saveStatus}
+          {desktop && history}
           <details className={styles.versions}>
             <summary ref={versionsToggle}>Versions</summary>
             <div className={styles.versionList}>
@@ -416,16 +507,11 @@ function EditorSession({
         </div>
       </header>
 
-      {notice ? (
-        <p className={styles.note} role="status">
-          {notice}
-        </p>
-      ) : null}
-      {!allowed ? (
-        <p className={styles.note}>This design is read-only.</p>
-      ) : !desktop ? (
-        <p className={styles.note}>Select a text layer below the poster to edit its text.</p>
-      ) : null}
+      {desktop && saveNotice}
+      <p className="visually-hidden" role="status">
+        {selectionStatus}
+      </p>
+      {!allowed ? <p className={styles.note}>This design is read-only.</p> : null}
       {draft.caption_changed ? (
         <p className={styles.note}>The approved caption changed after this visual was created.</p>
       ) : null}
@@ -462,7 +548,7 @@ function EditorSession({
           onRemove={
             editable && desktop
               ? (id) => {
-                  store.apply((document) => removeRejectedAssetLayer(document, id));
+                  applyDeletion((document) => removeRejectedAssetLayer(document, id));
                 }
               : undefined
           }
@@ -490,6 +576,7 @@ function EditorSession({
 
       <div className={styles.workbench}>
         <CanvasStage
+          stage={stage}
           scene={{
             document: snapshot.document,
             images: resources.images,
@@ -502,8 +589,8 @@ function EditorSession({
           canAdd={editable}
           desktop={desktop}
           inline={desktop && text?.source === 'canvas' ? text : null}
-          onAddImage={() => {
-            openImageTool({ mode: 'add' });
+          onAddImage={(trigger) => {
+            openImageTool({ mode: 'add' }, trigger);
           }}
           onOpenCrop={openCrop}
           onOpenText={openText}
@@ -532,8 +619,8 @@ function EditorSession({
           prepareFont={resources.prepareFont}
           canCrop={selected?.type === 'image' && resources.images.has(selected.props.asset_id)}
           onOpenCrop={openCrop}
-          onReplaceImage={(layerId) => {
-            openImageTool({ mode: 'replace', layerId });
+          onReplaceImage={(layerId, trigger) => {
+            openImageTool({ mode: 'replace', layerId }, trigger);
           }}
           onTextChange={(value) => {
             if (selected?.type === 'text' && editable)
@@ -541,6 +628,14 @@ function EditorSession({
           }}
           onTextEnd={closeText}
           onOpenText={openText}
+          onDelete={deleteSelection}
+          phoneSaveControls={
+            <>
+              {history}
+              {saveStatus}
+              {saveNotice}
+            </>
+          }
         />
       </div>
 
@@ -616,7 +711,12 @@ function EditorSession({
           </div>
         </Dialog>
       ) : null}
-      <LeaveWithoutSavingDialog blocker={blocked}>
+      <LeaveWithoutSavingDialog
+        blocker={blocked}
+        onStay={() => {
+          focusAfterStay(() => returnTarget(previousFocus.current));
+        }}
+      >
         {designUnsaved ? <p>Your latest design edits may be lost.</p> : null}
         {usageUnsaved ? <p>Your latest photo usage edits may be lost.</p> : null}
       </LeaveWithoutSavingDialog>

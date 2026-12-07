@@ -1,5 +1,6 @@
 .editor {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-16);
 }
 
@@ -26,6 +27,20 @@
   gap: var(--space-8);
   align-items: center;
   flex-wrap: wrap;
+}
+
+.history {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.history button[aria-disabled='true'],
+.history button[aria-disabled='true']:is(:hover, :active) {
+  border-color: var(--disabled-border);
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
+  cursor: not-allowed;
 }
 
 .saveStatus {
@@ -101,6 +116,10 @@
   overflow-wrap: anywhere;
 }
 
+.notice:empty {
+  position: absolute;
+}
+
 .alert {
   display: flex;
   align-items: center;
@@ -133,12 +152,34 @@
   align-items: start;
 }
 
+@media (900px <= width < 1200px) {
+  .workbench > :first-child {
+    grid-row: span 2;
+  }
+}
+
+@media (width >= 1200px) {
+  .workbench {
+    grid-template-columns: minmax(0, 1fr) minmax(185px, 220px) minmax(255px, 290px);
+  }
+}
+
 @media (width < 900px) {
   .workbench {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .versionList {
-    inset-inline: 0 auto;
+  .top .actions {
+    position: relative;
+    inline-size: 100%;
+  }
+
+  .back {
+    min-block-size: var(--control-height);
+    align-items: center;
+  }
+
+  .versions {
+    position: static;
   }
 }

@@ -80,7 +80,7 @@ export function useCanvasGesture(
   stage: RefObject<HTMLDivElement | null>,
   store: CanvasStore,
   document: DesignDocument,
-  direct: boolean,
+  mode: 'desktop' | 'phone' | undefined,
   scale: number,
   measure: MeasureText,
 ) {
@@ -101,7 +101,7 @@ export function useCanvasGesture(
         setPreview(null);
       }
     };
-  }, [direct, document, stage, store]);
+  }, [mode, stage, store]);
 
   function point(event: Pick<Input, 'clientX' | 'clientY'>, currentScale = scale) {
     const rect = stage.current?.getBoundingClientRect();
@@ -113,13 +113,14 @@ export function useCanvasGesture(
   }
 
   function start(event: PointerEvent, handle?: TransformHandle) {
-    if (!direct || event.button !== 0 || gesture.current) return;
+    if (!mode || event.button !== 0 || gesture.current) return;
+    const phone = mode === 'phone';
     stage.current?.focus({ preventScroll: true });
     const { document: base, selection } = store.getSnapshot();
     const origin = point(event);
-    const selected = selectedLayers(base, selection);
+    const selected = selectedLayers(base, phone ? selection.slice(0, 1) : selection);
     const initialSelection = selected.map(({ id }) => id);
-    const additive = event.shiftKey || event.ctrlKey || event.metaKey;
+    const additive = !phone && (event.shiftKey || event.ctrlKey || event.metaKey);
     const common = {
       base,
       start: origin,
@@ -139,9 +140,11 @@ export function useCanvasGesture(
           ? { ...common, kind: 'rotate', layer }
           : { ...common, kind: 'resize', layer, handle, targets: snapTargets(base, [layer.id]) };
     } else {
-      const layer = hitTest(base.layers, origin);
-      if (!layer) gesture.current = { ...common, kind: 'marquee' };
-      else {
+      const layer = hitTest(phone ? selected : base.layers, origin);
+      if (!layer) {
+        if (phone) return;
+        gesture.current = { ...common, kind: 'marquee' };
+      } else {
         const layers = initialSelection.includes(layer.id)
           ? selected
           : additive
@@ -237,7 +240,7 @@ export function useCanvasGesture(
 
   function move(event: PointerEvent<HTMLDivElement>) {
     const active = gesture.current;
-    if (!direct || active?.pointer !== event.pointerId) return;
+    if (!mode || active?.pointer !== event.pointerId) return;
     active.input = pointerInput(event);
     schedule(active);
   }
@@ -250,7 +253,7 @@ export function useCanvasGesture(
     frame.current = 0;
     setPreview(null);
     if (stage.current?.hasPointerCapture(pointer)) stage.current.releasePointerCapture(pointer);
-    if (!event || !direct || active.base !== store.getSnapshot().document) return;
+    if (!event || !mode || active.base !== store.getSnapshot().document) return;
     active.input = pointerInput(event);
     const result = update(active);
     if (result) {
@@ -285,7 +288,7 @@ export function useCanvasGesture(
   }
 
   return {
-    preview: direct && preview?.base === document ? preview.value : undefined,
+    preview: mode && preview?.base === document ? preview.value : undefined,
     gesture,
     point,
     start,
