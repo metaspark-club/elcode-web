@@ -6,90 +6,77 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { unwrap, type ApiClient, type ApiRequestError } from './client';
-import { postsQueryKey, type Post } from './posts';
-import type { components } from './schema.gen';
+import type { DesignTarget } from './designs';
+import { postQueryKey, postsQueryKey, type Post } from './posts';
+import type { components, operations } from './schema.gen';
 
-type Schemas = components['schemas'];
-export type LibraryPage = Schemas['api-library-list'];
-export type LibraryItem = Schemas['api-library-item'];
-export type Approval = NonNullable<Schemas['api-final-approval']['approval']>;
-/** The generated history items are nullable (they reuse the nullable `approval`); the API never sends null. */
-export type LibraryPost = Omit<Schemas['api-library-detail'], 'approval_history'> & {
-  approval_history: Approval[];
-};
-export interface LibraryFilter {
-  q: string;
-  tag: string;
-}
+export type LibraryItem = components['schemas']['api-library-item'];
+export type LibraryDetail = components['schemas']['api-library-detail'];
+export type LibraryPage = components['schemas']['api-library-list'];
+type LibraryFilters = Pick<
+  NonNullable<operations['listApprovedLibrary']['parameters']['query']>,
+  'q' | 'tag'
+>;
 
-/** Preview links expire after 5 minutes (API `LINK_EXPIRY_SECONDS`), so refetch before then. */
-export const libraryStaleTime = 4 * 60 * 1000;
+// The API signs previews for five minutes. Allow time for the request and image load.
+const previewStaleTime = 4 * 60 * 1000;
 
-export function libraryKey(brandId: string) {
-  return ['brands', brandId, 'library'] as const;
-}
-
-export function useLibrary(client: ApiClient, brandId: string, { q, tag }: LibraryFilter) {
-  return useInfiniteQuery<
-    LibraryPage,
-    ApiRequestError,
-    { pages: LibraryPage[] },
-    readonly unknown[],
-    string | undefined
-  >({
-    queryKey: [...libraryKey(brandId), 'list', { q, tag }],
+export function useApprovedLibrary(client: ApiClient, brandId: string, filters: LibraryFilters) {
+  return useInfiniteQuery({
+    queryKey: ['brands', brandId, 'library', filters],
+    initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
       unwrap(
         client.GET('/brands/{brandId}/library', {
-          params: {
-            path: { brandId },
-            query: { q: q || undefined, tag: tag || undefined, cursor: pageParam },
-          },
+          params: { path: { brandId }, query: { ...filters, cursor: pageParam } },
+          cache: 'no-store',
           signal,
         }),
       ),
-    initialPageParam: undefined,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-    // Keep the shown cards while a new search loads, but never another brand's.
-    placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[1] === brandId ? keepPreviousData(previous) : undefined,
-    staleTime: libraryStaleTime,
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+    placeholderData: keepPreviousData,
+    staleTime: previewStaleTime,
+    refetchOnMount: 'always',
     refetchOnWindowFocus: true,
   });
 }
 
-export function useLibraryPost(client: ApiClient, brandId: string, postId: string) {
-  return useQuery<LibraryPost, ApiRequestError>({
-    queryKey: [...libraryKey(brandId), 'post', postId],
-    queryFn: ({ signal }) =>
-      unwrap(
-        client.GET('/brands/{brandId}/library/{postId}', {
-          params: { path: { brandId, postId } },
-          signal,
-        }),
-      ).then((post) => ({
-        ...post,
-        approval_history: post.approval_history.filter((approval) => approval !== null),
-      })),
-    staleTime: libraryStaleTime,
+export function getApprovedLibraryPost(
+  client: ApiClient,
+  path: DesignTarget,
+  signal?: AbortSignal,
+) {
+  return unwrap(
+    client.GET('/brands/{brandId}/library/{postId}', {
+      params: { path },
+      cache: 'no-store',
+      signal,
+    }),
+  );
+}
+
+export function useApprovedLibraryPost(client: ApiClient, path: DesignTarget) {
+  return useQuery({
+    queryKey: ['brands', path.brandId, 'library-post', path.postId],
+    queryFn: ({ signal }) => getApprovedLibraryPost(client, path, signal),
+    staleTime: previewStaleTime,
     refetchOnWindowFocus: true,
   });
 }
 
-/** Copies an approved post into a new unapproved draft; the source stays unchanged. */
-export function useNewDraftFromLibrary(client: ApiClient, brandId: string) {
+export function useNewLibraryDraft(client: ApiClient, brandId: string) {
   const cache = useQueryClient();
-  return useMutation<Post, ApiRequestError, { postId: string; name: string }>({
-    mutationFn: ({ postId, name }) =>
+  return useMutation<Post, ApiRequestError, string>({
+    mutationFn: (postId) =>
       unwrap(
         client.POST('/brands/{brandId}/library/{postId}/new-draft', {
           params: { path: { brandId, postId } },
-          body: { name },
+          body: {},
         }),
       ),
-    onSuccess: () => cache.invalidateQueries({ queryKey: postsQueryKey(brandId), exact: true }),
-    // A 404 means the post is no longer approved: refresh the library so its card goes.
-    onError: (error) =>
-      error.status === 404 ? cache.invalidateQueries({ queryKey: libraryKey(brandId) }) : undefined,
+    onSuccess: (post) => {
+      cache.setQueryData(postQueryKey(brandId, post.id), post);
+      void cache.invalidateQueries({ queryKey: postsQueryKey(brandId), exact: true });
+    },
   });
 }

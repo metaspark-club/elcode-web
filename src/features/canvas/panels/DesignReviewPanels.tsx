@@ -14,14 +14,17 @@ export function DesignReviewPanels({
   brandStyle,
   store,
   editable,
+  layoutsOpen,
+  onLayoutsOpen,
 }: {
   scene: DesignSceneProps & { measure: NonNullable<DesignSceneProps['measure']> };
   resources: ReturnType<typeof useDesignResources>;
   brandStyle: ReturnType<typeof readBrandStyle>;
   store: CanvasStore;
   editable: boolean;
+  layoutsOpen: boolean;
+  onLayoutsOpen: (open: boolean) => void;
 }) {
-  const [layoutsOpen, setLayoutsOpen] = useState(false);
   const [checksOpen, setChecksOpen] = useState(false);
   const { svgRef, warnings } = useDesignChecks(
     checksOpen ? scene : undefined,
@@ -33,7 +36,7 @@ export function DesignReviewPanels({
     <div className={styles.panels}>
       <details
         onToggle={(event) => {
-          setLayoutsOpen(event.currentTarget.open);
+          onLayoutsOpen(event.currentTarget.open);
         }}
       >
         <summary>Layouts</summary>
@@ -41,9 +44,10 @@ export function DesignReviewPanels({
           <LayoutsPanel
             scene={scene}
             colours={brandStyle.layoutColours}
+            fonts={brandStyle.layoutFonts}
             store={store}
             editable={editable}
-            pending={resources.fontsPending}
+            pending={resources.fontsPending || resources.layoutFontsPending}
           />
         )}
       </details>

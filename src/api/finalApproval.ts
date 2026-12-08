@@ -37,6 +37,9 @@ export function approveFinalPost(client: ApiClient, path: DesignTarget, body: Ap
 
 export function downloadFinalPost(client: ApiClient, path: DesignTarget) {
   return unwrap(
-    client.GET('/brands/{brandId}/posts/{postId}/final-approval/download', { params: { path } }),
+    client.GET('/brands/{brandId}/posts/{postId}/final-approval/download', {
+      params: { path },
+      cache: 'no-store',
+    }),
   );
 }

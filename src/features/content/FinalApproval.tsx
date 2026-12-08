@@ -17,7 +17,7 @@ import { useCurrentBrand } from '../../app/CurrentBrand';
 import { assetLibraryPath, brandPath, factsLedgerPath, postDesignPath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
 import { RefreshNotice } from '../../components/RefreshNotice/RefreshNotice';
-import { storageUrl } from '../assets/assetFiles';
+import { downloadStorageFile } from '../assets/assetFiles';
 import type { DesignWarning } from '../canvas/checks/designChecks';
 import { checksUnavailable, useDesignChecks } from '../canvas/checks/useDesignChecks';
 import { createBrowserMeasurer, type MeasureText } from '../canvas/layout';
@@ -116,11 +116,7 @@ export function FinalApproval({
           break;
         case 'download': {
           const download = await downloadFinalPost(client, target);
-          const link = document.createElement('a');
-          link.href = storageUrl(download.download_url);
-          link.download = download.file_name;
-          link.referrerPolicy = 'no-referrer';
-          link.click();
+          downloadStorageFile(download.download_url, download.file_name);
           break;
         }
       }

@@ -84,12 +84,12 @@ function renderShell(path = '/b/el-os') {
             return Promise.resolve(Response.json({ files: [] }));
           if (input instanceof Request && input.url.endsWith('/posts'))
             return Promise.resolve(Response.json({ posts: [] }));
-          if (input instanceof Request && input.url.endsWith('/strategy/versions'))
-            return Promise.resolve(Response.json({ versions: [] }));
-          if (input instanceof Request && new URL(input.url).pathname.endsWith('/library'))
+          if (input instanceof Request && input.url.endsWith('/library'))
             return Promise.resolve(
               Response.json({ items: [], total: 0, tags: [], next_cursor: null }),
             );
+          if (input instanceof Request && input.url.endsWith('/strategy/versions'))
+            return Promise.resolve(Response.json({ versions: [] }));
           throw new Error('Unexpected API request');
         })}
       >
@@ -118,7 +118,10 @@ it.each(expectedScreens)('renders the %s destination %s at %s', async (_group, t
   renderShell(brandPath('el-os', path));
   const main = within(screen.getByRole('main'));
   // Most screens are lazy routes: the shell shows a loading status until their code loads.
-  const heading = await main.findByRole('heading', { level: 1, name: title });
+  const heading = await main.findByRole('heading', {
+    level: 1,
+    name: path === '/approved-library' ? 'Approved. Ready to go.' : title,
+  });
   expect(heading).toHaveAttribute('tabindex', '-1');
   expect(heading).not.toHaveFocus();
   if (path === '/') {
@@ -141,8 +144,7 @@ it.each(expectedScreens)('renders the %s destination %s at %s', async (_group, t
       await main.findByRole('heading', { name: 'Publish a strategy version first' }),
     ).toBeInTheDocument();
   } else if (path === '/approved-library') {
-    expect(await main.findByRole('heading', { name: 'No approved posts yet' })).toBeInTheDocument();
-    expect(main.getByRole('link', { name: 'Open Content studio' })).toBeInTheDocument();
+    expect(await main.findByRole('region', { name: 'No approved posts yet' })).toBeInTheDocument();
   } else {
     expect(await main.findByRole('heading', { name: 'Workspace defaults' })).toBeInTheDocument();
     expect(main.getByRole('heading', { name: 'System check' })).toBeInTheDocument();

@@ -8,6 +8,7 @@ export function brandPath(slug: string, screenPath: string = dashboardPath): str
   return `/b/${encodeURIComponent(slug)}${screenPath === dashboardPath ? '' : screenPath}`;
 }
 export const contentStudioPath = '/content-studio';
+export const approvedLibraryPath = '/approved-library';
 
 /** The post page's stages, in order, as they appear in `?stage=`. */
 export const postStages = ['brief', 'caption', 'canvas', 'approval'] as const;
@@ -59,7 +60,6 @@ export function assetLibraryFilePath(slug: string, fileId: string, archived: boo
   return `${brandPath(slug, assetLibraryPath)}?${params.toString()}`;
 }
 export const intelligencePath = '/intelligence';
-export const approvedLibraryPath = '/approved-library';
 
 /** Intelligence → Evidence & facts, where facts are added, confirmed and restored. */
 export function factsLedgerPath(slug: string): string {

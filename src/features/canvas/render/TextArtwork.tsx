@@ -41,7 +41,8 @@ export function TextArtwork({
       fill={props.colour}
       letterSpacing={props.letter_spacing}
       xmlSpace="preserve"
-      style={{ whiteSpace: 'pre', tabSize: 1 }}
+      // The app forbids synthesised faces; poster text may still be slanted without an italic file.
+      style={{ whiteSpace: 'pre', tabSize: 1, fontSynthesis: props.italic ? 'style' : 'none' }}
     >
       {lines.map((line, index) => (
         <tspan key={index} x={textX} y={y + yOffset + (index + 0.5) * lineHeight}>

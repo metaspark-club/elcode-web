@@ -11,12 +11,12 @@ import {
   type DesignLayerImage,
 } from '../model';
 import { safeMargin } from '../model/bounds';
+import { hasTextContrast, rgbChannels } from '../model/contrast';
 import { layerLabel } from '../panels/layerLabel';
 import type { SceneImages } from '../render/sceneResources';
 import type { CanvasCommand } from '../store';
 
 const minimumTextSize = 24;
-const minimumContrast = 4.5;
 
 type CheckCode =
   | 'contrast'
@@ -77,36 +77,8 @@ function moveInside(layer: DesignLayer, box: DesignBbox, canvas: DesignDocument[
   return { ...layer.bbox, x, y };
 }
 
-function channels(rgb: number) {
-  return [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255] as const;
-}
-
-function luminance(rgb: readonly number[]) {
-  const linear = (value: number) => {
-    const channel = value / 255;
-    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * linear(rgb[0] ?? 0) + 0.7152 * linear(rgb[1] ?? 0) + 0.0722 * linear(rgb[2] ?? 0);
-}
-
 function readable(colour: string, opacity: number, backgrounds: ReadonlySet<number>) {
-  const foreground = channels(parseInt(colour.slice(1), 16));
-  const foregroundLuminance = luminance(foreground);
-  for (const rgb of backgrounds) {
-    const background = channels(rgb);
-    const behind = luminance(background);
-    const text =
-      opacity === 1
-        ? foregroundLuminance
-        : luminance(
-            foreground.map(
-              (channel, index) => channel * opacity + (background[index] ?? 0) * (1 - opacity),
-            ),
-          );
-    if ((Math.max(text, behind) + 0.05) / (Math.min(text, behind) + 0.05) < minimumContrast)
-      return false;
-  }
-  return true;
+  return [...backgrounds].every((rgb) => hasTextContrast(colour, opacity, rgbChannels(rgb)));
 }
 
 function imageGeometry(layer: DesignLayerImage, images: SceneImages) {

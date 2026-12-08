@@ -51,7 +51,7 @@ const screenRoutes = {
     async () => (await import('../features/content/PostList')).PostList,
   ),
   [approvedLibraryPath]: lazyScreen(
-    async () => (await import('../features/library/ApprovedLibrary')).ApprovedLibrary,
+    async () => (await import('../features/approved-library/ApprovedLibrary')).ApprovedLibrary,
   ),
   [settingsPath]: {
     element: (
