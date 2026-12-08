@@ -91,13 +91,19 @@ export function useDesignResources(
   brandId: string,
   document: DesignDocument | undefined,
   candidates: readonly ContentAssetId[] = [],
+  layoutFonts: readonly FontRequirement[] = [],
 ) {
   const client = useApiClient();
   const cache = useQueryClient();
-  const { assetIds, fonts: requirements } = document
+  const { assetIds, fonts: documentFonts } = document
     ? collectSceneResources(document)
     : { assetIds: [], fonts: [] };
-  const links = useDesignAssetLinks(brandId, [...assetIds, ...candidates]);
+  const requirements = new Map(
+    [...documentFonts, ...layoutFonts].map((font) => [fontKey(font), font]),
+  );
+  const documentFontKeys = new Set(documentFonts.map(fontKey));
+  const layoutAssetIds = layoutFonts.flatMap(({ assetId }) => (assetId ? [assetId] : []));
+  const links = useDesignAssetLinks(brandId, [...assetIds, ...candidates, ...layoutAssetIds]);
   const assets = new Map<ContentAssetId, DesignAsset>(
     links.data?.assets.map((asset) => [asset.asset_id, asset]),
   );
@@ -128,7 +134,7 @@ export function useDesignResources(
   });
 
   const fontResults = useQueries({
-    queries: requirements.map((font) => {
+    queries: [...requirements.values()].map((font) => {
       const url = font.assetId ? assets.get(font.assetId)?.download_url : undefined;
       return {
         ...fontQuery(brandId, font, () => Promise.resolve(url)),
@@ -139,15 +145,16 @@ export function useDesignResources(
   const fonts = new Map<string, FontLoadResult>();
   const failedFonts = new Set<string>();
   let fontsPending = false;
-  requirements.forEach((font, index) => {
+  let layoutFontsPending = false;
+  [...requirements].forEach(([key, font], index) => {
     const result = fontResults[index];
-    const key = fontKey(font);
     if (result?.data) fonts.set(key, result.data);
     else if (result?.error || (font.assetId && !assets.has(font.assetId) && !links.isFetching)) {
       const error = result?.error?.message ?? 'Could not get the font file.';
       fonts.set(key, { font, status: 'failed', error });
-      failedFonts.add(font.family);
-    } else fontsPending = true;
+      if (documentFontKeys.has(key)) failedFonts.add(font.family);
+    } else if (documentFontKeys.has(key)) fontsPending = true;
+    else layoutFontsPending = true;
   });
 
   function prepareFont(font: FontRequirement) {
@@ -167,6 +174,7 @@ export function useDesignResources(
     images,
     fonts,
     fontsPending,
+    layoutFontsPending,
     imagesPending:
       (links.isPending && links.isFetching) ||
       sizes.some((size) => size.isPending && size.isFetching),

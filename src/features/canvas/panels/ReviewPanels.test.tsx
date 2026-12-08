@@ -8,6 +8,7 @@ import type { SceneImages } from '../render/sceneResources';
 import type { SceneFonts } from '../layout';
 import { createCanvasStore, useCanvasStore } from '../store';
 import { testDocument } from '../testDocument';
+import { posterTemplates } from '../variants/templates';
 import { ChecksPanel } from './ChecksPanel';
 import { LayoutsPanel } from './LayoutsPanel';
 
@@ -36,7 +37,7 @@ it('shows live template scenes, hides layouts with missing content and applies o
     return (
       <LayoutsPanel
         scene={{ document: snapshot.document, measure, images, fonts }}
-        colours={{}}
+        colours={{ background: '#14102B', text: '#FFFFFF' }}
         store={store}
         editable
         pending={false}
@@ -46,13 +47,20 @@ it('shows live template scenes, hides layouts with missing content and applies o
   render(<Harness />);
   const layouts = within(screen.getByRole('region', { name: 'Layouts' }));
   const statement = layouts.getByRole('button', { name: 'Statement' });
-  expect(statement.querySelector('svg')).toHaveTextContent(headline.props.text);
+  const renderedLines = Array.from(statement.querySelectorAll('svg text tspan'), (line) =>
+    line.textContent.toLowerCase(),
+  );
+  expect(renderedLines.join(' ')).toBe(headline.props.text.toLowerCase());
   for (const name of ['Photo hero', 'Split block', 'Cut-out hero', 'CTA forward'])
     expect(layouts.queryByRole('button', { name })).not.toBeInTheDocument();
   await userEvent.click(statement);
   expect(statement).toHaveAttribute('aria-pressed', 'true');
-  expect(store.getSnapshot().document.layers.find(({ id }) => id === headline.id)?.bbox.y).toBe(
-    420,
+  const slot = posterTemplates
+    .find(({ name }) => name === 'Statement')
+    ?.text_slots.find(({ role }) => role === 'headline');
+  expect(slot).toBeDefined();
+  expect(store.getSnapshot().document.layers.find(({ id }) => id === headline.id)?.bbox).toEqual(
+    slot?.bbox,
   );
   act(() => {
     store.undo();

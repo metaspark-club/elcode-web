@@ -202,7 +202,7 @@ test('applies a live layout and fixes a design warning with undo', async ({ page
     .click();
   const layouts = page.getByRole('region', { name: 'Layouts' });
   const statement = layouts.getByRole('button', { name: 'Statement' });
-  await expect(statement.locator('svg')).toContainText('Original headline');
+  await expect(statement.locator('svg')).toContainText(/original\s*headline/i);
   await expect(layouts.getByRole('button', { name: 'Cut-out hero' })).toHaveCount(0);
   await statement.click();
   await expect(headline).toHaveAttribute('x', '540');
@@ -219,7 +219,7 @@ test('applies a live layout and fixes a design warning with undo', async ({ page
   const y = poster.y + 620 * scale;
   await page.mouse.move(startX, y);
   await page.mouse.down();
-  await page.mouse.move(startX - 57 * scale, y, { steps: 5 });
+  await page.mouse.move(startX - 90 * scale, y, { steps: 5 });
   await page.mouse.up();
   await expect(headline).not.toHaveAttribute('x', '540');
   const draggedX = await headline.getAttribute('x');
@@ -230,14 +230,24 @@ test('applies a live layout and fixes a design warning with undo', async ({ page
     .filter({ hasText: /^Checks$/ })
     .click();
   const checks = page.getByRole('region', { name: 'Checks' });
-  await expect(checks.getByRole('button', { name: /less than 4.5:1 contrast/ })).toBeVisible();
-  await checks.getByRole('button', { name: /outside the 64 px safe margin/ }).click();
+  // The redesigned templates pick readable colours, so only the dragged position is flagged.
+  await expect(
+    checks.getByRole('button', {
+      name: /Headline (is outside the 64 px safe margin|extends outside the canvas)/,
+    }),
+  ).toBeVisible();
+  await expect(checks.getByRole('button', { name: /less than 4.5:1 contrast/ })).toHaveCount(0);
+  await checks
+    .getByRole('button', {
+      name: /Headline (is outside the 64 px safe margin|extends outside the canvas)/,
+    })
+    .click();
   await expect(page.getByRole('button', { name: 'Headline', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
   await checks.getByRole('button', { name: 'Move inside margin' }).click();
-  await expect(headline).toHaveAttribute('x', '524');
+  await expect(headline).toHaveAttribute('x', '472');
   await undo.click();
   await expect(headline).toHaveAttribute('x', draggedX);
 });

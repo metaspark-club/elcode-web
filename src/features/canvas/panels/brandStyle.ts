@@ -3,7 +3,7 @@ import type { StrategyAnswer } from '../../../api/strategy';
 import { isRecord } from '../../strategy/answerValue';
 import { bundledFontFamilies } from '../layout/loadFonts';
 import type { DesignTextProps } from '../model';
-import type { LayoutColours } from '../variants/applyTemplate';
+import type { LayoutColours, LayoutFonts } from '../variants/templateTypes';
 import type { ColourSwatch } from './ColourPicker';
 
 export type FontChoice = Pick<DesignTextProps, 'font_family' | 'font_asset_id'>;
@@ -33,7 +33,8 @@ export function readBrandStyle(answers: readonly StrategyAnswer[] | undefined) {
       layoutColours[role] ??= colour;
   }
   const fonts = new Map<string, FontChoice>();
-  for (const { family, asset_id } of rows('6.4', 's6.fonts')) {
+  const layoutFonts: LayoutFonts = {};
+  for (const { family, asset_id, role } of rows('6.4', 's6.fonts')) {
     if (typeof family !== 'string' || !family.trim()) continue;
     const bundled = bundledFontFamilies.find(
       (name) => name.toLowerCase() === family.trim().toLowerCase(),
@@ -44,6 +45,7 @@ export function readBrandStyle(answers: readonly StrategyAnswer[] | undefined) {
     const font: FontChoice = { font_family };
     if (assetId && validate('content-asset-id', assetId).valid) font.font_asset_id = assetId;
     fonts.set(fontChoiceKey(font), font);
+    if (role === 'headline' || role === 'body') layoutFonts[role] ??= font;
   }
-  return { colours: [...colours.values()], fonts: [...fonts.values()], layoutColours };
+  return { colours: [...colours.values()], fonts: [...fonts.values()], layoutColours, layoutFonts };
 }

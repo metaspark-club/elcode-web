@@ -57,6 +57,8 @@ import { layerLabel } from './panels/layerLabel';
 import { Toolbar } from './panels/Toolbar';
 import type { SceneImage } from './render/sceneResources';
 import { useDesignResources } from './render/useDesignResources';
+import { layoutFontRequirements } from './variants/applyTemplate';
+import { posterTemplates } from './variants/templates';
 import {
   createAutosaveController,
   createCanvasStore,
@@ -178,7 +180,7 @@ function EditorSession({
   const snapshot = useCanvasStore(store);
   const generation = useDesignGeneration(client, target);
   const candidates = generation.data?.generation?.result?.background_candidates ?? [];
-  const resources = useDesignResources(target.brandId, snapshot.document, candidates);
+  const [layoutsOpen, setLayoutsOpen] = useState(false);
   const measureRef = useRef<MeasureText | null>(null);
   const measure = useCallback<MeasureText>((text, props) => {
     measureRef.current ??= createBrowserMeasurer();
@@ -208,6 +210,14 @@ function EditorSession({
   const editable = allowed && !pending && !restore && !conflict;
   const strategy = useStrategyAnswers(client, target.brandId, allowed);
   const brandStyle = useMemo(() => readBrandStyle(strategy.data), [strategy.data]);
+  const layoutFonts = useMemo(
+    () =>
+      layoutsOpen
+        ? layoutFontRequirements(snapshot.document, posterTemplates, brandStyle.layoutFonts)
+        : [],
+    [layoutsOpen, snapshot.document, brandStyle.layoutFonts],
+  );
+  const resources = useDesignResources(target.brandId, snapshot.document, candidates, layoutFonts);
   const scene = {
     document: snapshot.document,
     images: resources.images,
@@ -664,6 +674,8 @@ function EditorSession({
         scene={scene}
         resources={resources}
         brandStyle={brandStyle}
+        layoutsOpen={layoutsOpen}
+        onLayoutsOpen={setLayoutsOpen}
         store={store}
         editable={editable}
       />
