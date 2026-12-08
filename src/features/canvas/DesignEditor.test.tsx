@@ -10,7 +10,7 @@ import { appRoutes } from '../../app/router';
 import { postDesignPath, postPath } from '../../app/routes';
 import { testPost, testVersion } from '../../test/contentFixtures';
 import { fakeContentApi } from '../../test/fakeContentApi';
-import type { DesignDocument } from './model';
+import { createImageLayer, type DesignDocument } from './model';
 import { testDocument } from './testDocument';
 import canvasStyles from './interaction/CanvasStage.module.css';
 
@@ -78,11 +78,13 @@ function setup({
   viewer = false,
   latestAi = null,
   afterAiPoll = null,
+  document = poster(),
 }: {
   editor?: boolean;
   viewer?: boolean;
   latestAi?: DesignAiRun | null;
   afterAiPoll?: DesignAiRun | null;
+  document?: DesignDocument;
 } = {}) {
   const post = { ...testPost(), state: 'caption_approved' as const, can_edit: !viewer };
   const content = fakeContentApi([testVersion(1)], [post]);
@@ -92,7 +94,7 @@ function setup({
           caption_revision_id: captionId,
           caption_changed: false,
           draft_revision: 4,
-          document: poster(),
+          document,
           versions: [
             {
               number: 1,
@@ -193,10 +195,14 @@ function setup({
       api.latestAi = { ...api.latestAi, state: 'cancelled', stage: null };
       return Response.json({ run: api.latestAi });
     }
-    const aiKind = path.slice(designPath.length + 4);
+    const aiPath = path.slice(designPath.length + 4);
+    const aiKind = aiPath === 'remove-background' ? 'remove_background' : aiPath;
     if (
       path.startsWith(`${designPath}/ai/`) &&
-      (aiKind === 'comment' || aiKind === 'background' || aiKind === 'rewrite')
+      (aiKind === 'comment' ||
+        aiKind === 'background' ||
+        aiKind === 'rewrite' ||
+        aiKind === 'remove_background')
     ) {
       const body = (await input.json()) as Omit<(typeof api.aiStarts)[number], 'kind'>;
       api.aiStarts.push({ ...body, kind: aiKind });
@@ -648,6 +654,131 @@ async function askAi() {
   );
   return ai;
 }
+
+const maskAsset = 'asset_cutout';
+const cutoutRun = {
+  ...aiRun,
+  kind: 'remove_background',
+  result: { layer_id: 'training', mask_asset_id: maskAsset, warnings: ['training: Check edges.'] },
+} satisfies DesignAiRun;
+
+function photoPoster() {
+  const document = poster();
+  document.layers.push({
+    ...createImageLayer(document, `asset_${approvedPhoto}`),
+    id: 'training',
+    name: 'Training',
+  });
+  return document;
+}
+
+it(
+  'polls for a cutout, then applies, autosaves, undoes and restores the photo mask',
+  { timeout: 12000 },
+  async () => {
+    const { api, user } = setup({ editor: true, document: photoPoster(), afterAiPoll: cutoutRun });
+    const ai = await askAi();
+    await user.click(screen.getByRole('button', { name: 'Training' }));
+    await user.click(await ai.findByRole('button', { name: 'Remove background' }));
+    expect(await ai.findByRole('button', { name: 'Cancel request' })).toBeEnabled();
+    expect(ai.getByRole('button', { name: 'Remove background' })).toBeDisabled();
+    expect(api.aiStarts).toEqual([
+      { kind: 'remove_background', draft_revision: 4, layer_id: 'training' },
+    ]);
+    const apply = await ai.findByRole('button', { name: 'Apply cutout' }, { timeout: 4500 });
+    expect(ai.getByText('Training: Check edges.')).toBeVisible();
+    expect(api.saves).toHaveLength(0);
+    await user.click(apply);
+    const canvas = await screen.findByRole('region', { name: 'Poster canvas' });
+    await waitFor(() =>
+      expect(canvas.querySelector('[data-layer-id="training"] mask image')).toHaveAttribute(
+        'href',
+        `https://images.example.test/${maskAsset}.png`,
+      ),
+    );
+    const savedPhoto = () => api.draft?.document.layers.find(({ id }) => id === 'training');
+    await waitFor(() => {
+      expect(savedPhoto()).toMatchObject({ props: { mask_asset_id: maskAsset } });
+    });
+    expect(ai.queryByRole('button', { name: 'Remove background' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => {
+      expect(savedPhoto()?.props).not.toHaveProperty('mask_asset_id');
+    });
+    await user.click(screen.getByRole('button', { name: 'Redo' }));
+    await user.click(ai.getByRole('button', { name: 'Restore background' }));
+    expect(canvas.querySelector('[data-layer-id="training"] mask')).not.toBeInTheDocument();
+    expect(ai.getByText('Background restored.')).toBeVisible();
+    expect(api.aiStarts).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => {
+      expect(savedPhoto()).toMatchObject({ props: { mask_asset_id: maskAsset } });
+    });
+  },
+);
+
+it('offers cutouts only for eligible brand photos and allows cancelling the request', async () => {
+  const document = photoPoster();
+  for (const [name, assetId, role] of [
+    ['Brand logo', `asset_${approvedPhoto}`, 'logo'],
+    ['Generated image', candidate, 'photo'],
+    ['Reference', `asset_${referencePhoto}`, 'photo'],
+  ] as const) {
+    document.layers.push({ ...createImageLayer(document, assetId), name, role });
+  }
+  const { api, user } = setup({ editor: true, document });
+  const ai = await askAi();
+  for (const name of ['Brand logo', 'Generated image', 'Reference', 'Call to action']) {
+    await user.click(screen.getByRole('button', { name }));
+    expect(ai.queryByRole('button', { name: 'Remove background' })).not.toBeInTheDocument();
+  }
+  await user.click(screen.getByRole('button', { name: 'Training' }));
+  await user.click(await ai.findByRole('button', { name: 'Remove background' }));
+  await user.click(await ai.findByRole('button', { name: 'Cancel request' }));
+  expect(await ai.findByText('AI request cancelled.')).toBeVisible();
+  expect(api.aiCancels).toBe(1);
+  expect(api.saves).toHaveLength(0);
+});
+
+it('shows a failed cutout and prevents applying an out-of-date cutout', async () => {
+  const { api, user } = setup({
+    editor: true,
+    document: photoPoster(),
+    latestAi: { ...cutoutRun, state: 'failed', result: null, failure: 'No subject found.' },
+    afterAiPoll: { ...cutoutRun, stale: true },
+  });
+  const ai = await askAi();
+  expect(ai.getByRole('alert')).toHaveTextContent('No subject found.');
+  await user.click(screen.getByRole('button', { name: 'Training' }));
+  await user.click(await ai.findByRole('button', { name: 'Remove background' }));
+  expect(
+    await ai.findByText(
+      'This suggestion is out of date. Ask again for the current design.',
+      {},
+      { timeout: 4500 },
+    ),
+  ).toBeVisible();
+  expect(ai.queryByRole('button', { name: 'Apply cutout' })).not.toBeInTheDocument();
+  expect(api.saves).toHaveLength(0);
+});
+
+it('reviews a cutout and restores the background from the phone drawer', async () => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  const { api, user } = setup({ editor: true, document: photoPoster(), latestAi: cutoutRun });
+  await user.selectOptions(await screen.findByRole('combobox', { name: 'Layer' }), 'training');
+  const ai = within(screen.getByRole('region', { name: 'Ask AI' }));
+  const apply = await ai.findByRole('button', { name: 'Apply cutout' });
+  apply.focus();
+  await user.keyboard('{Enter}');
+  expect(ai.getByRole('heading', { name: 'Ask AI' })).toHaveFocus();
+  await user.click(ai.getByRole('button', { name: 'Restore background' }));
+  expect(ai.getByText('Background restored.')).toBeVisible();
+  expect(api.aiStarts).toHaveLength(0);
+});
 
 it('flushes edits before a comment, polls, previews a parameter patch, applies and undoes it', async () => {
   const { api, user } = setup({ editor: true, afterAiPoll: aiComment({}, 5) });

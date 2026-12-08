@@ -191,6 +191,7 @@ export function EditorPanels({
           {phoneSaveControls}
         </div>
         {background}
+        {aiPanel}
       </details>
     );
   }

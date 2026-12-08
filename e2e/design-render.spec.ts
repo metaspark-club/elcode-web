@@ -29,6 +29,8 @@ test('renders the injected design as a canvas-sized PNG', async ({ page }) => {
   const photo = createImageLayer(design, 'asset_photo');
   photo.bbox = { x: 500, y: 100, w: 400, h: 200 };
   photo.props.mask_asset_id = 'asset_mask';
+  photo.props.crop = { x: 0.2, y: 0, w: 0.8, h: 1 };
+  photo.props.flip_x = true;
 
   const note = createTextLayer(design, 'Export render');
   design.layers = [background, shape, photo, note];
@@ -74,8 +76,8 @@ test('renders the injected design as a canvas-sized PNG', async ({ page }) => {
       height: canvas.height,
       background: pixel(0, 0),
       circle: pixel(250, 250),
-      photo: pixel(550, 150),
-      masked: pixel(850, 150),
+      photo: pixel(850, 150),
+      masked: pixel(700, 150),
     };
   }, screenshot.toString('base64'));
 

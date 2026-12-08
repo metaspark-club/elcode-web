@@ -1,12 +1,16 @@
+import { useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState, type SubmitEvent } from 'react';
 import { Link } from 'react-router';
 import { useApiClient } from '../../../api/ApiProvider';
+import { useAssets } from '../../../api/assets';
 import { inProgress } from '../../../api/captions';
 import { ApiRequestError } from '../../../api/client';
 import { useDesignAi, type DesignAiEdit, type DesignAiRun } from '../../../api/designAi';
 import type { DesignDraft, DesignTarget } from '../../../api/designs';
+import { getSourceUsage, sourceUsageKey } from '../../../api/sourceUsage';
 import { Button } from '../../../components/Button/Button';
-import type { DesignLayer } from '../model';
+import { photoAssetId, postPhotoBlock } from '../../assets/postPhotos';
+import { patchLayerProps, type DesignLayer, type DesignLayerImage } from '../model';
 import { layerLabel } from '../panels/layerLabel';
 import panel from '../panels/EditorPanels.module.css';
 import type { DesignSceneProps } from '../render/DesignScene';
@@ -25,8 +29,15 @@ const progress = {
 const task = {
   comment: 'Reviewing your comment.',
   background: 'Creating backgrounds.',
+  remove_background: 'Removing the background.',
   rewrite: 'Writing options.',
 };
+
+function cutoutTarget(layer: DesignLayer | undefined): layer is DesignLayerImage {
+  return (
+    layer?.type === 'image' && !layer.locked && layer.role !== 'logo' && !layer.props.mask_asset_id
+  );
+}
 
 function requestError(error: Error) {
   if (error instanceof ApiRequestError) {
@@ -41,6 +52,8 @@ function requestError(error: Error) {
         return 'This request already finished. Check the result below.';
       case 'REWRITE_TARGET_INVALID':
         return 'Choose an unlocked headline, subhead, call to action, or tag with text.';
+      case 'REMOVE_BACKGROUND_TARGET_INVALID':
+        return 'Choose an unlocked image layer with a brand photo approved for use in posts.';
     }
   }
   return error.message;
@@ -53,6 +66,7 @@ export function AskAiPanel({
   store,
   autosave,
   selected,
+  desktop,
   editable,
   textReady,
   editingText,
@@ -65,19 +79,40 @@ export function AskAiPanel({
   store: CanvasStore;
   autosave: AutosaveController;
   selected: DesignLayer | undefined;
+  desktop: boolean;
   editable: boolean;
   textReady: boolean;
   editingText?: string;
   captionPath: string;
   commitText: () => void;
 }) {
-  const { latest, action } = useDesignAi(useApiClient(), target);
+  const client = useApiClient();
+  const { brandId } = target;
+  const { latest, action } = useDesignAi(client, target);
+  const photoAsset = cutoutTarget(selected) ? selected.props.asset_id : undefined;
+  const files = useAssets(client, brandId, false, !!photoAsset);
+  const photo = files.isSuccess
+    ? files.data.find((file) => file.kind === 'photo' && photoAssetId(file.id) === photoAsset)
+    : undefined;
+  const fileId = photo?.id ?? '';
+  const revision = photo?.current_revision ?? 0;
+  const usage = useQuery({
+    queryKey: sourceUsageKey(brandId, fileId, revision),
+    enabled: !!photo && revision > 0,
+    queryFn: ({ signal }) => getSourceUsage(client, brandId, fileId, revision, signal),
+  });
+  const canRemove = !!photo && usage.isSuccess && !postPhotoBlock(brandId, photo, usage.data);
+  const canRestore =
+    selected?.type === 'image' && !selected.locked && !!selected.props.mask_asset_id;
   const run = latest.data?.run;
+  const shownRun = desktop || run?.kind === 'remove_background' ? run : undefined;
   const working = inProgress(run);
   const busy = working || action.isPending;
   const disabled = !editable || busy || latest.isLoadingError || !latest.data;
   const [tool, setTool] = useState<{ operation: string | undefined; value: Tool | null }>();
   const [reviewed, setReviewed] = useState<{ operation: string; message: string }>();
+  const [restoredLayer, setRestoredLayer] = useState<string>();
+  const justRestored = !!restoredLayer && restoredLayer === selected?.id && !canRestore;
   const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -89,9 +124,12 @@ export function AskAiPanel({
     );
   }
 
-  const outOfDate = !!run && stale(run);
-  const reviewMessage = reviewed?.operation === run?.operation_id ? reviewed?.message : undefined;
-  const result = run?.state === 'succeeded' && !reviewMessage ? run : null;
+  const outOfDate = !!shownRun && stale(shownRun);
+  const reviewMessage =
+    reviewed?.operation === shownRun?.operation_id ? reviewed?.message : undefined;
+  const result = shownRun?.state === 'succeeded' && !reviewMessage ? shownRun : null;
+  const cutout = result?.kind === 'remove_background' ? result.result : null;
+  const cutoutLayer = cutout ? getLayer(scene.document, cutout.layer_id) : undefined;
   const routing = result?.kind === 'comment' ? result.result?.routing : undefined;
   const chosenTool = tool?.operation === run?.operation_id ? tool : undefined;
   const routedTool: Tool | null =
@@ -117,6 +155,7 @@ export function AskAiPanel({
 
   async function send(edit: DesignAiEdit, source?: DesignAiRun | null) {
     if (disabled) return false;
+    setRestoredLayer(undefined);
     try {
       await action.mutateAsync({
         edit,
@@ -132,6 +171,13 @@ export function AskAiPanel({
             !rewriteable(getLayer(store.getSnapshot().document, edit.layer_id))
           )
             throw new Error('Choose an unlocked text layer with text to rewrite.');
+          if (edit.kind === 'remove_background') {
+            const layer = getLayer(store.getSnapshot().document, edit.layer_id);
+            if (!canRemove || !cutoutTarget(layer) || layer.props.asset_id !== photoAsset)
+              throw new Error(
+                'Choose an unlocked image layer with a brand photo approved for use in posts.',
+              );
+          }
           return saved.revision;
         },
       });
@@ -155,6 +201,8 @@ export function AskAiPanel({
     heading.current?.focus();
   }
 
+  if (!desktop && !canRemove && !canRestore && !shownRun && !justRestored) return null;
+
   return (
     <section
       className={[panel.section, styles.panel].join(' ')}
@@ -166,23 +214,27 @@ export function AskAiPanel({
       <h2 id={titleId} ref={heading} tabIndex={-1}>
         Ask AI
       </h2>
-      <Prompt
-        label="Tell the AI what to change"
-        button="Send comment"
-        disabled={disabled}
-        onSend={(comment) => send({ kind: 'comment', comment })}
-      />
-      <div className={panel.actions}>
-        <Button
+      {desktop ? (
+        <Prompt
+          label="Tell the AI what to change"
+          button="Send comment"
           disabled={disabled}
-          aria-expanded={activeTool?.kind === 'background'}
-          onClick={() => {
-            toggleTool({ kind: 'background' });
-          }}
-        >
-          New background
-        </Button>
-        {rewriteable(selected) ? (
+          onSend={(comment) => send({ kind: 'comment', comment })}
+        />
+      ) : null}
+      <div className={panel.actions}>
+        {desktop ? (
+          <Button
+            disabled={disabled}
+            aria-expanded={activeTool?.kind === 'background'}
+            onClick={() => {
+              toggleTool({ kind: 'background' });
+            }}
+          >
+            New background
+          </Button>
+        ) : null}
+        {desktop && rewriteable(selected) ? (
           <Button
             disabled={disabled || !textReady}
             aria-label={`Rewrite ${layerLabel(selected)}`}
@@ -192,6 +244,34 @@ export function AskAiPanel({
             }}
           >
             Rewrite
+          </Button>
+        ) : null}
+        {canRemove && selected ? (
+          <Button
+            disabled={disabled}
+            onClick={() => {
+              heading.current?.focus();
+              void send({ kind: 'remove_background', layer_id: selected.id });
+            }}
+          >
+            Remove background
+          </Button>
+        ) : null}
+        {canRestore ? (
+          <Button
+            disabled={!editable || busy}
+            onClick={() => {
+              store.apply((document) =>
+                patchLayerProps(document, selected.id, {
+                  type: 'image',
+                  props: { mask_asset_id: undefined },
+                }),
+              );
+              setRestoredLayer(selected.id);
+              heading.current?.focus();
+            }}
+          >
+            Restore background
           </Button>
         ) : null}
       </div>
@@ -218,12 +298,14 @@ export function AskAiPanel({
               : run.stage
                 ? progress[run.stage]
                 : task[run.kind]
-            : run?.state === 'cancelled'
+            : shownRun?.state === 'cancelled'
               ? 'AI request cancelled.'
               : latest.isPending
                 ? 'Checking for an AI request…'
-                : (reviewMessage ??
-                  (result?.result && !outOfDate ? 'AI suggestion ready for review.' : null))}
+                : justRestored
+                  ? 'Background restored.'
+                  : (reviewMessage ??
+                    (result?.result && !outOfDate ? 'AI suggestion ready for review.' : null))}
       </div>
       {working ? (
         <Button
@@ -247,7 +329,7 @@ export function AskAiPanel({
           {requestError(action.error)}
         </p>
       ) : null}
-      {run ? <RunNotes run={run} document={scene.document} /> : null}
+      {shownRun ? <RunNotes run={shownRun} document={scene.document} /> : null}
       {result && outOfDate && result.kind !== 'background' ? (
         <p role="status">This suggestion is out of date. Ask again for the current design.</p>
       ) : null}
@@ -325,6 +407,41 @@ export function AskAiPanel({
           }}
         />
       ) : null}
+      {result?.kind === 'remove_background' && cutout && !outOfDate ? (
+        <div className={styles.result} role="group" aria-label="Suggested cutout">
+          {cutoutLayer ? <p>Remove the background from {layerLabel(cutoutLayer)}.</p> : null}
+          <div className={panel.actions}>
+            <Button
+              variant="primary"
+              disabled={disabled || !cutoutTarget(cutoutLayer)}
+              onClick={() => {
+                if (
+                  apply(
+                    (document) =>
+                      patchLayerProps(document, cutout.layer_id, {
+                        type: 'image',
+                        props: { mask_asset_id: cutout.mask_asset_id },
+                      }),
+                    () =>
+                      !stale(result) &&
+                      cutoutTarget(getLayer(store.getSnapshot().document, cutout.layer_id)),
+                  )
+                )
+                  finishReview(result.operation_id, 'Background removed.');
+              }}
+            >
+              Apply cutout
+            </Button>
+            <Button
+              onClick={() => {
+                finishReview(result.operation_id, 'Suggestion discarded.');
+              }}
+            >
+              Discard
+            </Button>
+          </div>
+        </div>
+      ) : null}
       {result?.kind === 'background' && result.result?.asset_ids.length ? (
         <BackgroundOptions
           key={result.operation_id}
@@ -342,7 +459,11 @@ export function AskAiPanel({
         <p role="status">These backgrounds are out of date. Ask again for the current design.</p>
       ) : null}
       {result && !result.result ? (
-        <p role="status">AI returned no suggestion. Try a more specific instruction.</p>
+        <p role="status">
+          {result.kind === 'remove_background'
+            ? 'AI returned no cutout. Try again.'
+            : 'AI returned no suggestion. Try a more specific instruction.'}
+        </p>
       ) : null}
     </section>
   );
