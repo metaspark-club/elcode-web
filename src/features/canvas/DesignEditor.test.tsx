@@ -7,12 +7,15 @@ import { createApiClient } from '../../api/client';
 import type { DesignAiEdit, DesignAiRun } from '../../api/designAi';
 import type { DesignDraft, DesignGeneration, GenerateVisual } from '../../api/designs';
 import { appRoutes } from '../../app/router';
-import { postDesignPath, postPath } from '../../app/routes';
+import { postDesignPath, postPath, type DesignEditorOrigin } from '../../app/routes';
 import { testPost, testVersion } from '../../test/contentFixtures';
 import { fakeContentApi } from '../../test/fakeContentApi';
 import type { DesignDocument } from './model';
 import { testDocument } from './testDocument';
 import canvasStyles from './interaction/CanvasStage.module.css';
+import { preloadPostRoutes } from '../../test/lazyRoutes';
+
+beforeAll(preloadPostRoutes);
 
 const captionId = '019a9000-0000-7000-8000-000000000123';
 const date = '2026-12-03T12:00:00Z';
@@ -78,7 +81,9 @@ function setup({
   viewer = false,
   latestAi = null,
   afterAiPoll = null,
+  from,
 }: {
+  from?: DesignEditorOrigin;
   editor?: boolean;
   viewer?: boolean;
   latestAi?: DesignAiRun | null;
@@ -296,7 +301,9 @@ function setup({
     return content.fetch(input);
   };
   const router = createMemoryRouter(appRoutes, {
-    initialEntries: [editor ? postDesignPath(brandSlug, post.id) : postPath(brandSlug, post.id)],
+    initialEntries: [
+      editor ? postDesignPath(brandSlug, post.id, from) : postPath(brandSlug, post.id),
+    ],
   });
   render(
     <ApiProvider
@@ -306,8 +313,28 @@ function setup({
       <RouterProvider router={router} />
     </ApiProvider>,
   );
-  return { api, user: userEvent.setup() };
+  return { api, post, router, user: userEvent.setup() };
 }
+
+it('links back to the post stage the editor was opened from', async () => {
+  const { post, user, router } = setup({ editor: true, from: 'approval' });
+  await screen.findByRole('heading', { level: 1, name: post.name });
+  const back = screen.getByRole('link', { name: 'Back to post' });
+  expect(back).toHaveAttribute('href', postPath(brandSlug, post.id, 'approval'));
+  await user.click(back);
+  await waitFor(() => {
+    expect(router.state.location.pathname).toBe(postPath(brandSlug, post.id));
+  });
+  expect(router.state.location.search).toBe('?stage=approval');
+});
+
+it('links back to the canvas stage by default', async () => {
+  const { post } = setup({ editor: true });
+  expect(await screen.findByRole('link', { name: 'Back to post' })).toHaveAttribute(
+    'href',
+    postPath(brandSlug, post.id, 'canvas'),
+  );
+});
 
 it('creates a visual after caption approval, polls through a stage, cancels and retries', async () => {
   const { api, user } = setup();

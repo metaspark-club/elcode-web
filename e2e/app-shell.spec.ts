@@ -32,7 +32,6 @@ const screens = [
   ['Asset library', '/b/el-os/asset-library'],
   ['Intelligence', '/b/el-os/intelligence'],
   ['Content studio', '/b/el-os/content-studio'],
-  ['Canvas', '/b/el-os/canvas'],
   ['Approved library', '/b/el-os/approved-library'],
   ['Settings', '/b/el-os/settings'],
 ] as const;
@@ -447,7 +446,7 @@ test('loads all eight bundled font faces without external requests or console er
   for (const { url, status } of fontResponses) {
     expect(status).toBe(200);
     expect(new URL(url).pathname).toMatch(
-      /^\/assets\/(?:bricolage-grotesque|dm-sans)-[0-3]-[\w-]+\.ttf$/,
+      /^\/assets\/(?:bricolage-grotesque|dm-sans)-[0-3]-[\w-]+\.woff2$/,
     );
   }
   expect(errors).toEqual([]);

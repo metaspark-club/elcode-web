@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { useStrategyQuestions, useStrategyVersion } from '../../api/strategy';
 import { useCurrentBrand } from '../../app/CurrentBrand';
-import { NotFound } from '../../app/ScreenPlaceholder';
+import { NotFound } from '../../app/NotFound';
 import { brandPath, strategyPath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';

@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { isRevisionConflict } from '../../api/captions';
 import { ApiRequestError } from '../../api/client';
@@ -20,8 +20,8 @@ import {
 import { usePost, type Post } from '../../api/posts';
 import { useStrategyAnswers } from '../../api/strategy';
 import { useCurrentBrand } from '../../app/CurrentBrand';
-import { postCaptionPath, postPath } from '../../app/routes';
-import { NotFound } from '../../app/ScreenPlaceholder';
+import { parseDesignEditorOrigin, postPath } from '../../app/routes';
+import { NotFound } from '../../app/NotFound';
 import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
 import { useFocusAfterClose } from '../../components/Dialog/useFocusAfterClose';
@@ -92,7 +92,9 @@ export function DesignEditor() {
   const target = { brandId: brand.id, postId };
   const post = usePost(client, brand.id, postId);
   const draft = useDesign(client, target, true);
-  const back = postPath(brand.slug, postId);
+  const [search] = useSearchParams();
+  // Back to the stage the editor was opened from: the canvas, or final approval.
+  const back = postPath(brand.slug, postId, parseDesignEditorOrigin(search.get('from')));
   if (post.error?.status === 404 || post.error?.status === 400 || draft.data === null)
     return <NotFound />;
   if (!post.data || !draft.data) {
@@ -644,7 +646,7 @@ function EditorSession({
                 editable={editable}
                 textReady={!resources.fontsPending}
                 editingText={textChanged ? text.layer.id : undefined}
-                captionPath={postCaptionPath(brand.slug, target.postId)}
+                captionPath={postPath(brand.slug, target.postId, 'caption')}
                 commitText={() => {
                   closeText(true);
                 }}

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { ApiProvider, createQueryClient } from '../../api/ApiProvider';
 import { createApiClient } from '../../api/client';
 import {
@@ -10,11 +10,14 @@ import {
   type FinalApprovalReview,
 } from '../../api/finalApproval';
 import { appRoutes } from '../../app/router';
-import { postDesignPath, postPath } from '../../app/routes';
+import { postDesignPath, postPath, type PostStage } from '../../app/routes';
 import { testPost, testVersion } from '../../test/contentFixtures';
 import { fakeContentApi } from '../../test/fakeContentApi';
 import { createImageLayer, type DesignDocument } from '../canvas/model';
 import { testDocument } from '../canvas/testDocument';
+import { preloadPostRoutes } from '../../test/lazyRoutes';
+
+beforeAll(preloadPostRoutes);
 
 const caption = {
   revision_id: '019a9000-0000-7000-8000-000000000123',
@@ -70,7 +73,12 @@ function cleanVersion(): DesignDocument {
   return document;
 }
 
-function setup(initial: FinalApprovalReview = review, hasDesign = true, frozen = cleanVersion()) {
+function setup(
+  initial: FinalApprovalReview = review,
+  hasDesign = true,
+  frozen = cleanVersion(),
+  stage: PostStage = 'brief',
+) {
   const post = { ...testPost(), state: 'design_editing' as const };
   const slug = 'el-os';
   const content = fakeContentApi([testVersion(1)], [post]);
@@ -142,7 +150,9 @@ function setup(initial: FinalApprovalReview = review, hasDesign = true, frozen =
     }
     return content.fetch(input);
   };
-  const router = createMemoryRouter(appRoutes, { initialEntries: [postPath(slug, post.id)] });
+  const router = createMemoryRouter(appRoutes, {
+    initialEntries: [postPath(slug, post.id, stage)],
+  });
   render(
     <ApiProvider client={createApiClient('http://api.test', fetch)} queryClient={queryClient}>
       <RouterProvider router={router} />
@@ -152,7 +162,7 @@ function setup(initial: FinalApprovalReview = review, hasDesign = true, frozen =
     queryClient.invalidateQueries({
       queryKey: finalApprovalKey({ brandId: post.brand_id, postId: post.id }),
     });
-  return { api, post, slug, refresh, user: userEvent.setup() };
+  return { api, post, slug, refresh, router, user: userEvent.setup() };
 }
 
 function conflict(code: string, message: string) {
@@ -266,7 +276,7 @@ it('explains blockers and directs the reviewer to the editor, caption review, fa
   expect(await stage.findByText('Save the latest design changes as a new version.')).toBeVisible();
   expect(await stage.findByRole('link', { name: 'Open editor' })).toHaveAttribute(
     'href',
-    postDesignPath(slug, post.id),
+    postDesignPath(slug, post.id, 'approval'),
   );
   expect(stage.getByRole('link', { name: 'Review facts' })).toHaveAttribute(
     'href',
@@ -390,4 +400,28 @@ it('reports that a later change cancelled approval when the download is refused'
   ).toBeVisible();
   expect(stage.queryByRole('button', { name: 'Download PNG' })).not.toBeInTheDocument();
   expect(stage.getByRole('button', { name: 'Approve post' })).toBeDisabled();
+});
+
+it('keeps the post stage in the URL, so Back and reload return to it', async () => {
+  const { router, user } = setup();
+  await openApproval(user);
+  expect(router.state.location.search).toBe('?stage=approval');
+  await user.click(screen.getByRole('button', { name: 'Editable canvas' }));
+  expect(router.state.location.search).toBe('?stage=canvas');
+  await act(() => router.navigate(-1));
+  expect(
+    screen.getByRole('button', { name: 'Final approval', current: 'step' }),
+  ).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Final approval' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Content brief' }));
+  expect(router.state.location.search).toBe('');
+});
+
+it.each([
+  ['approval', 'Final approval'],
+  ['canvas', 'Editable canvas'],
+  ['caption', 'Caption review'],
+] as const)('opens the %s stage from a link', async (stage, label) => {
+  setup(review, true, cleanVersion(), stage);
+  expect(await screen.findByRole('button', { name: label, current: 'step' })).toBeInTheDocument();
 });

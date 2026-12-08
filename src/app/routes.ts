@@ -8,14 +8,41 @@ export function brandPath(slug: string, screenPath: string = dashboardPath): str
   return `/b/${encodeURIComponent(slug)}${screenPath === dashboardPath ? '' : screenPath}`;
 }
 export const contentStudioPath = '/content-studio';
-export function postPath(slug: string, postId: string): string {
+
+/** The post page's stages, in order, as they appear in `?stage=`. */
+export const postStages = ['brief', 'caption', 'canvas', 'approval'] as const;
+export type PostStage = (typeof postStages)[number];
+/** The post stages the design editor can be opened from, and returns to. */
+export type DesignEditorOrigin = Extract<PostStage, 'canvas' | 'approval'>;
+
+/** Reads `?stage=`; a missing or unknown value opens the brief. */
+export function parsePostStage(value: string | null): PostStage {
+  return postStages.find((stage) => stage === value) ?? 'brief';
+}
+
+function postBasePath(slug: string, postId: string): string {
   return `${brandPath(slug, contentStudioPath)}/posts/${encodeURIComponent(postId)}`;
 }
-export function postDesignPath(slug: string, postId: string): string {
-  return `${postPath(slug, postId)}/design`;
+
+/** A post page, at its brief unless another stage is given. */
+export function postPath(slug: string, postId: string, stage: PostStage = 'brief'): string {
+  const base = postBasePath(slug, postId);
+  return stage === 'brief' ? base : `${base}?${new URLSearchParams({ stage }).toString()}`;
 }
-export function postCaptionPath(slug: string, postId: string): string {
-  return `${postPath(slug, postId)}?stage=caption`;
+
+/** The design editor; `from` is the post stage its *Back to post* link returns to. */
+export function postDesignPath(
+  slug: string,
+  postId: string,
+  from: DesignEditorOrigin = 'canvas',
+): string {
+  const path = `${postBasePath(slug, postId)}/design`;
+  return from === 'canvas' ? path : `${path}?${new URLSearchParams({ from }).toString()}`;
+}
+
+/** Reads the design editor's `?from=`; anything else returns to the canvas stage. */
+export function parseDesignEditorOrigin(value: string | null): DesignEditorOrigin {
+  return value === 'approval' ? 'approval' : 'canvas';
 }
 export const strategyPath = '/brand-strategy';
 export function strategySectionPath(slug: string, sectionId: string): string {
@@ -58,8 +85,6 @@ interface Screen {
   path: string;
   title: string;
   icon: IconName;
-  emptyTitle: string;
-  description: string;
 }
 
 export const screens = [
@@ -68,68 +93,44 @@ export const screens = [
     path: dashboardPath,
     title: 'Dashboard',
     icon: 'home',
-    emptyTitle: 'No work to resume yet',
-    description: 'In a later release, you’ll be able to resume work and see what to do next.',
   },
   {
     group: 'Workspace',
     path: strategyPath,
     title: 'Brand strategy',
     icon: 'strategy',
-    emptyTitle: 'No strategy package yet',
-    description:
-      'In a later release, you’ll be able to build, review and publish your brand strategy here.',
   },
   {
     group: 'Workspace',
     path: assetLibraryPath,
     title: 'Asset library',
     icon: 'assets',
-    emptyTitle: 'No files yet',
-    description: 'Organize your brand’s files and notes, and keep track of earlier versions.',
   },
   {
     group: 'Workspace',
     path: intelligencePath,
     title: 'Intelligence',
     icon: 'spark',
-    emptyTitle: 'No evidence to review yet',
-    description:
-      'In a later release, you’ll be able to review evidence, facts and file usage rights here.',
   },
   {
     group: 'Create',
     path: contentStudioPath,
     title: 'Content studio',
     icon: 'studio',
-    emptyTitle: 'No posts yet',
-    description: 'Brief a post from a published strategy version, then review its captions.',
-  },
-  {
-    group: 'Create',
-    path: '/canvas',
-    title: 'Canvas',
-    icon: 'canvas',
-    emptyTitle: 'No design to edit yet',
-    description:
-      'In a later release, you’ll be able to edit layers, preview and save your design here.',
   },
   {
     group: 'Create',
     path: approvedLibraryPath,
     title: 'Approved library',
     icon: 'library',
-    emptyTitle: 'No approved posts yet',
-    description:
-      'Finished posts, kept apart from source files. Search, preview, download the PNG or start a new draft.',
   },
   {
     group: 'Preferences',
     path: settingsPath,
     title: 'Settings',
     icon: 'settings',
-    emptyTitle: 'Settings are coming later',
-    description:
-      'Workspace defaults for every brand: the time zone and the default customer action.',
   },
 ] as const satisfies readonly Screen[];
+
+/** The path of one of the sidebar's screens. */
+export type ScreenPath = (typeof screens)[number]['path'];

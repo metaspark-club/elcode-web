@@ -145,7 +145,7 @@ export function FinalApproval({
 
   const openEditor =
     hasDesign || candidate ? (
-      <Link to={postDesignPath(brand.slug, post.id)}>Open editor</Link>
+      <Link to={postDesignPath(brand.slug, post.id, 'approval')}>Open editor</Link>
     ) : openCanvas ? (
       <Button onClick={openCanvas}>Go to editable canvas</Button>
     ) : null;

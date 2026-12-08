@@ -7,8 +7,12 @@ import { createApiClient } from '../../api/client';
 import type { Post } from '../../api/posts';
 import type { StrategyVersion } from '../../api/strategy';
 import { appRoutes } from '../../app/router';
+import { postPath } from '../../app/routes';
 import { pillarRow, testPost, testVersion } from '../../test/contentFixtures';
 import { fakeContentApi } from '../../test/fakeContentApi';
+import { preloadPostRoutes } from '../../test/lazyRoutes';
+
+beforeAll(preloadPostRoutes);
 
 // Chromium covers real Escape, modal focus and the top layer in e2e/content.spec.ts.
 beforeAll(() => {
@@ -333,6 +337,24 @@ it('shows loading, then an error with a retry', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Server down');
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(await screen.findByRole('list', { name: 'Posts' })).toHaveTextContent('Spring trial');
+});
+
+it('opens the brief when a link names the canvas of a draft without a design', async () => {
+  const post = testPost();
+  const { router, user } = setup([testVersion(1)], [post], postPath('el-os', post.id, 'canvas'));
+  const brief = await screen.findByRole('button', { name: 'Content brief', current: 'step' });
+  expect(screen.getByRole('button', { name: 'Editable canvas' })).toBeDisabled();
+  // Choosing the brief clears the canvas link from the address.
+  await user.click(brief);
+  expect(router.state.location.search).toBe('');
+});
+
+it('opens the brief for an unknown stage', async () => {
+  const post = testPost();
+  setup([testVersion(1)], [post], `${postPath('el-os', post.id)}?stage=captions`);
+  expect(
+    await screen.findByRole('button', { name: 'Content brief', current: 'step' }),
+  ).toBeInTheDocument();
 });
 
 it('shows not found for an unknown post', async () => {

@@ -8,6 +8,9 @@ import { createApiClient } from '../../api/client';
 import { appRoutes } from '../../app/router';
 import { testFact, testPost, testVersion } from '../../test/contentFixtures';
 import { fakeContentApi } from '../../test/fakeContentApi';
+import { preloadPostRoutes } from '../../test/lazyRoutes';
+
+beforeAll(preloadPostRoutes);
 
 beforeAll(() => {
   Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
@@ -510,8 +513,8 @@ it('keeps following a caption run through failed refreshes, and keeps the text e
       generation: { ...previousRun(api), state: 'running', result: null },
     });
     const advance = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
-    await advance(50);
-    fireEvent.click(screen.getByRole('button', { name: 'Caption review' }));
+    // The post page is a lazy route: wait for its code before clicking.
+    fireEvent.click(await vi.waitFor(() => screen.getByRole('button', { name: 'Caption review' })));
     await advance(50);
     expect(screen.getByText(/This can take a few minutes/)).toBeInTheDocument();
     api.failCaptionReads = 3;

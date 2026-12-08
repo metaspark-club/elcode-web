@@ -1,24 +1,8 @@
-import { EmptyState } from '../components/EmptyState/EmptyState';
 import { PageHeader } from '../components/PageHeader/PageHeader';
 import { ButtonLink } from './ButtonLink';
 import { brandPath, dashboardPath, notFoundTitle } from './routes';
 import { useCurrentBrand } from './CurrentBrand';
 import { StandalonePage } from './StandalonePage';
-
-interface ScreenPlaceholderProps {
-  title: string;
-  emptyTitle: string;
-  description: string;
-}
-
-export function ScreenPlaceholder({ title, emptyTitle, description }: ScreenPlaceholderProps) {
-  return (
-    <>
-      <PageHeader title={title} />
-      <EmptyState title={emptyTitle}>{description}</EmptyState>
-    </>
-  );
-}
 
 export function NotFound() {
   const brand = useCurrentBrand();
