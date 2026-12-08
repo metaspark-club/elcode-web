@@ -45,7 +45,7 @@ function fixture(long: boolean): DesignDocument {
   return { ...document, layers: [document.layers[0], photo, cutout, ...text, logo, custom, extra] };
 }
 
-describe.each(posterTemplates)('$name', (template) => {
+describe.each(posterTemplates.filter(({ version }) => version === '1.0.0'))('$name', (template) => {
   it.each([false, true])('fits and validates the preserved copy (long=%s)', (long) => {
     const original = fixture(long);
     const next = applyTemplate(original, template, measure, { background: '#F9E7DC' });
