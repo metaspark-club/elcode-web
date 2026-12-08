@@ -244,6 +244,7 @@ describe('DesignScene', () => {
     expect(text).toHaveAttribute('font-family', '"DM Sans"');
     expect(text).toHaveAttribute('font-weight', '700');
     expect(text).toHaveAttribute('font-style', 'italic');
+    expect(text?.getAttribute('style')).toContain('font-synthesis: style');
     expect(text).toHaveAttribute('letter-spacing', '2');
     expect(text).toHaveAttribute('xml:space', 'preserve');
     expect(text).toHaveStyle({ whiteSpace: 'pre' });
