@@ -4,7 +4,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import openapiTS, { astToString, COMMENT_HEADER } from 'openapi-typescript';
+import { generateApiSchema } from './generate-api-schema.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const source = resolve(
@@ -17,5 +17,5 @@ if (!existsSync(source)) {
   );
 }
 const output = resolve(root, 'src/api/schema.gen.ts');
-writeFileSync(output, COMMENT_HEADER + astToString(await openapiTS(pathToFileURL(source))));
+writeFileSync(output, await generateApiSchema(pathToFileURL(source)));
 console.log(`Wrote ${output} from ${source}`);

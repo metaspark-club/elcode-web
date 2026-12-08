@@ -85,6 +85,10 @@ function renderShell(path = '/b/el-os') {
             return Promise.resolve(Response.json({ files: [] }));
           if (input instanceof Request && input.url.endsWith('/posts'))
             return Promise.resolve(Response.json({ posts: [] }));
+          if (input instanceof Request && input.url.endsWith('/library'))
+            return Promise.resolve(
+              Response.json({ items: [], total: 0, tags: [], next_cursor: null }),
+            );
           if (input instanceof Request && input.url.endsWith('/strategy/versions'))
             return Promise.resolve(Response.json({ versions: [] }));
           throw new Error('Unexpected API request');
@@ -114,7 +118,10 @@ it('defines eight ordered destinations with unique paths', () => {
 it.each(expectedScreens)('renders the %s destination %s at %s', async (_group, title, path) => {
   renderShell(brandPath('el-os', path));
   const main = within(screen.getByRole('main'));
-  const heading = main.getByRole('heading', { level: 1, name: title });
+  const heading = main.getByRole('heading', {
+    level: 1,
+    name: path === '/approved-library' ? 'Approved. Ready to go.' : title,
+  });
   expect(heading).toHaveAttribute('tabindex', '-1');
   expect(heading).not.toHaveFocus();
   const emptyTitle = screens.find((screen) => screen.path === path)?.emptyTitle;
@@ -137,6 +144,8 @@ it.each(expectedScreens)('renders the %s destination %s at %s', async (_group, t
     expect(
       await main.findByRole('heading', { name: 'Publish a strategy version first' }),
     ).toBeInTheDocument();
+  } else if (path === '/approved-library') {
+    expect(await main.findByRole('region', { name: 'No approved posts yet' })).toBeInTheDocument();
   } else if (path === '/settings') {
     expect(await main.findByRole('heading', { name: 'Workspace defaults' })).toBeInTheDocument();
     expect(main.getByRole('heading', { name: 'System check' })).toBeInTheDocument();

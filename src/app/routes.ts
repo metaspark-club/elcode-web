@@ -8,6 +8,7 @@ export function brandPath(slug: string, screenPath: string = dashboardPath): str
   return `/b/${encodeURIComponent(slug)}${screenPath === dashboardPath ? '' : screenPath}`;
 }
 export const contentStudioPath = '/content-studio';
+export const approvedLibraryPath = '/approved-library';
 export function postPath(slug: string, postId: string): string {
   return `${brandPath(slug, contentStudioPath)}/posts/${encodeURIComponent(postId)}`;
 }
@@ -115,12 +116,11 @@ export const screens = [
   },
   {
     group: 'Create',
-    path: '/approved-library',
+    path: approvedLibraryPath,
     title: 'Approved library',
     icon: 'library',
     emptyTitle: 'No approved posts yet',
-    description:
-      'In a later release, finished posts will be available here to search, preview and download.',
+    description: 'Search, preview and download finished posts.',
   },
   {
     group: 'Preferences',
