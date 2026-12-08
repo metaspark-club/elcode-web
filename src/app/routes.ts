@@ -32,6 +32,7 @@ export function assetLibraryFilePath(slug: string, fileId: string, archived: boo
   return `${brandPath(slug, assetLibraryPath)}?${params.toString()}`;
 }
 export const intelligencePath = '/intelligence';
+export const approvedLibraryPath = '/approved-library';
 
 /** Intelligence → Evidence & facts, where facts are added, confirmed and restored. */
 export function factsLedgerPath(slug: string): string {
@@ -115,12 +116,12 @@ export const screens = [
   },
   {
     group: 'Create',
-    path: '/approved-library',
+    path: approvedLibraryPath,
     title: 'Approved library',
     icon: 'library',
     emptyTitle: 'No approved posts yet',
     description:
-      'In a later release, finished posts will be available here to search, preview and download.',
+      'Finished posts, kept apart from source files. Search, preview, download the PNG or start a new draft.',
   },
   {
     group: 'Preferences',

@@ -87,6 +87,10 @@ function renderShell(path = '/b/el-os') {
             return Promise.resolve(Response.json({ posts: [] }));
           if (input instanceof Request && input.url.endsWith('/strategy/versions'))
             return Promise.resolve(Response.json({ versions: [] }));
+          if (input instanceof Request && new URL(input.url).pathname.endsWith('/library'))
+            return Promise.resolve(
+              Response.json({ items: [], total: 0, tags: [], next_cursor: null }),
+            );
           throw new Error('Unexpected API request');
         })}
       >
@@ -137,6 +141,9 @@ it.each(expectedScreens)('renders the %s destination %s at %s', async (_group, t
     expect(
       await main.findByRole('heading', { name: 'Publish a strategy version first' }),
     ).toBeInTheDocument();
+  } else if (path === '/approved-library') {
+    expect(await main.findByRole('heading', { name: 'No approved posts yet' })).toBeInTheDocument();
+    expect(main.getByRole('link', { name: 'Open Content studio' })).toBeInTheDocument();
   } else if (path === '/settings') {
     expect(await main.findByRole('heading', { name: 'Workspace defaults' })).toBeInTheDocument();
     expect(main.getByRole('heading', { name: 'System check' })).toBeInTheDocument();

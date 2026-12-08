@@ -3,6 +3,7 @@ import { AppShell } from './AppShell';
 import { BrandsHome } from './BrandsHome';
 import { BrandScope } from './BrandScope';
 import {
+  approvedLibraryPath,
   assetLibraryPath,
   brandRoutePath,
   contentStudioPath,
@@ -22,6 +23,7 @@ import { AssetLibrary } from '../features/assets/AssetLibrary';
 import { Dashboard } from '../features/knowledge/Dashboard';
 import { PostList } from '../features/content/PostList';
 import { PostPage } from '../features/content/PostPage';
+import { ApprovedLibrary } from '../features/library/ApprovedLibrary';
 
 export const appRoutes: RouteObject[] = [
   { path: '/', element: <BrandsHome /> },
@@ -54,6 +56,8 @@ export const appRoutes: RouteObject[] = [
                   <IntelligenceScreen />
                 ) : path === contentStudioPath ? (
                   <PostList />
+                ) : path === approvedLibraryPath ? (
+                  <ApprovedLibrary />
                 ) : path === settingsPath ? (
                   <SettingsScreen title={title} />
                 ) : (
