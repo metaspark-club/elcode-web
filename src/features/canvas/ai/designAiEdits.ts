@@ -44,7 +44,7 @@ export function isOutOfDate(
   if (run.kind === 'background')
     return !equalValues(getBackground(saved.document), getBackground(document));
   const layerId =
-    run.kind === 'rewrite'
+    run.kind === 'rewrite' || run.kind === 'remove_background'
       ? run.result?.layer_id
       : (run.result?.patch?.layer_id ?? run.result?.routing.layer_id);
   return (

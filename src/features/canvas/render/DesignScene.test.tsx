@@ -199,7 +199,7 @@ describe('DesignScene', () => {
         expect(viewport).toHaveAttribute(name, value);
       }
       expect(viewport).toHaveAttribute('viewBox', '100 20 200 160');
-      expect(viewport?.querySelector('image')).toHaveAttribute('href', '/photo.png');
+      expect(viewport?.querySelector(':scope > image')).toHaveAttribute('href', '/photo.png');
       expect(viewport?.parentElement).toHaveAttribute(
         'transform',
         'translate(220 140) scale(-1 -1)',
@@ -208,7 +208,8 @@ describe('DesignScene', () => {
       const mask = layer.querySelector('mask');
       expect(mask).toHaveStyle({ maskType: 'alpha' });
       expect(mask?.querySelector('image')).toHaveAttribute('href', '/mask.png');
-      expect(layer.querySelector('g[mask]')).toHaveAttribute('mask', `url(#${mask?.id ?? ''})`);
+      expect(mask?.closest('svg')).toBe(layer.querySelector('svg'));
+      expect(layer.querySelector('image[mask]')).toHaveAttribute('mask', `url(#${mask?.id ?? ''})`);
     },
   );
 

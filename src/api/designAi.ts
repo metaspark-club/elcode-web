@@ -10,6 +10,7 @@ export type DesignAiRun = NonNullable<LatestDesignAi['run']>;
 export type DesignAiEdit =
   | { kind: 'comment'; comment: string }
   | { kind: 'background'; instruction: string }
+  | { kind: 'remove_background'; layer_id: string }
   | { kind: 'rewrite'; layer_id: string; comment: string };
 
 export function useDesignAi(client: ApiClient, path: DesignTarget) {
@@ -53,6 +54,13 @@ export function useDesignAi(client: ApiClient, path: DesignTarget) {
             client.POST('/brands/{brandId}/posts/{postId}/design/ai/rewrite', {
               params,
               body: { draft_revision, layer_id: edit.layer_id, comment: edit.comment },
+            }),
+          );
+        case 'remove_background':
+          return unwrap(
+            client.POST('/brands/{brandId}/posts/{postId}/design/ai/remove-background', {
+              params,
+              body: { draft_revision, layer_id: edit.layer_id },
             }),
           );
       }

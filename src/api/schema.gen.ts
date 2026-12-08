@@ -1060,6 +1060,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/posts/{postId}/design/ai/remove-background": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate a cut-out mask for a saved design photo layer
+         * @description The layer must reference a stored brand photo eligible for posts. Returns 409 for an outdated draft, a caption that requires approval, or an active AI design request. Apply the completed run’s mask_asset_id to the layer using the draft endpoint.
+         */
+        post: operations["removeDesignPhotoBackground"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/posts/{postId}/design/ai/latest": {
         parameters: {
             query?: never;
@@ -1069,7 +1089,7 @@ export interface paths {
         };
         /**
          * Read the latest AI design edit run
-         * @description A result can be stale if the draft or approved caption has changed since the request.
+         * @description A result can be stale if the draft or approved caption has changed since the request, or if a cut-out’s source photo has changed or is no longer eligible for posts.
          */
         get: operations["getLatestDesignAiRun"];
         put?: never;
@@ -1665,6 +1685,10 @@ export interface components {
                 result: components["schemas"]["api-design-ai-run"]["$defs"]["background"] | null;
             } | {
                 /** @constant */
+                kind: "remove_background";
+                result: components["schemas"]["api-design-ai-run"]["$defs"]["removeBackground"] | null;
+            } | {
+                /** @constant */
                 kind: "rewrite";
                 result: components["schemas"]["api-design-ai-run"]["$defs"]["rewrite"] | null;
             })) | null;
@@ -1684,6 +1708,11 @@ export interface components {
                     asset_ids: components["schemas"]["content-asset-id"][];
                     warnings: components["schemas"]["content-warning"][];
                     needs_input: components["schemas"]["content-needs-input-item"][];
+                };
+                removeBackground: {
+                    layer_id: components["schemas"]["content-id"];
+                    mask_asset_id: components["schemas"]["content-asset-id"];
+                    warnings: components["schemas"]["content-warning"][];
                 };
                 rewrite: {
                     layer_id: components["schemas"]["content-id"];
@@ -4156,7 +4185,7 @@ export interface components {
          * @description The AI operations the API may request. Each type has an input and an output schema named after it, for example system.echo uses system-echo-input.json and system-echo-output.json.
          * @enum {string}
          */
-        "operation-type": "system.echo" | "content.generate_captions" | "content.rewrite_caption_field" | "content.clarify" | "content.generate_visual_draft" | "content.regenerate_background" | "content.interpret_feedback" | "ingestion.parse_document" | "ingestion.screen_passages" | "ingestion.classify_source" | "ingestion.extract_evidence" | "ingestion.describe_photo" | "ingestion.embed_texts" | "ingestion.detect_conflicts" | "ingestion.generate_questions" | "ingestion.analyse_answers" | "ingestion.suggest_answers";
+        "operation-type": "system.echo" | "content.generate_captions" | "content.rewrite_caption_field" | "content.clarify" | "content.generate_visual_draft" | "content.regenerate_background" | "content.remove_background" | "content.interpret_feedback" | "ingestion.parse_document" | "ingestion.screen_passages" | "ingestion.classify_source" | "ingestion.extract_evidence" | "ingestion.describe_photo" | "ingestion.embed_texts" | "ingestion.detect_conflicts" | "ingestion.generate_questions" | "ingestion.analyse_answers" | "ingestion.suggest_answers";
         /**
          * Provenance
          * @description What produced a result. Stored with every proposal. prompt_version and model summarise the run; calls lists every model call, so a multi-step pipeline can be reproduced and debugged.
@@ -10547,6 +10576,109 @@ export interface operations {
                 "application/json": {
                     draft_revision: number;
                     comment: string;
+                    layer_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-design-ai-run"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["api-error"];
+                };
+            };
+        };
+    };
+    removeDesignPhotoBackground: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID: 1–128 ASCII letters, digits, underscores or hyphens. Invalid or absent request headers are replaced with a UUID. Every response echoes the accepted or generated ID. */
+                "X-Request-Id"?: string;
+            };
+            path: {
+                /** @description Brand workspace UUID. */
+                brandId: string;
+                /** @description Post UUID. */
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    draft_revision: number;
                     layer_id: string;
                 };
             };

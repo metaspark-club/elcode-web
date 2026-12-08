@@ -643,7 +643,7 @@ function EditorSession({
           onOpenText={openText}
           onDelete={deleteSelection}
           aiPanel={
-            allowed && desktop ? (
+            allowed ? (
               <AskAiPanel
                 target={target}
                 draft={draft}
@@ -651,6 +651,7 @@ function EditorSession({
                 store={store}
                 autosave={autosave}
                 selected={selected}
+                desktop={desktop}
                 editable={editable}
                 textReady={!resources.fontsPending}
                 editingText={textChanged ? text.layer.id : undefined}
