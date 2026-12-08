@@ -15,6 +15,12 @@ test.beforeEach(async ({ page }) => {
   await page.route('http://localhost:3000/brands/*/review-queue/files', (route) =>
     route.fulfill({ json: { files: [] }, headers: { 'access-control-allow-origin': '*' } }),
   );
+  await page.route('http://localhost:3000/brands/*/library', (route) =>
+    route.fulfill({
+      json: { items: [], total: 0, tags: [], next_cursor: null },
+      headers: { 'access-control-allow-origin': '*' },
+    }),
+  );
 });
 
 async function mockEmptyDashboard(page: Page) {
@@ -47,7 +53,11 @@ function menuButton(page: Page) {
 
 async function expectScreen(page: Page, title: string, path: string) {
   await expect(page).toHaveURL(new URL(path, page.url()).href);
-  const heading = page.getByRole('heading', { level: 1, name: title, exact: true });
+  const heading = page.getByRole('heading', {
+    level: 1,
+    name: title === 'Approved library' ? 'Approved. Ready to go.' : title,
+    exact: true,
+  });
   await expect(heading).toBeVisible();
   await expect(page).toHaveTitle(`${title} · Brandloom`);
   await expect(page.getByRole('banner').getByText(title, { exact: true })).toBeVisible();

@@ -141,6 +141,14 @@ export function uploadError(error: unknown) {
   return error instanceof Error ? error.message : 'Couldn’t save the file. Try again.';
 }
 
+export function downloadStorageFile(url: string, fileName: string) {
+  const link = document.createElement('a');
+  link.href = storageUrl(url);
+  link.download = fileName;
+  link.referrerPolicy = 'no-referrer';
+  link.click();
+}
+
 export function assetDate(date: string, timeZone: string) {
   return new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone }).format(new Date(date));
 }
