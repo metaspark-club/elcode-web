@@ -6,7 +6,7 @@ import { ApiProvider } from '../../api/ApiProvider';
 import { createApiClient } from '../../api/client';
 import type { SourceFile } from '../../api/assets';
 import type { StrategyAnswer, StrategyCatalog } from '../../api/strategy';
-import { testBrand, testQuestion } from '../strategy/testCatalog';
+import { testBrand, testQuestion } from '../../test/testCatalog';
 import { IdentitySummary } from './IdentitySummary';
 
 const catalog: StrategyCatalog = {

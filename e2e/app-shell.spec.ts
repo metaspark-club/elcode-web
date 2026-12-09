@@ -362,7 +362,7 @@ test('captures the mobile dashboard and tests closing the drawer by backdrop, bu
   await expect(menu).toHaveCSS('height', '44px');
   await expect(create).toHaveCSS('white-space', 'nowrap');
   await expect(create).toHaveCSS('min-height', '42px');
-  await expect(create).toHaveCSS('font-size', '10px');
+  await expect(create).toHaveCSS('font-size', '12px');
   await expect(page.getByRole('banner').getByText('Workspace /')).toBeHidden();
   await expect(page.getByRole('main')).toHaveCSS('padding', '24px 16px 32px');
   await expect(page.getByRole('heading', { level: 1 })).toHaveCSS('font-size', '28px');

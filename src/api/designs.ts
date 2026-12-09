@@ -3,8 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { inProgress } from './captions';
 import { ApiRequestError, unwrap, type ApiClient } from './client';
 import { pollingOptions } from './polling';
-import { postQueryKey, type Post } from './posts';
+import { type Post } from './posts';
 import type { components, operations } from './schema.gen';
+import { queryKeys } from './queryKeys';
 
 type ApiDesignDraft = components['schemas']['api-design-draft'];
 export type DesignDraft = Omit<ApiDesignDraft, 'document'> & { document: DesignDocument };
@@ -15,14 +16,6 @@ export type GenerateVisual =
   operations['generateVisualDraft']['requestBody']['content']['application/json'];
 type SaveDesign = operations['saveDesignDraft']['requestBody']['content']['application/json'];
 export type DesignTarget = { brandId: string; postId: string };
-
-export function designKey({ brandId, postId }: DesignTarget) {
-  return [...postQueryKey(brandId, postId), 'design'] as const;
-}
-
-function generationKey(target: DesignTarget) {
-  return [...designKey(target), 'generation'] as const;
-}
 
 export function isDesignEditable(post: Post, draft?: DesignDraft | null, brand?: object) {
   // Honor a capability when an authenticated deployment supplies one.
@@ -60,7 +53,7 @@ async function canvasDraft(draft: ApiDesignDraft): Promise<DesignDraft> {
 
 export function useDesignVersion(client: ApiClient, target: DesignTarget, number?: number) {
   return useQuery({
-    queryKey: [...designKey(target), 'versions', number],
+    queryKey: [...queryKeys.design(target), 'versions', number],
     enabled: number !== undefined,
     staleTime: Infinity,
     queryFn: async ({ signal }) => {
@@ -101,7 +94,7 @@ export function isExportPending(render?: DesignRender) {
 
 export function useDesign(client: ApiClient, target: DesignTarget, followExports = false) {
   const cache = useQueryClient();
-  const queryKey = designKey(target);
+  const queryKey = queryKeys.design(target);
   return useQuery<DesignDraft | null, ApiRequestError>({
     queryKey,
     queryFn: ({ signal }) => getDesign(client, target, signal),
@@ -123,7 +116,7 @@ export function retryDesignRender(client: ApiClient, target: DesignTarget, numbe
 
 export function useDesignGeneration(client: ApiClient, path: DesignTarget, enabled = true) {
   const cache = useQueryClient();
-  const queryKey = generationKey(path);
+  const queryKey = queryKeys.designGeneration(path);
   return useQuery<DesignGeneration, ApiRequestError>({
     queryKey,
     enabled,
@@ -142,7 +135,7 @@ export function useDesignGeneration(client: ApiClient, path: DesignTarget, enabl
 
 export function useVisualAction(client: ApiClient, path: DesignTarget) {
   const cache = useQueryClient();
-  const queryKey = generationKey(path);
+  const queryKey = queryKeys.designGeneration(path);
   return useMutation<DesignGeneration, ApiRequestError, GenerateVisual | 'cancel'>({
     mutationFn: (body) =>
       body === 'cancel'
@@ -166,7 +159,7 @@ export function useVisualAction(client: ApiClient, path: DesignTarget) {
         void cache.invalidateQueries({ queryKey });
       if (error.code === 'CAPTION_NOT_APPROVED')
         void cache.invalidateQueries({
-          queryKey: postQueryKey(path.brandId, path.postId),
+          queryKey: queryKeys.post(path.brandId, path.postId),
           exact: true,
         });
     },

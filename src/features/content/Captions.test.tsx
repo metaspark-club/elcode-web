@@ -504,6 +504,23 @@ it('shows a rewrite that failed for missing input, and a refused apply', async (
   ).toBeInTheDocument();
 });
 
+it('shows the default sentence for a rewrite that failed with an empty reason', async () => {
+  const { api, post, user } = setup();
+  const current = withSavedCaption(api, post.id);
+  current.rewrite = {
+    id: 'rewrite-1',
+    operation_id: 'op',
+    state: 'failed',
+    caption_revision: 1,
+    field_role: 'hook',
+    current_text: 'Mornings feel better.',
+    failure: '',
+    result: null,
+  };
+  await user.click(await screen.findByRole('button', { name: 'Caption review' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('The rewrite failed.');
+});
+
 it('keeps following a caption run through failed refreshes, and keeps the text editable', async () => {
   vi.useFakeTimers();
   try {

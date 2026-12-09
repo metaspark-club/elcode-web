@@ -4,6 +4,7 @@ import { useApiClient } from '../../api/ApiProvider';
 import { getAssetDownload } from '../../api/assets';
 import { storageUrl } from './assetFiles';
 import styles from './Assets.module.css';
+import { queryKeys } from '../../api/queryKeys';
 
 const maxActiveLinks = 3;
 const waiting: (() => Promise<void>)[] = [];
@@ -51,7 +52,7 @@ export function PhotoPreview({
 }) {
   const client = useApiClient();
   const link = useQuery({
-    queryKey: ['asset-preview', brandId, fileId, revision],
+    queryKey: queryKeys.assetPreview(brandId, fileId, revision),
     queryFn: ({ signal }) =>
       queueLink<PreviewLink>(signal, async () => {
         const signed = await getAssetDownload(client, brandId, fileId, revision, signal);

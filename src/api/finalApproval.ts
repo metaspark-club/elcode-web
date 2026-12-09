@@ -2,20 +2,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { unwrap, type ApiClient, type ApiRequestError } from './client';
 import { isExportPending, type DesignTarget } from './designs';
 import { pollingOptions } from './polling';
-import { postQueryKey } from './posts';
 import type { components, operations } from './schema.gen';
+import { queryKeys } from './queryKeys';
 
 export type FinalApprovalReview = components['schemas']['api-final-approval'];
 export type ApproveFinalPost =
   operations['approveFinalPost']['requestBody']['content']['application/json'];
 
-export function finalApprovalKey({ brandId, postId }: DesignTarget) {
-  return [...postQueryKey(brandId, postId), 'final-approval'] as const;
-}
-
 export function useFinalApproval(client: ApiClient, path: DesignTarget) {
   const cache = useQueryClient();
-  const queryKey = finalApprovalKey(path);
+  const queryKey = queryKeys.finalApproval(path);
   return useQuery<FinalApprovalReview, ApiRequestError>({
     queryKey,
     queryFn: ({ signal }) =>

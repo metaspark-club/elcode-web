@@ -1,7 +1,7 @@
 import { createPath } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { useNextAction, type NextAction } from '../../api/knowledge';
-import { ButtonLink } from '../../app/ButtonLink';
+import { ButtonLink } from '../../components/Button/ButtonLink';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import {
   brandPath,

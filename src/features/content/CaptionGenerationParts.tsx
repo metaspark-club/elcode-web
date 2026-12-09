@@ -61,7 +61,7 @@ export function ReplaceEditsDialog({
 }) {
   const generate = replacement.kind === 'generate';
   return (
-    <Dialog open title="Discard unsaved caption edits?" onClose={onKeep}>
+    <Dialog title="Discard unsaved caption edits?" onClose={onKeep}>
       <p>
         {generate
           ? 'Writing new options will discard your unsaved caption edits.'

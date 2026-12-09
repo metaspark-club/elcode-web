@@ -7,7 +7,6 @@ import {
   useCaptionEdit,
   type PostCaptions,
 } from '../../api/captions';
-import { factsKey } from '../../api/facts';
 import type { Post } from '../../api/posts';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { Button } from '../../components/Button/Button';
@@ -17,6 +16,7 @@ import { CaptionRewritePanel } from './CaptionRewrite';
 import { captionLimit } from './captionText';
 import { KeptFacts } from './KeptFacts';
 import styles from './Content.module.css';
+import { queryKeys } from '../../api/queryKeys';
 
 /** The current caption: its text, saving, approval, the facts it keeps and rewriting a part. */
 export function CaptionEditor({
@@ -74,7 +74,7 @@ export function CaptionEditor({
         onSuccess: draft.discard,
         onError: (error) => {
           if (error.code === 'CLAIM_NOT_ELIGIBLE')
-            void cache.invalidateQueries({ queryKey: factsKey(brand.id) });
+            void cache.invalidateQueries({ queryKey: queryKeys.facts(brand.id) });
         },
       },
     );

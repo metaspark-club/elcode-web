@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { unwrap, type ApiClient } from './client';
 import type { components, operations } from './schema.gen';
+import { queryKeys } from './queryKeys';
 
 export type SourceFile = components['schemas']['api-source-file'];
 export type SourceRevision = components['schemas']['api-source-revision'];
@@ -10,11 +11,9 @@ type CreateRevision =
   operations['createSourceRevision']['requestBody']['content']['application/json'];
 type CreateNote = operations['createSourceNote']['requestBody']['content']['application/json'];
 
-export const assetsKey = (brandId: string) => ['brands', brandId, 'files'] as const;
-
 export function useAssets(client: ApiClient, brandId: string, archived: boolean, enabled: boolean) {
   return useQuery({
-    queryKey: [...assetsKey(brandId), { archived }],
+    queryKey: [...queryKeys.assets(brandId), { archived }],
     enabled,
     queryFn: async ({ signal }) => {
       const list = await unwrap(
@@ -39,7 +38,7 @@ export function getAsset(client: ApiClient, brandId: string, fileId: string, sig
 
 export function useAsset(client: ApiClient, brandId: string, fileId: string, enabled = true) {
   return useQuery({
-    queryKey: [...assetsKey(brandId), fileId],
+    queryKey: [...queryKeys.assets(brandId), fileId],
     enabled,
     queryFn: ({ signal }) => getAsset(client, brandId, fileId, signal),
   });
@@ -52,7 +51,7 @@ export function usePhotoDescription(
   version: number,
 ) {
   return useQuery({
-    queryKey: [...assetsKey(brandId), fileId, 'photo-description', version],
+    queryKey: [...queryKeys.assets(brandId), fileId, 'photo-description', version],
     queryFn: async ({ signal }) =>
       (
         await unwrap(

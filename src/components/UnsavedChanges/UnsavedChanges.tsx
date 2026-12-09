@@ -60,7 +60,7 @@ export function LeaveWithoutSavingDialog({
     if (blocker.state === 'blocked') blocker.reset();
   }
   return (
-    <Dialog open title="Leave without saving?" onClose={stay}>
+    <Dialog title="Leave without saving?" onClose={stay}>
       <div className={styles.body}>{children}</div>
       <div className={styles.actions}>
         <Button onClick={stay}>Stay</Button>

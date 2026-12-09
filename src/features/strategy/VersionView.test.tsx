@@ -6,7 +6,7 @@ import { ApiProvider, createQueryClient } from '../../api/ApiProvider';
 import { createApiClient } from '../../api/client';
 import type { StrategyVersion } from '../../api/strategy';
 import { appRoutes } from '../../app/router';
-import { testBrand, testCatalog, testQuestion } from './testCatalog';
+import { testBrand, testCatalog, testQuestion } from '../../test/testCatalog';
 
 const frozen: StrategyVersion = {
   id: testBrand.id,
@@ -48,6 +48,10 @@ const frozen: StrategyVersion = {
     },
   ],
 };
+// Without section 7, which shows how a frozen section missing from today's list is named.
+const catalog = {
+  sections: testCatalog.sections.filter(({ id }) => id !== 's7'),
+};
 function setup(
   mode: 'success' | 'missing' | 'error' | 'loading' = 'success',
   number = '1',
@@ -74,7 +78,7 @@ function setup(
     calls.push(input.url);
     if (input.url.endsWith('/brands'))
       return Promise.resolve(Response.json({ brands: [testBrand] }));
-    if (input.url.endsWith('/questions')) return Promise.resolve(Response.json(testCatalog));
+    if (input.url.endsWith('/questions')) return Promise.resolve(Response.json(catalog));
     if (input.url.endsWith('/download'))
       return Promise.resolve(
         Response.json({ download_url: 'https://storage.test/logo.png', expires_in: 300 }),

@@ -8,8 +8,8 @@ import {
 } from '@tanstack/react-query';
 import { unwrap, type ApiClient, type ApiRequestError } from './client';
 import { pollingOptions } from './polling';
-import { captionsQueryKey, postQueryKey, postsQueryKey } from './posts';
 import type { components, operations } from './schema.gen';
+import { queryKeys } from './queryKeys';
 
 export type PostCaptions = components['schemas']['api-post-captions'];
 export type CaptionCandidate = NonNullable<
@@ -54,7 +54,7 @@ export function useCaptions(
   postId: string,
 ): UseQueryResult<PostCaptions, ApiRequestError> {
   const cache = useQueryClient();
-  const queryKey = captionsQueryKey(brandId, postId);
+  const queryKey = queryKeys.captions(brandId, postId);
   return useQuery({
     queryKey,
     queryFn: ({ signal }) =>
@@ -87,13 +87,9 @@ const refreshOn = new Set([
   'CANDIDATE_NOT_FOUND',
 ]);
 
-function captionWritesKey(brandId: string, postId: string) {
-  return [...captionsQueryKey(brandId, postId), 'write'] as const;
-}
-
 /** Whether any caption write for this post is being sent, from any part of the screen. */
 export function useCaptionWriting(brandId: string, postId: string): boolean {
-  return useIsMutating({ mutationKey: captionWritesKey(brandId, postId) }) > 0;
+  return useIsMutating({ mutationKey: queryKeys.captionWrites(brandId, postId) }) > 0;
 }
 
 type CaptionParams = { path: { brandId: string; postId: string } };
@@ -111,17 +107,17 @@ function useCaptionWrite<A extends CaptionAction>(
 ): UseMutationResult<PostCaptions, ApiRequestError, A> {
   const cache = useQueryClient();
   const params = { path: { brandId, postId } };
-  const queryKey = captionsQueryKey(brandId, postId);
-  const postKey = postQueryKey(brandId, postId);
+  const queryKey = queryKeys.captions(brandId, postId);
+  const postKey = queryKeys.post(brandId, postId);
   return useMutation({
-    mutationKey: [...captionWritesKey(brandId, postId), group],
+    mutationKey: [...queryKeys.captionWrites(brandId, postId), group],
     mutationFn: (action) => send(action, params),
     onSuccess: async (data) => {
       await cache.cancelQueries({ queryKey });
       cache.setQueryData(queryKey, data);
       await Promise.all([
         cache.invalidateQueries({ queryKey: postKey, exact: true }),
-        cache.invalidateQueries({ queryKey: postsQueryKey(brandId), exact: true }),
+        cache.invalidateQueries({ queryKey: queryKeys.posts(brandId), exact: true }),
       ]);
     },
     onError: async (error) => {

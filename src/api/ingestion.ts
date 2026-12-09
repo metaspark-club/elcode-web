@@ -1,9 +1,9 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { assetsKey } from './assets';
 import { unwrap, type ApiClient, type ApiRequestError } from './client';
-import { cacheFact, factsKey } from './facts';
+import { cacheFact } from './facts';
 import { pollingOptions } from './polling';
 import type { components, operations } from './schema.gen';
+import { queryKeys } from './queryKeys';
 
 export type ProcessingFile = components['schemas']['api-processing-file'];
 export type EvidenceItem = components['schemas']['api-evidence-item'];
@@ -29,10 +29,6 @@ type EvidenceAction =
   | { kind: 'confirm'; item: EvidenceItem; body: ConfirmEvidence }
   | { kind: 'reject' | 'reopen'; item: EvidenceItem };
 
-const processingKey = (brandId: string) => ['brands', brandId, 'processing'] as const;
-const evidenceKey = (brandId: string) => ['brands', brandId, 'evidence'] as const;
-const passagesKey = (brandId: string) => ['brands', brandId, 'passages'] as const;
-
 export function isProcessing(file: ProcessingFile) {
   // A queued job has a step even before a worker changes Stored to Analysing.
   return file.state === 'analysing' || (file.state === 'stored' && file.step !== null);
@@ -40,7 +36,7 @@ export function isProcessing(file: ProcessingFile) {
 
 export function useProcessing(client: ApiClient, brandId: string) {
   const cache = useQueryClient();
-  const queryKey = processingKey(brandId);
+  const queryKey = queryKeys.processing(brandId);
   return useQuery({
     queryKey,
     queryFn: async ({ signal }) =>
@@ -62,7 +58,7 @@ function sourceVersion(brandId: string, fileId: string, revision: number) {
 
 export function useChangeProcessing(client: ApiClient, brandId: string) {
   const cache = useQueryClient();
-  const queryKey = processingKey(brandId);
+  const queryKey = queryKeys.processing(brandId);
   return useMutation<ProcessingFile, ApiRequestError, ProcessingAction>({
     mutationFn: (action) => {
       const params = sourceVersion(brandId, action.file.file_id, action.file.revision);
@@ -81,9 +77,9 @@ export function useChangeProcessing(client: ApiClient, brandId: string) {
       // Fetch the latest state in case a worker already advanced the returned job.
       await cache.invalidateQueries({ queryKey });
       if (action.kind === 'paste') {
-        void cache.invalidateQueries({ queryKey: evidenceKey(brandId) });
-        void cache.invalidateQueries({ queryKey: passagesKey(brandId) });
-        void cache.invalidateQueries({ queryKey: factsKey(brandId) });
+        void cache.invalidateQueries({ queryKey: queryKeys.evidence(brandId) });
+        void cache.invalidateQueries({ queryKey: queryKeys.passages(brandId) });
+        void cache.invalidateQueries({ queryKey: queryKeys.facts(brandId) });
       }
     },
   });
@@ -97,7 +93,7 @@ export function useEvidence(
   enabled: boolean,
 ) {
   return useInfiniteQuery({
-    queryKey: [...evidenceKey(brandId), { file, status, version }],
+    queryKey: [...queryKeys.evidence(brandId), { file, status, version }],
     initialPageParam: '',
     enabled,
     queryFn: async ({ pageParam, signal }): Promise<EvidencePage> => {
@@ -133,7 +129,7 @@ export function useEvidence(
 
 export function useSourcePassages(client: ApiClient, brandId: string, item: EvidenceItem) {
   return useQuery({
-    queryKey: [...passagesKey(brandId), item.file_id, item.source_revision],
+    queryKey: [...queryKeys.passages(brandId), item.file_id, item.source_revision],
     queryFn: async ({ signal }) =>
       (
         await unwrap(
@@ -171,13 +167,13 @@ export function useReviewEvidence(client: ApiClient, brandId: string) {
       );
     },
     onSuccess: async () => {
-      await cache.invalidateQueries({ queryKey: evidenceKey(brandId) });
+      await cache.invalidateQueries({ queryKey: queryKeys.evidence(brandId) });
     },
     onError: (error) => {
       if (isSourceArchived(error)) {
-        void cache.invalidateQueries({ queryKey: assetsKey(brandId) });
-        void cache.invalidateQueries({ queryKey: evidenceKey(brandId) });
-        void cache.invalidateQueries({ queryKey: factsKey(brandId) });
+        void cache.invalidateQueries({ queryKey: queryKeys.assets(brandId) });
+        void cache.invalidateQueries({ queryKey: queryKeys.evidence(brandId) });
+        void cache.invalidateQueries({ queryKey: queryKeys.facts(brandId) });
       }
     },
   });

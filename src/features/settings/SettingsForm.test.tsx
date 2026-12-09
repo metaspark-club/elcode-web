@@ -2,9 +2,9 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { ApiProvider, createQueryClient } from '../../api/ApiProvider';
-import { settingsKey } from '../../api/settings';
 import { createApiClient } from '../../api/client';
 import { SettingsForm } from './SettingsForm';
+import { queryKeys } from '../../api/queryKeys';
 const defaults = {
   timezone: 'Europe/London',
   default_customer_action: 'message',
@@ -125,7 +125,7 @@ it('has no status role', async () => {
 });
 it('follows newer settings until the user makes a choice', async () => {
   const queryClient = createQueryClient();
-  queryClient.setQueryData(settingsKey, defaults);
+  queryClient.setQueryData(queryKeys.settings, defaults);
   render(
     <ApiProvider
       client={createApiClient('http://api.test', () =>
@@ -166,7 +166,7 @@ it('follows newer settings again after a save', async () => {
   await user.click(screen.getByRole('button', { name: 'Save defaults' }));
   await screen.findByText('Saved. These defaults apply to every brand.');
   current = { ...defaults, timezone: 'Asia/Riyadh', revision: 3 };
-  await act(() => queryClient.refetchQueries({ queryKey: settingsKey }));
+  await act(() => queryClient.refetchQueries({ queryKey: queryKeys.settings }));
   await waitFor(() => {
     expect(screen.getByLabelText('Time zone')).toHaveValue('Asia/Riyadh');
   });

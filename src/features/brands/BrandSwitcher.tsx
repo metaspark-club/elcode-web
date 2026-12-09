@@ -25,13 +25,14 @@ export function BrandSwitcher({ activePath }: { activePath: string | undefined }
           <small className={styles.workspaceSubtitle}>Switch brand</small>
         </span>
       </button>
-      <BrandsDialog
-        open={open}
-        activePath={activePath}
-        onClose={() => {
-          setOpen(false);
-        }}
-      />
+      {open ? (
+        <BrandsDialog
+          activePath={activePath}
+          onClose={() => {
+            setOpen(false);
+          }}
+        />
+      ) : null}
     </>
   );
 }

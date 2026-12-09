@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-query';
 import { ApiRequestError, unwrap, type ApiClient } from './client';
 import type { operations } from './schema.gen';
+import { queryKeys } from './queryKeys';
 
 export type StrategyCatalog =
   operations['getStrategyQuestions']['responses'][200]['content']['application/json'];
@@ -20,17 +21,8 @@ export type AnswerValue = StrategyAnswer['value'];
 export type SaveAnswerInput = {
   questionId: string;
 } & operations['saveStrategyAnswer']['requestBody']['content']['application/json'];
-export const strategyQuestionsQueryKey = ['strategy', 'questions'] as const;
-export function strategyAnswersQueryKey(
-  brandId: string,
-): readonly ['brands', string, 'strategy', 'answers'] {
-  return ['brands', brandId, 'strategy', 'answers'];
-}
-export function strategySuggestionsQueryKey(brandId: string) {
-  return ['brands', brandId, 'strategy', 'suggestions'] as const;
-}
 export function updateCachedAnswer(cache: QueryClient, brandId: string, answer: StrategyAnswer) {
-  cache.setQueryData<StrategyAnswer[]>(strategyAnswersQueryKey(brandId), (previous) => {
+  cache.setQueryData<StrategyAnswer[]>(queryKeys.strategyAnswers(brandId), (previous) => {
     if (!previous) return;
     const current = previous.find((candidate) => candidate.question_id === answer.question_id);
     if (!current) return [...previous, answer];
@@ -44,10 +36,11 @@ export function getStrategyQuestions(client: ApiClient): Promise<StrategyCatalog
 export async function listStrategyAnswers(
   client: ApiClient,
   brandId: string,
+  signal?: AbortSignal,
 ): Promise<StrategyAnswer[]> {
   return (
     await unwrap(
-      client.GET('/brands/{brandId}/strategy/answers', { params: { path: { brandId } } }),
+      client.GET('/brands/{brandId}/strategy/answers', { params: { path: { brandId } }, signal }),
     )
   ).answers;
 }
@@ -68,7 +61,7 @@ export function useStrategyQuestions(
   enabled = true,
 ): UseQueryResult<StrategyCatalog, ApiRequestError> {
   return useQuery({
-    queryKey: strategyQuestionsQueryKey,
+    queryKey: queryKeys.strategyQuestions,
     queryFn: () => getStrategyQuestions(client),
     staleTime: Infinity,
     enabled,
@@ -80,9 +73,9 @@ export function useStrategyAnswers(
   enabled = true,
 ): UseQueryResult<StrategyAnswer[], ApiRequestError> {
   return useQuery({
-    queryKey: strategyAnswersQueryKey(brandId),
+    queryKey: queryKeys.strategyAnswers(brandId),
     enabled,
-    queryFn: () => listStrategyAnswers(client, brandId),
+    queryFn: ({ signal }) => listStrategyAnswers(client, brandId, signal),
   });
 }
 export function useSaveStrategyAnswer(
@@ -93,14 +86,14 @@ export function useSaveStrategyAnswer(
   return useMutation({
     mutationFn: (input) => saveStrategyAnswer(client, brandId, input),
     onSuccess: async (answer) => {
-      await cache.cancelQueries({ queryKey: strategyAnswersQueryKey(brandId), exact: true });
+      await cache.cancelQueries({ queryKey: queryKeys.strategyAnswers(brandId), exact: true });
       updateCachedAnswer(cache, brandId, answer);
-      void cache.invalidateQueries({ queryKey: strategyPackageQueryKey(brandId) });
-      void cache.invalidateQueries({ queryKey: strategySuggestionsQueryKey(brandId) });
+      void cache.invalidateQueries({ queryKey: queryKeys.strategyPackage(brandId) });
+      void cache.invalidateQueries({ queryKey: queryKeys.strategySuggestions(brandId) });
     },
     onError: (error, input) => {
       if (input.suggestion_id && (error.status === 409 || error.status === 404)) {
-        void cache.invalidateQueries({ queryKey: strategySuggestionsQueryKey(brandId) });
+        void cache.invalidateQueries({ queryKey: queryKeys.strategySuggestions(brandId) });
       }
     },
   });
@@ -119,25 +112,9 @@ export interface ReviewSectionInput {
   sectionId: string;
   answer_revisions: Record<string, number>;
 }
-export function strategyPackageQueryKey(
-  brandId: string,
-): readonly ['brands', string, 'strategy', 'package'] {
-  return ['brands', brandId, 'strategy', 'package'];
-}
-export function strategyVersionsQueryKey(
-  brandId: string,
-): readonly ['brands', string, 'strategy', 'versions'] {
-  return ['brands', brandId, 'strategy', 'versions'];
-}
-export function strategyVersionQueryKey(
-  brandId: string,
-  versionNumber: number,
-): readonly ['brands', string, 'strategy', 'versions', number] {
-  return ['brands', brandId, 'strategy', 'versions', versionNumber];
-}
-export function getStrategyPackage(client: ApiClient, brandId: string) {
+export function getStrategyPackage(client: ApiClient, brandId: string, signal?: AbortSignal) {
   return unwrap(
-    client.GET('/brands/{brandId}/strategy/package', { params: { path: { brandId } } }),
+    client.GET('/brands/{brandId}/strategy/package', { params: { path: { brandId } }, signal }),
   );
 }
 export const strategyExportRoute = '/brands/{brandId}/strategy/export.md';
@@ -210,8 +187,8 @@ export function useStrategyPackage(
   brandId: string,
 ): UseQueryResult<StrategyPackage, ApiRequestError> {
   return useQuery({
-    queryKey: strategyPackageQueryKey(brandId),
-    queryFn: () => getStrategyPackage(client, brandId),
+    queryKey: queryKeys.strategyPackage(brandId),
+    queryFn: ({ signal }) => getStrategyPackage(client, brandId, signal),
   });
 }
 export function useStrategyVersions(
@@ -219,7 +196,7 @@ export function useStrategyVersions(
   brandId: string,
 ): UseQueryResult<StrategyVersionSummary[], ApiRequestError> {
   return useQuery({
-    queryKey: strategyVersionsQueryKey(brandId),
+    queryKey: queryKeys.strategyVersions(brandId),
     queryFn: () => listStrategyVersions(client, brandId),
   });
 }
@@ -229,7 +206,7 @@ export function useStrategyVersion(
   versionNumber: number | null,
 ): UseQueryResult<StrategyVersion, ApiRequestError> {
   return useQuery({
-    queryKey: strategyVersionQueryKey(brandId, versionNumber ?? 0),
+    queryKey: queryKeys.strategyVersion(brandId, versionNumber ?? 0),
     queryFn: () => getStrategyVersion(client, brandId, versionNumber ?? 0),
     enabled: versionNumber !== null,
     staleTime: Infinity,
@@ -242,7 +219,7 @@ export function useReviewStrategySection(
   const cache = useQueryClient();
   return useMutation({
     mutationFn: (input) => reviewStrategySection(client, brandId, input),
-    onSuccess: () => cache.invalidateQueries({ queryKey: strategyPackageQueryKey(brandId) }),
+    onSuccess: () => cache.invalidateQueries({ queryKey: queryKeys.strategyPackage(brandId) }),
   });
 }
 export function usePublishStrategyVersion(
@@ -254,8 +231,8 @@ export function usePublishStrategyVersion(
     mutationFn: (expected) => publishStrategyVersion(client, brandId, expected),
     onSettled: () =>
       Promise.all([
-        cache.invalidateQueries({ queryKey: strategyPackageQueryKey(brandId) }),
-        cache.invalidateQueries({ queryKey: strategyVersionsQueryKey(brandId) }),
+        cache.invalidateQueries({ queryKey: queryKeys.strategyPackage(brandId) }),
+        cache.invalidateQueries({ queryKey: queryKeys.strategyVersions(brandId) }),
       ]).then(() => undefined),
   });
 }

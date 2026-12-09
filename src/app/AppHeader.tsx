@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ButtonLink } from './ButtonLink';
+import { ButtonLink } from '../components/Button/ButtonLink';
 import { brandPath, contentStudioPath } from './routes';
 import { useCurrentBrand } from './CurrentBrand';
 import styles from './AppHeader.module.css';

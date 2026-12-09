@@ -260,7 +260,6 @@ export function FactDialog({
   return (
     <>
       <Dialog
-        open
         title={title}
         onClose={onClose}
         onDismissRequest={requestClose}
@@ -455,15 +454,17 @@ export function FactDialog({
           </div>
         </form>
       </Dialog>
-      <Dialog open={!busy && (discard || blocked)} title="Discard unsaved changes?" onClose={stay}>
-        <p>Your changes to this fact will be lost.</p>
-        <div className={styles.actions}>
-          <Button variant="primary" onClick={stay}>
-            Keep editing
-          </Button>
-          <Button onClick={discardChanges}>Discard changes</Button>
-        </div>
-      </Dialog>
+      {!busy && (discard || blocked) ? (
+        <Dialog title="Discard unsaved changes?" onClose={stay}>
+          <p>Your changes to this fact will be lost.</p>
+          <div className={styles.actions}>
+            <Button variant="primary" onClick={stay}>
+              Keep editing
+            </Button>
+            <Button onClick={discardChanges}>Discard changes</Button>
+          </div>
+        </Dialog>
+      ) : null}
     </>
   );
 }

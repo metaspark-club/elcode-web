@@ -1,7 +1,5 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Outlet, ScrollRestoration, useLocation, useMatches, useParams } from 'react-router';
-import { useApiClient } from '../api/ApiProvider';
-import { useStrategyQuestions } from '../api/strategy';
 import { versionNumberPattern } from '../features/strategy/review';
 import { IconButton } from '../components/Button/Button';
 import { Icon } from '../components/Icon/Icon';
@@ -39,8 +37,6 @@ export function AppShell() {
   const match = useMatches().at(-1);
   const routeId = hasScreen(match?.handle) ? match.handle.screen : match?.id;
   const { sectionId, versionNumber } = useParams();
-  const catalog = useStrategyQuestions(useApiClient(), sectionId !== undefined);
-  const sectionTitle = catalog.data?.sections.find((section) => section.id === sectionId)?.title;
   const activeScreen = screens.find(({ path }) => path === routeId);
   const title = activeScreen?.title ?? notFoundTitle;
   const mobile = useSyncExternalStore(subscribeToViewport, isMobileViewport);
@@ -63,7 +59,8 @@ export function AppShell() {
         : versionNumberPattern.test(versionNumber)
           ? `Strategy v${versionNumber} · Brand strategy`
           : notFoundTitle;
-    document.title = `${versionTitle ?? (sectionTitle ? `${sectionTitle} · Brand strategy` : title)} · Brandloom`;
+    // A strategy section names itself once its catalogue loads (SectionEditor).
+    if (sectionId === undefined) document.title = `${versionTitle ?? title} · Brandloom`;
     const heading = workspace.current?.querySelector('h1');
     const navigated = previousLocation.current !== locationKey;
     // A new page, or a choice made in the drawer, moves focus to the page heading.
@@ -79,7 +76,7 @@ export function AppShell() {
     previousLocation.current = locationKey;
     previousPathname.current = pathname;
     wasDrawerOpen.current = drawerOpen;
-  }, [drawerOpen, locationKey, mobile, pathname, title, sectionTitle, versionNumber]);
+  }, [drawerOpen, locationKey, mobile, pathname, sectionId, title, versionNumber]);
 
   return (
     <>

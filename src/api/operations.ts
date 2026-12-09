@@ -10,6 +10,7 @@ import {
 import { unwrap, type ApiClient, type ApiRequestError } from './client';
 import { pollingOptions } from './polling';
 import type { operations, components } from './schema.gen';
+import { queryKeys } from './queryKeys';
 
 export type ApiOperation =
   operations['getOperation']['responses'][200]['content']['application/json'];
@@ -55,10 +56,6 @@ export function getOperation(
   );
 }
 
-export function operationQueryKey(brandId: string, operationId: string): readonly unknown[] {
-  return ['operations', brandId, operationId];
-}
-
 /** Options for following one operation until it finishes (D-16, D-42). */
 export function operationQueryOptions(
   cache: QueryClient,
@@ -66,7 +63,7 @@ export function operationQueryOptions(
   brandId: string,
   operationId: string,
 ) {
-  const queryKey = operationQueryKey(brandId, operationId);
+  const queryKey = queryKeys.operation(brandId, operationId);
   return queryOptions<ApiOperation, ApiRequestError>({
     queryKey,
     queryFn: ({ signal }) => getOperation(client, brandId, operationId, signal),

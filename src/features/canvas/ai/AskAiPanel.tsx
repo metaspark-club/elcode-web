@@ -7,7 +7,7 @@ import { inProgress } from '../../../api/captions';
 import { ApiRequestError } from '../../../api/client';
 import { useDesignAi, type DesignAiEdit, type DesignAiRun } from '../../../api/designAi';
 import type { DesignDraft, DesignTarget } from '../../../api/designs';
-import { getSourceUsage, sourceUsageKey } from '../../../api/sourceUsage';
+import { getSourceUsage } from '../../../api/sourceUsage';
 import { Button } from '../../../components/Button/Button';
 import { photoAssetId, postPhotoBlock } from '../../assets/postPhotos';
 import { patchLayerProps, type DesignLayer, type DesignLayerImage } from '../model';
@@ -18,6 +18,7 @@ import type { AutosaveController, CanvasCommand, CanvasStore } from '../store';
 import { BackgroundOptions, PatchPreview, RewriteOptions, RunNotes } from './DesignAiResults';
 import { getLayer, isOutOfDate, rewriteable } from './designAiEdits';
 import styles from './AskAiPanel.module.css';
+import { queryKeys } from '../../../api/queryKeys';
 
 type Tool = { kind: 'background' } | { kind: 'rewrite'; layerId: string };
 
@@ -97,7 +98,7 @@ export function AskAiPanel({
   const fileId = photo?.id ?? '';
   const revision = photo?.current_revision ?? 0;
   const usage = useQuery({
-    queryKey: sourceUsageKey(brandId, fileId, revision),
+    queryKey: queryKeys.sourceUsage(brandId, fileId, revision),
     enabled: !!photo && revision > 0,
     queryFn: ({ signal }) => getSourceUsage(client, brandId, fileId, revision, signal),
   });

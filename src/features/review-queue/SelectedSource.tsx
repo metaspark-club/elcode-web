@@ -1,14 +1,13 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { getAssetDownload, useAsset, type SourceFile, type SourceRevision } from '../../api/assets';
 import { ApiRequestError } from '../../api/client';
 import { Button } from '../../components/Button/Button';
-import buttonStyles from '../../components/Button/Button.module.css';
 import { FileTile } from '../assets/FileTile';
 import { materialTypes, storageUrl } from '../assets/assetFiles';
 import { CurrentSourceDecisions } from './ReviewQueue';
 import styles from './ReviewQueue.module.css';
+import { ButtonLink } from '../../components/Button/ButtonLink';
 
 export function SelectedSource({
   brandId,
@@ -87,12 +86,9 @@ export function SelectedSource({
             {revision?.processing_state === 'stored' && file.kind !== 'note' ? (
               <DownloadSource key={revision.id} brandId={brandId} file={file} revision={revision} />
             ) : null}
-            <Link
-              className={[buttonStyles.button, buttonStyles.outline].join(' ')}
-              to={{ pathname: library, search: libraryParams.toString() }}
-            >
+            <ButtonLink to={{ pathname: library, search: libraryParams.toString() }}>
               Open file in library
-            </Link>
+            </ButtonLink>
           </div>
         </div>
       </section>

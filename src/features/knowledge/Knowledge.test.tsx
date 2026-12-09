@@ -2,9 +2,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeAll, expect, it, vi } from 'vitest';
-import { ApiProvider } from '../../api/ApiProvider';
+import { ApiProvider, createQueryClient } from '../../api/ApiProvider';
 import { createApiClient } from '../../api/client';
 import type { NextAction } from '../../api/knowledge';
+import { queryKeys } from '../../api/queryKeys';
 import { CurrentBrandProvider } from '../../app/CurrentBrand';
 import {
   brandNameFollowUp,
@@ -12,9 +13,10 @@ import {
   knowledgeBrand,
   openingHoursConflict,
 } from '../../test/knowledgeFixtures';
-import { testCatalog } from '../strategy/testCatalog';
+import { testCatalog } from '../../test/testCatalog';
 import { ConflictsPanel } from './ConflictsPanel';
 import { Dashboard } from './Dashboard';
+import { KnowledgeCheck } from './KnowledgeCheck';
 
 function apiError(status: number, code: string, message: string) {
   return Response.json({ error: { code, message, request_id: 'knowledge-test' } }, { status });
@@ -328,4 +330,52 @@ it('keeps a running question check going when status refreshes fail, with a noti
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('keeps a started check across leaving and returning to the screen', async () => {
+  const operationId = openingHoursConflict.operation_id;
+  let state: 'running' | 'succeeded' = 'running';
+  const starts: string[] = [];
+  const fetcher = vi.fn<typeof fetch>((request) => {
+    if (!(request instanceof Request)) throw new Error('Expected Request');
+    const path = new URL(request.url).pathname.slice(knowledgeBase.length);
+    if (path === '/conflicts/detect') {
+      starts.push(path);
+      return Promise.resolve(Response.json({ operation_id: operationId }, { status: 202 }));
+    }
+    if (path === '/conflicts') return Promise.resolve(Response.json({ conflicts: [] }));
+    if (path === '/facts') return Promise.resolve(Response.json({ facts: [] }));
+    return Promise.resolve(
+      Response.json({
+        id: operationId,
+        state,
+        type: 'knowledge.detect_conflicts',
+        proposal: null,
+        failure: null,
+      }),
+    );
+  });
+  const client = createApiClient('http://api.test', fetcher);
+  const queryClient = createQueryClient();
+  const view = (shown: boolean) => (
+    <ApiProvider client={client} queryClient={queryClient}>
+      {shown ? <KnowledgeCheck brandId={knowledgeBrand.id} kind="conflicts" /> : null}
+    </ApiProvider>
+  );
+  const { rerender } = render(view(true));
+  await userEvent.click(screen.getByRole('button', { name: 'Check for conflicts' }));
+  expect(await screen.findByText('Checking for conflicts…')).toBeInTheDocument();
+
+  rerender(view(false));
+  expect(screen.queryByText('Checking for conflicts…')).toBeNull();
+  rerender(view(true));
+  expect(screen.getByText('Checking for conflicts…')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Check for conflicts' })).toBeDisabled();
+
+  state = 'succeeded';
+  await queryClient.invalidateQueries({
+    queryKey: queryKeys.operation(knowledgeBrand.id, operationId),
+  });
+  expect(await screen.findByText('Conflict check complete.')).toBeInTheDocument();
+  expect(starts).toHaveLength(1);
 });

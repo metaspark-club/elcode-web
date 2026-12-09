@@ -10,12 +10,12 @@ import {
 import { evidencePath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
 import { RefreshNotice } from '../../components/RefreshNotice/RefreshNotice';
-import buttonStyles from '../../components/Button/Button.module.css';
 import { Dialog } from '../../components/Dialog/Dialog';
 import { useFocusAfterClose } from '../../components/Dialog/useFocusAfterClose';
 import { EmptyState } from '../../components/EmptyState/EmptyState';
 import formStyles from '../facts/FactDialog.module.css';
 import styles from './Ingestion.module.css';
+import { ButtonLink } from '../../components/Button/ButtonLink';
 
 const stateLabels = {
   stored: 'Stored',
@@ -99,7 +99,6 @@ function PasteTextDialog({
 
   return (
     <Dialog
-      open
       title={english ? 'Paste English text' : 'Paste replacement text'}
       onClose={onClose}
       dismissDisabled={busy}
@@ -271,12 +270,9 @@ export function ProcessingScreen({
                 </div>
                 <div className={styles.actions}>
                   {file.state === 'ready_for_review' ? (
-                    <Link
-                      className={[buttonStyles.button, buttonStyles.outline].join(' ')}
-                      to={evidencePath(brandSlug, file.file_id, file.revision)}
-                    >
+                    <ButtonLink to={evidencePath(brandSlug, file.file_id, file.revision)}>
                       Review evidence
-                    </Link>
+                    </ButtonLink>
                   ) : null}
                   {canPaste ? (
                     <Button

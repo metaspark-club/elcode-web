@@ -2,20 +2,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useId, useMemo, useRef, useState, type SubmitEvent } from 'react';
 import { Link } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
-import { postQueryKey, useSaveBrief, type Post } from '../../api/posts';
+import { useSaveBrief, type Post } from '../../api/posts';
 import type { CustomerAction } from '../../api/settings';
-import {
-  getStrategyVersion,
-  strategyVersionQueryKey,
-  useStrategyVersion,
-  useStrategyVersions,
-} from '../../api/strategy';
+import { getStrategyVersion, useStrategyVersion, useStrategyVersions } from '../../api/strategy';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { strategyVersionPath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
 import { useUnsavedWarning } from '../../components/UnsavedChanges/UnsavedChanges';
-import { formatAddedDate } from '../facts/facts';
+import { formatAddedDate } from '../../lib/dates';
 import { customerActionLabels } from '../settings/settings';
 import { useDisplayTimeZone } from '../settings/DisplayTimeZone';
 import {
@@ -34,6 +29,7 @@ import {
 import { BriefStatusBadge, missingSentence } from './BriefStatus';
 import { PricesFieldset } from './PricesFieldset';
 import styles from './Content.module.css';
+import { queryKeys } from '../../api/queryKeys';
 
 const required: ReadonlySet<RowField> = new Set(['objective_id', 'segment_id', 'pillar_id']);
 
@@ -87,7 +83,7 @@ export function BriefEditor({ post, onContinue }: { post: Post; onContinue: () =
     setVersionError(null);
     try {
       const target = await cache.query({
-        queryKey: strategyVersionQueryKey(brand.id, number),
+        queryKey: queryKeys.strategyVersion(brand.id, number),
         queryFn: () => getStrategyVersion(client, brand.id, number),
         staleTime: Infinity,
       });
@@ -133,7 +129,7 @@ export function BriefEditor({ post, onContinue }: { post: Post; onContinue: () =
         if (error.status !== 409) return;
         // The current brief has loaded (useSaveBrief refetches it on a conflict); the user's
         // choices now apply on top of it.
-        const current = cache.getQueryData<Post>(postQueryKey(brand.id, post.id));
+        const current = cache.getQueryData<Post>(queryKeys.post(brand.id, post.id));
         if (current)
           setEdits((previous) => previous && { ...previous, base: current.brief.revision });
       },
@@ -432,7 +428,7 @@ function MoveVersionDialog({
   onStay: () => void;
 }) {
   return (
-    <Dialog open title={`Move to version ${String(to)}?`} onClose={onStay}>
+    <Dialog title={`Move to version ${String(to)}?`} onClose={onStay}>
       <div className={styles.dialogBody}>
         <p>
           {missing.length === 1 ? 'This choice isn’t' : 'These choices aren’t'} in version {to}:

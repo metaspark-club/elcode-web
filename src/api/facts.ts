@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { unwrap, type ApiClient, type ApiRequestError } from './client';
 import type { components, operations } from './schema.gen';
+import { queryKeys } from './queryKeys';
 
 export type Fact = components['schemas']['api-fact'];
 export type CreateFact = operations['createFact']['requestBody']['content']['application/json'];
@@ -14,11 +15,9 @@ type FactWrite =
   | { kind: 'confirm'; fact: Fact; use: FactUse }
   | { kind: 'retire' | 'restore'; fact: Fact };
 
-export const factsKey = (brandId: string) => ['brands', brandId, 'facts'] as const;
-
 export function useFacts(client: ApiClient, brandId: string, enabled = true) {
   return useQuery<Fact[], ApiRequestError>({
-    queryKey: factsKey(brandId),
+    queryKey: queryKeys.facts(brandId),
     enabled,
     queryFn: async ({ signal }) =>
       (
@@ -82,7 +81,7 @@ async function confirmFact(client: ApiClient, brandId: string, fact: Fact, use: 
 }
 
 export async function cacheFact(cache: QueryClient, brandId: string, saved: Fact) {
-  const queryKey = factsKey(brandId);
+  const queryKey = queryKeys.facts(brandId);
   await cache.cancelQueries({ queryKey });
   cache.setQueryData<Fact[]>(queryKey, (facts) => {
     const current = facts?.find(({ id }) => id === saved.id);

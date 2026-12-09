@@ -9,7 +9,7 @@ import { createApiClient } from '../../api/client';
 import { CurrentBrandProvider } from '../../app/CurrentBrand';
 import { AssetLibrary } from './AssetLibrary';
 import { trainingPhotoProposal } from '../../test/knowledgeFixtures';
-import { testCatalog } from '../strategy/testCatalog';
+import { testCatalog } from '../../test/testCatalog';
 import { WorkspaceTimeZone } from '../../test/workspaceTimeZone';
 
 const brand = {

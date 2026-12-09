@@ -5,7 +5,6 @@ import { useAssets } from '../../api/assets';
 import { inProgress } from '../../api/captions';
 import type { ApiRequestError } from '../../api/client';
 import {
-  designKey,
   isDesignEditable,
   isDesignWriteForbidden,
   useDesignGeneration,
@@ -14,9 +13,9 @@ import {
   type DesignTarget,
   type GenerateVisual,
 } from '../../api/designs';
-import { postQueryKey, postsQueryKey, type Post } from '../../api/posts';
-import { getSourceUsage, sourceUsageKey } from '../../api/sourceUsage';
-import { ButtonLink } from '../../app/ButtonLink';
+import { type Post } from '../../api/posts';
+import { getSourceUsage } from '../../api/sourceUsage';
+import { ButtonLink } from '../../components/Button/ButtonLink';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { postDesignPath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
@@ -26,6 +25,7 @@ import { DesignScene } from '../canvas/render';
 import { useDesignResources } from '../canvas/render/useDesignResources';
 import styles from './Content.module.css';
 import visualStyles from './Visual.module.css';
+import { queryKeys } from '../../api/queryKeys';
 
 type Mode = NonNullable<GenerateVisual['background_mode']>;
 const stages = {
@@ -70,9 +70,9 @@ export function Visual({
   const brandId = brand.id;
   useEffect(() => {
     if (!completedId) return;
-    void cache.invalidateQueries({ queryKey: designKey({ brandId, postId }), exact: true });
-    void cache.invalidateQueries({ queryKey: postQueryKey(brandId, postId), exact: true });
-    void cache.invalidateQueries({ queryKey: postsQueryKey(brandId), exact: true });
+    void cache.invalidateQueries({ queryKey: queryKeys.design({ brandId, postId }), exact: true });
+    void cache.invalidateQueries({ queryKey: queryKeys.post(brandId, postId), exact: true });
+    void cache.invalidateQueries({ queryKey: queryKeys.posts(brandId), exact: true });
   }, [brandId, cache, completedId, postId]);
 
   if (!design.data && !run && post.state === 'drafting') return null;
@@ -315,7 +315,7 @@ function LibraryPhoto({
     ) ?? [];
   const decisions = useQueries({
     queries: photos.map(({ file: { id }, revision }) => ({
-      queryKey: sourceUsageKey(brandId, id, revision),
+      queryKey: queryKeys.sourceUsage(brandId, id, revision),
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         getSourceUsage(client, brandId, id, revision, signal),
     })),

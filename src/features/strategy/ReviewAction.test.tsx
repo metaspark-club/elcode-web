@@ -4,14 +4,16 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiProvider, createQueryClient } from '../../api/ApiProvider';
 import { createApiClient } from '../../api/client';
-import {
-  strategyPackageQueryKey,
-  type SectionReview,
-  type StrategyAnswer,
-  type StrategyPackage,
-} from '../../api/strategy';
+import { type SectionReview, type StrategyAnswer, type StrategyPackage } from '../../api/strategy';
 import { appRoutes } from '../../app/router';
-import { testBrand, testCatalog, testQuestion, testSection, untouched } from './testCatalog';
+import {
+  testBrand,
+  testCatalog,
+  testQuestion,
+  testSection,
+  untouched,
+} from '../../test/testCatalog';
+import { queryKeys } from '../../api/queryKeys';
 
 function setup(
   options: { gaps?: boolean; code?: string; packageFails?: boolean; unfinished?: boolean } = {},
@@ -54,7 +56,7 @@ function setup(
         review_id: '019a8f00-0000-7000-8000-000000000003',
         reviewed_at: '2026-11-24T00:00:00Z',
         status: options.gaps ? 'reviewed_with_gaps' : 'reviewed',
-        answer_revisions: { '3.1': 1, '3.2': 2, X1: 3 },
+        answer_revisions: { '3.1': 1, '3.2': 2, '3.3': 3, X1: 4 },
       };
       return Response.json(review);
     }
@@ -114,7 +116,7 @@ function setup(
     scroll,
     unreview: async () => {
       reviewed = false;
-      await queryClient.invalidateQueries({ queryKey: strategyPackageQueryKey(testBrand.id) });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.strategyPackage(testBrand.id) });
     },
     recover: () => {
       packageFails = false;
@@ -132,7 +134,7 @@ it('sends the saved revision of every question and shows the reviewed state', as
   await markReviewed();
   expect(await screen.findByRole('button', { name: 'Section reviewed' })).toBeDisabled();
   expect(await screen.findByText('Section reviewed.')).toHaveAttribute('role', 'status');
-  expect(calls.sent).toEqual([{ answer_revisions: { '3.1': 1, '3.2': 2, X1: 3 } }]);
+  expect(calls.sent).toEqual([{ answer_revisions: { '3.1': 1, '3.2': 2, '3.3': 3, X1: 4 } }]);
 });
 it('drops the reviewed message once a later save un-reviews the section', async () => {
   const { unreview } = setup();

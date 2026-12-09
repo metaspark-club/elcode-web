@@ -3,16 +3,16 @@ import { createElement, type ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 import { ApiProvider, createQueryClient } from './ApiProvider';
 import { createApiClient } from './client';
+import { listBrands } from './brands';
 import {
+  getStrategyPackage,
   getStrategyQuestions,
   listStrategyAnswers,
   saveStrategyAnswer,
-  strategyAnswersQueryKey,
-  strategyPackageQueryKey,
-  strategySuggestionsQueryKey,
   useSaveStrategyAnswer,
 } from './strategy';
-import { testBrand, testCatalog, untouched } from '../features/strategy/testCatalog';
+import { testBrand, testCatalog, untouched } from '../test/testCatalog';
+import { queryKeys } from './queryKeys';
 
 it('fetches the catalog and the brand-scoped answers', async () => {
   const fetchImpl = vi
@@ -72,8 +72,8 @@ it('rejects a stale save with REVISION_CONFLICT', async () => {
 it('updates the saved answer and refreshes this brand’s package and proposals', async () => {
   const cache = createQueryClient();
   const answer = { ...untouched('B1'), revision: 1 };
-  cache.setQueryData(strategyAnswersQueryKey(testBrand.id), [untouched('B1'), untouched('B2')]);
-  cache.setQueryData(strategyAnswersQueryKey('other'), [untouched('B1')]);
+  cache.setQueryData(queryKeys.strategyAnswers(testBrand.id), [untouched('B1'), untouched('B2')]);
+  cache.setQueryData(queryKeys.strategyAnswers('other'), [untouched('B1')]);
   const invalidate = vi.spyOn(cache, 'invalidateQueries');
   const client = createApiClient('http://api.test', () => Promise.resolve(Response.json(answer)));
   const { result } = renderHook(() => useSaveStrategyAnswer(client, testBrand.id), {
@@ -91,13 +91,30 @@ it('updates the saved answer and refreshes this brand’s package and proposals'
   await waitFor(() => {
     expect(result.current.isSuccess).toBe(true);
   });
-  expect(cache.getQueryData(strategyAnswersQueryKey(testBrand.id))).toEqual([
+  expect(cache.getQueryData(queryKeys.strategyAnswers(testBrand.id))).toEqual([
     answer,
     untouched('B2'),
   ]);
-  expect(cache.getQueryData(strategyAnswersQueryKey('other'))).toEqual([untouched('B1')]);
+  expect(cache.getQueryData(queryKeys.strategyAnswers('other'))).toEqual([untouched('B1')]);
   expect(invalidate.mock.calls.map(([filter]) => filter?.queryKey)).toEqual([
-    strategyPackageQueryKey(testBrand.id),
-    strategySuggestionsQueryKey(testBrand.id),
+    queryKeys.strategyPackage(testBrand.id),
+    queryKeys.strategySuggestions(testBrand.id),
   ]);
+});
+it('cancels the brands, answers and package requests with their query', async () => {
+  const requests: Request[] = [];
+  const fetchImpl = vi.fn<typeof fetch>((input) => {
+    if (input instanceof Request) requests.push(input);
+    return new Promise<Response>(() => undefined);
+  });
+  const client = createApiClient('http://api.test', fetchImpl);
+  const controller = new AbortController();
+  void listBrands(client, controller.signal);
+  void listStrategyAnswers(client, testBrand.id, controller.signal);
+  void getStrategyPackage(client, testBrand.id, controller.signal);
+  await waitFor(() => {
+    expect(requests).toHaveLength(3);
+  });
+  controller.abort();
+  expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, true, true]);
 });

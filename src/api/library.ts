@@ -7,8 +7,9 @@ import {
 } from '@tanstack/react-query';
 import { unwrap, type ApiClient, type ApiRequestError } from './client';
 import type { DesignTarget } from './designs';
-import { postQueryKey, postsQueryKey, type Post } from './posts';
+import { type Post } from './posts';
 import type { components, operations } from './schema.gen';
+import { queryKeys } from './queryKeys';
 
 export type LibraryItem = components['schemas']['api-library-item'];
 export type LibraryDetail = components['schemas']['api-library-detail'];
@@ -23,7 +24,7 @@ const previewStaleTime = 4 * 60 * 1000;
 
 export function useApprovedLibrary(client: ApiClient, brandId: string, filters: LibraryFilters) {
   return useInfiniteQuery({
-    queryKey: ['brands', brandId, 'library', filters],
+    queryKey: [...queryKeys.library(brandId), filters],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
       unwrap(
@@ -57,7 +58,7 @@ export function getApprovedLibraryPost(
 
 export function useApprovedLibraryPost(client: ApiClient, path: DesignTarget) {
   return useQuery({
-    queryKey: ['brands', path.brandId, 'library-post', path.postId],
+    queryKey: queryKeys.libraryPost(path),
     queryFn: ({ signal }) => getApprovedLibraryPost(client, path, signal),
     staleTime: previewStaleTime,
     refetchOnWindowFocus: true,
@@ -75,8 +76,8 @@ export function useNewLibraryDraft(client: ApiClient, brandId: string) {
         }),
       ),
     onSuccess: (post) => {
-      cache.setQueryData(postQueryKey(brandId, post.id), post);
-      void cache.invalidateQueries({ queryKey: postsQueryKey(brandId), exact: true });
+      cache.setQueryData(queryKeys.post(brandId, post.id), post);
+      void cache.invalidateQueries({ queryKey: queryKeys.posts(brandId), exact: true });
     },
   });
 }

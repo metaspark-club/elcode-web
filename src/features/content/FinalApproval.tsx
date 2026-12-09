@@ -3,16 +3,15 @@ import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { ApiRequestError } from '../../api/client';
-import { designKey, isExportPending, retryDesignRender, useDesignVersion } from '../../api/designs';
+import { isExportPending, retryDesignRender, useDesignVersion } from '../../api/designs';
 import {
   approveFinalPost,
   downloadFinalPost,
-  finalApprovalKey,
   useFinalApproval,
   type ApproveFinalPost,
   type FinalApprovalReview,
 } from '../../api/finalApproval';
-import { postQueryKey, postsQueryKey, type Post } from '../../api/posts';
+import { type Post } from '../../api/posts';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { assetLibraryPath, brandPath, factsLedgerPath, postDesignPath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
@@ -26,6 +25,7 @@ import { useDesignResources } from '../canvas/render/useDesignResources';
 import { useDisplayTimeZone } from '../settings/DisplayTimeZone';
 import contentStyles from './Content.module.css';
 import styles from './FinalApproval.module.css';
+import { queryKeys } from '../../api/queryKeys';
 
 type Candidate = NonNullable<FinalApprovalReview['candidate']>;
 type Action =
@@ -93,8 +93,8 @@ export function FinalApproval({
     if (pending) return;
     setPending(action.kind);
     setError('');
-    const postKey = postQueryKey(brand.id, post.id);
-    const approvalKey = finalApprovalKey(target);
+    const postKey = queryKeys.post(brand.id, post.id);
+    const approvalKey = queryKeys.finalApproval(target);
     try {
       switch (action.kind) {
         case 'approve': {
@@ -103,7 +103,7 @@ export function FinalApproval({
           cache.setQueryData(approvalKey, result);
           await Promise.all([
             cache.invalidateQueries({ queryKey: postKey, exact: true }),
-            cache.invalidateQueries({ queryKey: postsQueryKey(brand.id), exact: true }),
+            cache.invalidateQueries({ queryKey: queryKeys.posts(brand.id), exact: true }),
           ]);
           break;
         }
@@ -111,7 +111,7 @@ export function FinalApproval({
           await retryDesignRender(client, target, action.version);
           await Promise.all([
             query.refetch(),
-            cache.invalidateQueries({ queryKey: designKey(target), exact: true }),
+            cache.invalidateQueries({ queryKey: queryKeys.design(target), exact: true }),
           ]);
           break;
         case 'download': {

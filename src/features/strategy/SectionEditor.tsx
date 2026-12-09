@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { useFacts } from '../../api/facts';
 import { useAssets } from '../../api/assets';
 import { useStrategyAnswers, useStrategyQuestions } from '../../api/strategy';
 import { useStrategySuggestions, type StrategySuggestion } from '../../api/strategyAi';
-import { ButtonLink } from '../../app/ButtonLink';
+import { ButtonLink } from '../../components/Button/ButtonLink';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { NotFound } from '../../app/NotFound';
-import { assetLibraryFilePath, brandPath, factsLedgerPath, strategyPath } from '../../app/routes';
+import {
+  assetLibraryFilePath,
+  brandPath,
+  factsLedgerPath,
+  notFoundTitle,
+  strategyPath,
+} from '../../app/routes';
 import { Button } from '../../components/Button/Button';
 import {
   LeaveWithoutSavingDialog,
@@ -56,6 +62,16 @@ export function SectionEditor() {
       return next;
     });
   }, []);
+  const sectionTitle = catalog.data?.sections.find((section) => section.id === sectionId)?.title;
+  const pageTitle =
+    sectionTitle !== undefined
+      ? `${sectionTitle} · Brand strategy`
+      : catalog.data
+        ? notFoundTitle
+        : 'Brand strategy';
+  useLayoutEffect(() => {
+    document.title = `${pageTitle} · Brandloom`;
+  }, [pageTitle]);
   const dirty = dirtyQuestions.size > 0;
   const blocker = useUnsavedChangesGuard(dirty);
   const ready = Boolean(catalog.data && answers.data && !catalog.error && !answers.error);

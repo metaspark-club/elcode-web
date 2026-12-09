@@ -1,13 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState, type SubmitEvent } from 'react';
 import { useApiClient } from '../../api/ApiProvider';
-import {
-  assetsKey,
-  createAsset,
-  createAssetNote,
-  createAssetRevision,
-  getAsset,
-} from '../../api/assets';
+import { createAsset, createAssetNote, createAssetRevision, getAsset } from '../../api/assets';
 import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
 import {
@@ -25,6 +19,7 @@ import {
   type UploadStep,
 } from './assetFiles';
 import styles from './Assets.module.css';
+import { queryKeys } from '../../api/queryKeys';
 
 interface Entry {
   file: File;
@@ -160,7 +155,7 @@ export function AddAssetsDialog({
       }
     }
 
-    await cache.invalidateQueries({ queryKey: assetsKey(brandId) });
+    await cache.invalidateQueries({ queryKey: queryKeys.assets(brandId) });
     setBusy(false);
     if (!failed)
       onSaved(
@@ -173,12 +168,7 @@ export function AddAssetsDialog({
   }
 
   return (
-    <Dialog
-      open
-      title={fixed?.title ?? 'Add files or notes'}
-      onClose={onClose}
-      dismissDisabled={busy}
-    >
+    <Dialog title={fixed?.title ?? 'Add files or notes'} onClose={onClose} dismissDisabled={busy}>
       <form
         className={styles.stack}
         onSubmit={(event) => {

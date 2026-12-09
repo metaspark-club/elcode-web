@@ -11,7 +11,7 @@ import type {
   StrategyVersionSummary,
 } from '../../api/strategy';
 import { appRoutes } from '../../app/router';
-import { testBrand, testQuestion, testSection } from './testCatalog';
+import { testBrand, testQuestion, testSection } from '../../test/testCatalog';
 import { formatTimestamp } from './review';
 
 const published = '2026-11-24T00:00:00Z';

@@ -62,7 +62,7 @@ export function NewPostDialog({
   }
 
   return (
-    <Dialog open title="New post" onClose={onClose} dismissDisabled={busy}>
+    <Dialog title="New post" onClose={onClose} dismissDisabled={busy}>
       <form className={styles.form} onSubmit={submit} noValidate>
         <div className={styles.field}>
           <label htmlFor={id + '-name'}>Post name</label>

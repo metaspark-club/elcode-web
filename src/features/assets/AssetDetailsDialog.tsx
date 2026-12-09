@@ -1,12 +1,9 @@
 import { useDisplayTimeZone } from '../settings/DisplayTimeZone';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type SubmitEvent } from 'react';
-import { Link } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { ApiRequestError } from '../../api/client';
-import { factsKey } from '../../api/facts';
 import {
-  assetsKey,
   createAssetRevision,
   getAssetDownload,
   setAssetArchived,
@@ -17,7 +14,6 @@ import {
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { brandPath, evidencePath, intelligencePath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
-import buttonStyles from '../../components/Button/Button.module.css';
 import { Dialog } from '../../components/Dialog/Dialog';
 import { FileTile } from './FileTile';
 import { PhotoProposal } from './PhotoProposal';
@@ -32,6 +28,8 @@ import {
   validateFile,
 } from './assetFiles';
 import styles from './Assets.module.css';
+import { ButtonLink } from '../../components/Button/ButtonLink';
+import { queryKeys } from '../../api/queryKeys';
 
 function fileSize(bytes: number) {
   if (bytes < 1024) return `${String(bytes)} B`;
@@ -101,9 +99,9 @@ export function AssetDetailsDialog({
         setInputVersion((version) => version + 1);
       }
     } finally {
-      await cache.invalidateQueries({ queryKey: assetsKey(brandId) });
+      await cache.invalidateQueries({ queryKey: queryKeys.assets(brandId) });
       // The file's facts may change whether they can be used in posts (D-31).
-      void cache.invalidateQueries({ queryKey: factsKey(brandId) });
+      void cache.invalidateQueries({ queryKey: queryKeys.facts(brandId) });
       setBusy('');
     }
   }
@@ -115,9 +113,9 @@ export function AssetDetailsDialog({
     setBusy(current.archived ? 'Restoring file…' : 'Archiving file…');
     try {
       const changed = await setAssetArchived(client, brandId, current.id, !current.archived);
-      await cache.invalidateQueries({ queryKey: assetsKey(brandId) });
+      await cache.invalidateQueries({ queryKey: queryKeys.assets(brandId) });
       // The file's facts may change whether they can be used in posts (D-31).
-      void cache.invalidateQueries({ queryKey: factsKey(brandId) });
+      void cache.invalidateQueries({ queryKey: queryKeys.facts(brandId) });
       onCollectionChange(changed);
     } catch (failure) {
       setError(uploadError(failure));
@@ -148,12 +146,7 @@ export function AssetDetailsDialog({
 
   const actionsDisabled = Boolean(busy) || detail.isError;
   return (
-    <Dialog
-      open
-      title={current?.name ?? file.name}
-      onClose={onClose}
-      dismissDisabled={Boolean(busy)}
-    >
+    <Dialog title={current?.name ?? file.name} onClose={onClose} dismissDisabled={Boolean(busy)}>
       <div className={styles.stack}>
         {detail.isPending ? <p role="status">Loading file history…</p> : null}
         {detail.isError ? (
@@ -206,8 +199,7 @@ export function AssetDetailsDialog({
                 <PhotoProposal brandId={brandId} fileId={current.id} version={latest.revision} />
                 {!current.archived ? (
                   <div className={styles.actions}>
-                    <Link
-                      className={[buttonStyles.button, buttonStyles.outline].join(' ')}
+                    <ButtonLink
                       to={{
                         pathname: brandPath(slug, intelligencePath),
                         search: new URLSearchParams({
@@ -217,7 +209,7 @@ export function AssetDetailsDialog({
                       }}
                     >
                       Review photo usage
-                    </Link>
+                    </ButtonLink>
                   </div>
                 ) : null}
               </>
@@ -262,12 +254,9 @@ export function AssetDetailsDialog({
                       {current.kind !== 'photo' &&
                       revision.processing_state === 'stored' &&
                       !actionsDisabled ? (
-                        <Link
-                          className={[buttonStyles.button, buttonStyles.outline].join(' ')}
-                          to={evidencePath(slug, current.id, revision.revision)}
-                        >
+                        <ButtonLink to={evidencePath(slug, current.id, revision.revision)}>
                           View evidence for v{revision.revision}
-                        </Link>
+                        </ButtonLink>
                       ) : null}
                       {current.kind !== 'note' &&
                       revision.processing_state === 'stored' &&

@@ -7,20 +7,11 @@ import {
 } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { ApiRequestError, unwrap, type ApiClient } from './client';
-import {
-  isFinished,
-  operationQueryKey,
-  operationQueryOptions,
-  type ApiOperation,
-} from './operations';
+import { isFinished, operationQueryOptions, type ApiOperation } from './operations';
 import { pollingOptions, pollWhile, useDeadlinePassed } from './polling';
 import type { components } from './schema.gen';
-import {
-  strategyAnswersQueryKey,
-  strategyPackageQueryKey,
-  strategySuggestionsQueryKey,
-  updateCachedAnswer,
-} from './strategy';
+import { updateCachedAnswer } from './strategy';
+import { queryKeys } from './queryKeys';
 
 export type StrategySuggestion = components['schemas']['api-strategy-suggestion'];
 type StrategyAnalysis = components['schemas']['api-strategy-analysis'];
@@ -34,15 +25,15 @@ const pollUnfinished = pollWhile<ApiOperation>((operation) => !isFinished(operat
 
 function refreshSuggestions(cache: ReturnType<typeof useQueryClient>, brandId: string) {
   return Promise.all([
-    cache.invalidateQueries({ queryKey: strategySuggestionsQueryKey(brandId) }),
-    cache.invalidateQueries({ queryKey: strategyAnswersQueryKey(brandId), exact: true }),
-    cache.invalidateQueries({ queryKey: strategyPackageQueryKey(brandId) }),
+    cache.invalidateQueries({ queryKey: queryKeys.strategySuggestions(brandId) }),
+    cache.invalidateQueries({ queryKey: queryKeys.strategyAnswers(brandId), exact: true }),
+    cache.invalidateQueries({ queryKey: queryKeys.strategyPackage(brandId) }),
   ]);
 }
 
 export function useStrategySuggestions(client: ApiClient, brandId: string, enabled: boolean) {
   return useQuery({
-    queryKey: strategySuggestionsQueryKey(brandId),
+    queryKey: queryKeys.strategySuggestions(brandId),
     enabled,
     refetchOnWindowFocus: true,
     queryFn: async ({ signal }) =>
@@ -67,7 +58,7 @@ const refreshedRuns = new WeakMap<GenerationRun, number>();
  */
 export function useGenerateSuggestions(client: ApiClient, brandId: string) {
   const cache = useQueryClient();
-  const mutationKey = ['brands', brandId, 'strategy-suggestion-generation'] as const;
+  const mutationKey = queryKeys.strategySuggestionGeneration(brandId);
   const start = useMutation<GenerationRun, ApiRequestError, { sectionId?: string }>({
     mutationKey,
     gcTime: Infinity,
@@ -130,7 +121,7 @@ export function useGenerateSuggestions(client: ApiClient, brandId: string) {
     checkAgain() {
       for (const { id, state } of progress) {
         if (state !== 'finished')
-          void cache.refetchQueries({ queryKey: operationQueryKey(brandId, id), exact: true });
+          void cache.refetchQueries({ queryKey: queryKeys.operation(brandId, id), exact: true });
       }
     },
   };
@@ -147,7 +138,7 @@ export function useAcceptSuggestion(client: ApiClient, brandId: string) {
         }),
       ),
     onSuccess: async (answer) => {
-      await cache.cancelQueries({ queryKey: strategyAnswersQueryKey(brandId), exact: true });
+      await cache.cancelQueries({ queryKey: queryKeys.strategyAnswers(brandId), exact: true });
       updateCachedAnswer(cache, brandId, answer);
       void refreshSuggestions(cache, brandId);
     },
@@ -185,7 +176,7 @@ export function useAnswerAnalysis(
   pollThrough: number,
 ) {
   const cache = useQueryClient();
-  const queryKey = [...strategyAnswersQueryKey(brandId), questionId, 'analysis', revision];
+  const queryKey = [...queryKeys.strategyAnswers(brandId), questionId, 'analysis', revision];
   return useQuery<StrategyAnalysis, ApiRequestError>({
     queryKey,
     queryFn: ({ signal }) =>

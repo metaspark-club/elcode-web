@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ApiProvider, createQueryClient } from '../../api/ApiProvider';
 import { createApiClient } from '../../api/client';
 import { appRoutes } from '../../app/router';
-import { testBrand, untouched, testQuestion, testSection } from './testCatalog';
+import { testBrand, untouched, testQuestion, testSection } from '../../test/testCatalog';
 
 function setup(
   mode: 'success' | 'loading' | 'error' = 'success',
@@ -18,7 +18,7 @@ function setup(
   }));
   const catalog = {
     sections: [
-      testSection('basics'),
+      { ...testSection('basics'), questions: [testQuestion('B1')] },
       ...Array.from({ length: 7 }, (_, i) => ({
         ...testSection('s3'),
         id: `s${String(i + 1)}`,

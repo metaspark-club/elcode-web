@@ -7,7 +7,13 @@ import { createApiClient } from '../../api/client';
 import type { SourceFile } from '../../api/assets';
 import type { SaveAnswerInput, StrategyAnswer } from '../../api/strategy';
 import { appRoutes } from '../../app/router';
-import { testBrand, testCatalog, untouched, testQuestion, testSection } from './testCatalog';
+import {
+  testBrand,
+  testCatalog,
+  untouched,
+  testQuestion,
+  testSection,
+} from '../../test/testCatalog';
 
 function setup(
   section = 'basics',
@@ -213,6 +219,7 @@ it('renders section questions and keeps Brand strategy current in navigation', a
 it('shows Page not found for an unknown section', async () => {
   setup('missing');
   expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+  expect(document.title).toBe('Page not found · Brandloom');
 });
 it('disables Save until a change and saves the revision and cleaned value', async () => {
   const { sent } = setup();

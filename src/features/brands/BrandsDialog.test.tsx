@@ -115,8 +115,9 @@ it('keeps the dialog open on a 409 and resets old errors when reopened', async (
   await user.click(within(dialog).getByRole('button', { name: 'Close' }));
   await waitFor(() => expect(dialog).not.toHaveAttribute('open'));
   await user.click(screen.getByRole('button', { name: 'EL-OS Switch brand' }));
-  expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
-  expect(within(dialog).getByRole('textbox', { name: 'Brand name' })).toHaveValue('');
+  const reopened = screen.getByRole('dialog', { name: 'Brands' });
+  expect(within(reopened).queryByRole('alert')).not.toBeInTheDocument();
+  expect(within(reopened).getByRole('textbox', { name: 'Brand name' })).toHaveValue('');
 });
 
 it('closes after adding and opens the new brand dashboard before a refetch finishes', async () => {

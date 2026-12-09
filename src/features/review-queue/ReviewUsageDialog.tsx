@@ -97,7 +97,7 @@ export function ReviewUsageDialog(props: DialogProps) {
     return <Form {...props} initialUsage={usage.data.usage} hint={usage.data.ai_people_present} />;
   }
   return (
-    <Dialog open title={`Review usage: ${target.file.name}`} onClose={onClose}>
+    <Dialog title={`Review usage: ${target.file.name}`} onClose={onClose}>
       {usage.error ? (
         <>
           <p role="alert" className={styles.notice}>
@@ -280,7 +280,6 @@ function ReviewUsageForm({
 
   return (
     <Dialog
-      open
       title={confirming ? 'Discard unsaved changes?' : `Review usage: ${target.file.name}`}
       onClose={onClose}
       onDismissRequest={requestClose}

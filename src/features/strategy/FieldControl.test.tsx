@@ -12,7 +12,7 @@ import type { Fact } from '../../api/facts';
 import type { StrategyField } from '../../api/strategy';
 import { isRow } from './answerValue';
 import { FieldControl, type FieldContext } from './FieldControl';
-import { testQuestion } from './testCatalog';
+import { testQuestion } from '../../test/testCatalog';
 import { WorkspaceTimeZone } from '../../test/workspaceTimeZone';
 
 const controls = testQuestion('X1').fields;

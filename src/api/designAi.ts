@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { inProgress } from './captions';
 import { ApiRequestError, unwrap, type ApiClient } from './client';
-import { designKey, type DesignTarget } from './designs';
+import { type DesignTarget } from './designs';
 import { pollingOptions } from './polling';
 import type { components } from './schema.gen';
+import { queryKeys } from './queryKeys';
 
 type LatestDesignAi = components['schemas']['api-design-ai-run'];
 export type DesignAiRun = NonNullable<LatestDesignAi['run']>;
@@ -15,7 +16,7 @@ export type DesignAiEdit =
 
 export function useDesignAi(client: ApiClient, path: DesignTarget) {
   const cache = useQueryClient();
-  const queryKey = [...designKey(path), 'ai'];
+  const queryKey = [...queryKeys.design(path), 'ai'];
   const params = { path };
   const latest = useQuery<LatestDesignAi, ApiRequestError>({
     queryKey,

@@ -2,7 +2,9 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router';
 import { Button, IconButton, type IconButtonProps } from './Button';
+import { ButtonLink } from './ButtonLink';
 import styles from './Button.module.css';
 
 function variantClass(variant: string) {
@@ -122,5 +124,23 @@ describe('IconButton', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
     await user.keyboard(' ');
     expect(onClick).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('ButtonLink', () => {
+  it('renders a link in any button variant, outline by default', () => {
+    render(
+      <MemoryRouter>
+        <ButtonLink to={{ pathname: '/library', search: '?tab=reviews' }}>Open library</ButtonLink>
+        <ButtonLink to="/posts" variant="tertiary">
+          Posts
+        </ButtonLink>
+      </MemoryRouter>,
+    );
+
+    const library = screen.getByRole('link', { name: 'Open library' });
+    expect(library).toHaveAttribute('href', '/library?tab=reviews');
+    expect(library).toHaveClass(variantClass('button'), variantClass('outline'));
+    expect(screen.getByRole('link', { name: 'Posts' })).toHaveClass(variantClass('tertiary'));
   });
 });

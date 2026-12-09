@@ -5,6 +5,7 @@ import { Button } from '../../../components/Button/Button';
 import type { DesignDocument } from '../model';
 import { layerAssetIds } from '../render/sceneResources';
 import styles from '../DesignEditor.module.css';
+import { queryKeys } from '../../../api/queryKeys';
 
 export class RejectedDesignAssets extends Error {
   constructor(readonly document: DesignDocument) {
@@ -28,7 +29,7 @@ export function RejectedAssets({
   const client = useApiClient();
   const ids = [...new Set(rejected.document.layers.flatMap(layerAssetIds))].sort();
   const links = useQuery({
-    queryKey: ['brands', brandId, 'rejected-design-assets', ids],
+    queryKey: queryKeys.rejectedDesignAssets(brandId, ids),
     queryFn: ({ signal }) => getDesignAssetLinks(client, brandId, ids, signal),
     enabled: ids.length > 1,
     refetchOnMount: 'always',

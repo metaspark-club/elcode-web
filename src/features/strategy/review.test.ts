@@ -7,18 +7,19 @@ import {
   gapLabel,
   sectionRevisions,
 } from './review';
-import { testSection, untouched } from './testCatalog';
+import { testSection, untouched } from '../../test/testCatalog';
 
 const section = testSection('s3');
 it('sectionRevisions sends every question, 0 when never saved', () => {
   expect(
     sectionRevisions(section, new Map([['3.1', { ...untouched('3.1'), revision: 4 }]])),
-  ).toEqual({ '3.1': 4, '3.2': 0, X1: 0 });
+  ).toEqual({ '3.1': 4, '3.2': 0, '3.3': 0, X1: 0 });
 });
 it('firstUnfinishedQuestion skips answered and deferred, treats never saved and in-progress as unfinished', () => {
   const saved = new Map([
     ['3.1', { ...untouched('3.1'), state: 'answered' as const }],
     ['3.2', { ...untouched('3.2'), state: 'decide_later' as const }],
+    ['3.3', { ...untouched('3.3'), state: 'answered' as const }],
   ]);
   expect(firstUnfinishedQuestion(section, saved)?.id).toBe('X1');
   expect(

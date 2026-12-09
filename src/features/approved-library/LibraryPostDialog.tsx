@@ -2,7 +2,7 @@ import { useApiClient } from '../../api/ApiProvider';
 import { useApprovedLibraryPost, type LibraryItem } from '../../api/library';
 import { Button } from '../../components/Button/Button';
 import { Dialog } from '../../components/Dialog/Dialog';
-import { formatAddedDate } from '../facts/facts';
+import { formatAddedDate } from '../../lib/dates';
 import { useDisplayTimeZone } from '../settings/DisplayTimeZone';
 import styles from './ApprovedLibrary.module.css';
 import { LibraryPreview } from './LibraryPreview';
@@ -21,7 +21,7 @@ export function LibraryPostDialog({
   const detail = useApprovedLibraryPost(useApiClient(), { brandId, postId: post.post_id });
   const timeZone = useDisplayTimeZone();
   return (
-    <Dialog open title={post.name} onClose={onClose}>
+    <Dialog title={post.name} onClose={onClose}>
       <div className={styles.dialogBody}>
         {detail.isError ? (
           <div className={styles.notice}>

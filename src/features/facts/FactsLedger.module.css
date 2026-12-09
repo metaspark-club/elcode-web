@@ -107,7 +107,7 @@
 
 .table thead th {
   background: var(--bg);
-  font-size: 11px;
+  font-size: var(--type-badge-size);
   font-weight: var(--weight-bold);
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -237,6 +237,6 @@
   }
 
   .table thead th {
-    font-size: 11px;
+    font-size: var(--type-badge-size);
   }
 }

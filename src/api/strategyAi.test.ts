@@ -4,8 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiProvider, createQueryClient } from './ApiProvider';
 import { createApiClient } from './client';
 import type { ApiOperation } from './operations';
-import { strategySuggestionsQueryKey } from './strategy';
 import { useGenerateSuggestions } from './strategyAi';
+import { queryKeys } from './queryKeys';
 
 const brandId = '019a8f00-0000-7000-8000-000000000001';
 const first = '019a8f00-0000-7000-8000-0000000000a1';
@@ -81,7 +81,7 @@ it('follows every operation of a run until they finish, then refreshes the sugge
     [first]: [ok(first, 'running'), ok(first, 'succeeded')],
     [second]: [ok(second, 'running'), ok(second, 'running'), ok(second, 'succeeded')],
   });
-  api.queryClient.setQueryData(strategySuggestionsQueryKey(brandId), []);
+  api.queryClient.setQueryData(queryKeys.strategySuggestions(brandId), []);
   const { result } = render(api);
   act(() => {
     result.current.run({ sectionId: 'positioning' });
@@ -97,7 +97,7 @@ it('follows every operation of a run until they finish, then refreshes the sugge
     'finished',
     'finished',
   ]);
-  expect(api.queryClient.getQueryState(strategySuggestionsQueryKey(brandId))?.isInvalidated).toBe(
+  expect(api.queryClient.getQueryState(queryKeys.strategySuggestions(brandId))?.isInvalidated).toBe(
     true,
   );
 });
