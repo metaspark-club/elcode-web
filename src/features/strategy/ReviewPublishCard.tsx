@@ -233,31 +233,32 @@ export function ReviewPublishCard({
           )}
         </div>
       </div>
-      <Dialog
-        open={expected !== null}
-        title={`Publish v${String((expected ?? latest) + 1)}?`}
-        onClose={() => {
-          setExpected(null);
-        }}
-      >
-        <p>
-          A published version never changes. Later edits go into the working draft and become the
-          next version when you publish again.
-        </p>
-        <div className={styles.dialogActions}>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setExpected(null);
-            }}
-          >
-            Cancel
-          </Button>
-          <Button variant="primary" onClick={confirm}>
-            Publish v{(expected ?? latest) + 1}
-          </Button>
-        </div>
-      </Dialog>
+      {expected !== null ? (
+        <Dialog
+          title={`Publish v${String(expected + 1)}?`}
+          onClose={() => {
+            setExpected(null);
+          }}
+        >
+          <p>
+            A published version never changes. Later edits go into the working draft and become the
+            next version when you publish again.
+          </p>
+          <div className={styles.dialogActions}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setExpected(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={confirm}>
+              Publish v{expected + 1}
+            </Button>
+          </div>
+        </Dialog>
+      ) : null}
     </details>
   );
 }

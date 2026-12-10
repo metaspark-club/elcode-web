@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query';
 import { unwrap, type ApiClient, type ApiRequestError } from './client';
 import type { components, operations } from './schema.gen';
+import { queryKeys } from './queryKeys';
 
 export type Post = components['schemas']['api-post'];
 export type Brief = Post['brief'];
@@ -16,26 +17,12 @@ export type CreatePostInput =
   operations['createPost']['requestBody']['content']['application/json'];
 export type SaveBriefInput = operations['saveBrief']['requestBody']['content']['application/json'];
 
-export function postsQueryKey(brandId: string): readonly ['brands', string, 'posts'] {
-  return ['brands', brandId, 'posts'];
-}
-export function postQueryKey(
-  brandId: string,
-  postId: string,
-): readonly ['brands', string, 'posts', string] {
-  return ['brands', brandId, 'posts', postId];
-}
-
-export function captionsQueryKey(brandId: string, postId: string) {
-  return [...postQueryKey(brandId, postId), 'captions'] as const;
-}
-
 export function usePosts(
   client: ApiClient,
   brandId: string,
 ): UseQueryResult<Post[], ApiRequestError> {
   return useQuery({
-    queryKey: postsQueryKey(brandId),
+    queryKey: queryKeys.posts(brandId),
     queryFn: async ({ signal }) =>
       (
         await unwrap(
@@ -51,7 +38,7 @@ export function usePost(
   postId: string,
 ): UseQueryResult<Post, ApiRequestError> {
   return useQuery({
-    queryKey: postQueryKey(brandId, postId),
+    queryKey: queryKeys.post(brandId, postId),
     queryFn: ({ signal }) =>
       unwrap(
         client.GET('/brands/{brandId}/posts/{postId}', {
@@ -71,8 +58,8 @@ export function useCreatePost(
     mutationFn: (body) =>
       unwrap(client.POST('/brands/{brandId}/posts', { params: { path: { brandId } }, body })),
     onSuccess: (post) => {
-      cache.setQueryData(postQueryKey(brandId, post.id), post);
-      return cache.invalidateQueries({ queryKey: postsQueryKey(brandId), exact: true });
+      cache.setQueryData(queryKeys.post(brandId, post.id), post);
+      return cache.invalidateQueries({ queryKey: queryKeys.posts(brandId), exact: true });
     },
   });
 }
@@ -92,15 +79,15 @@ export function useSaveBrief(
         }),
       ),
     onSuccess: (post) => {
-      cache.setQueryData(postQueryKey(brandId, postId), post);
+      cache.setQueryData(queryKeys.post(brandId, postId), post);
       return Promise.all([
-        cache.invalidateQueries({ queryKey: postsQueryKey(brandId), exact: true }),
-        cache.invalidateQueries({ queryKey: captionsQueryKey(brandId, postId) }),
+        cache.invalidateQueries({ queryKey: queryKeys.posts(brandId), exact: true }),
+        cache.invalidateQueries({ queryKey: queryKeys.captions(brandId, postId) }),
       ]);
     },
     onError: (error) => {
       if (error.status === 409 && error.code === 'REVISION_CONFLICT')
-        return cache.invalidateQueries({ queryKey: postQueryKey(brandId, postId) });
+        return cache.invalidateQueries({ queryKey: queryKeys.post(brandId, postId) });
     },
   });
 }

@@ -4,7 +4,6 @@ import { expect, it, vi } from 'vitest';
 import { ApiProvider, createQueryClient } from './ApiProvider';
 import { ApiRequestError, createApiClient } from './client';
 import {
-  brandsQueryKey,
   compareBrands,
   createBrand,
   listBrands,
@@ -12,6 +11,7 @@ import {
   useCreateBrand,
   type ApiBrand,
 } from './brands';
+import { queryKeys } from './queryKeys';
 
 const brand: ApiBrand = {
   id: '019a8f00-0000-7000-8000-000000000001',
@@ -80,13 +80,13 @@ it('puts the new brand into the cache in order before the refetch', async () => 
     slug: 'acme',
     name: 'Acme',
   };
-  queryClient.setQueryData(brandsQueryKey, [brand, { ...created, name: 'Old name' }]);
+  queryClient.setQueryData(queryKeys.brands, [brand, { ...created, name: 'Old name' }]);
   let reads = 0;
   const fetchImpl = vi.fn<typeof fetch>().mockImplementation((input) => {
     if (!(input instanceof Request)) throw new Error('Expected a Request');
     if (input.method === 'POST') return Promise.resolve(Response.json(created, { status: 201 }));
     reads++;
-    expect(queryClient.getQueryData(brandsQueryKey)).toEqual(
+    expect(queryClient.getQueryData(queryKeys.brands)).toEqual(
       reads === 1 ? [brand, { ...created, name: 'Old name' }] : [created, brand],
     );
     return reads === 1
@@ -109,5 +109,5 @@ it('puts the new brand into the cache in order before the refetch', async () => 
   await waitFor(() => {
     expect(reads).toBe(2);
   });
-  expect(queryClient.getQueryData(brandsQueryKey)).toEqual([created, brand]);
+  expect(queryClient.getQueryData(queryKeys.brands)).toEqual([created, brand]);
 });

@@ -97,7 +97,7 @@ function ConflictDecision({
   }
 
   return (
-    <Dialog open title={title} onClose={onClose} dismissDisabled={busy}>
+    <Dialog title={title} onClose={onClose} dismissDisabled={busy}>
       <form ref={form} className={styles.form} onSubmit={submit} noValidate>
         <p>{conflict.topic}</p>
         {mode === 'dismiss' ? (

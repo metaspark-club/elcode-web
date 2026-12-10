@@ -230,7 +230,7 @@ export function EvidenceDialog({
   }
 
   return (
-    <Dialog open title={titles[action]} onClose={onClose} dismissDisabled={busy}>
+    <Dialog title={titles[action]} onClose={onClose} dismissDisabled={busy}>
       <figure className={reviewStyles.quote}>
         <blockquote>{item.quote}</blockquote>
         <figcaption className={reviewStyles.meta}>

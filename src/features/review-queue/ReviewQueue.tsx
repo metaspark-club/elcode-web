@@ -1,12 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useApiClient } from '../../api/ApiProvider';
-import { assetsKey, type SourceFile } from '../../api/assets';
-import { factsKey } from '../../api/facts';
-import { nextActionKey } from '../../api/knowledge';
+import { type SourceFile } from '../../api/assets';
 import {
-  reviewQueueKey,
-  sourceUsageKey,
   useReviewQueue,
   useSourceUsage,
   type ReviewQueueFile,
@@ -18,6 +14,7 @@ import { EmptyState } from '../../components/EmptyState/EmptyState';
 import { materialTypes } from '../assets/assetFiles';
 import { ReviewUsageDialog } from './ReviewUsageDialog';
 import styles from './ReviewQueue.module.css';
+import { queryKeys } from '../../api/queryKeys';
 
 export type ReviewTarget = { file: SourceFile; version: number; aiPeoplePresent?: boolean | null };
 type ReviewRow = ReviewTarget & { usage: UsageDecision | null };
@@ -114,8 +111,8 @@ function ReviewQueue({
   }
 
   async function recorded(saved: UsageDecision) {
-    const queue = reviewQueueKey(brandId);
-    const usage = sourceUsageKey(brandId, saved.file_id, saved.source_revision);
+    const queue = queryKeys.reviewQueue(brandId);
+    const usage = queryKeys.sourceUsage(brandId, saved.file_id, saved.source_revision);
     await Promise.all([
       cache.cancelQueries({ queryKey: queue }),
       cache.cancelQueries({ queryKey: usage }),
@@ -130,20 +127,20 @@ function ReviewQueue({
       ai_people_present: previous ? previous.ai_people_present : (target?.aiPeoplePresent ?? null),
     }));
     void cache.invalidateQueries({ queryKey: usage });
-    void cache.invalidateQueries({ queryKey: nextActionKey(brandId) });
+    void cache.invalidateQueries({ queryKey: queryKeys.nextAction(brandId) });
     void cache.invalidateQueries({ queryKey: queue });
-    void cache.invalidateQueries({ queryKey: [...assetsKey(brandId), saved.file_id] });
+    void cache.invalidateQueries({ queryKey: [...queryKeys.assets(brandId), saved.file_id] });
     // The file's facts may change whether they can be used in posts (D-31).
-    void cache.invalidateQueries({ queryKey: factsKey(brandId) });
+    void cache.invalidateQueries({ queryKey: queryKeys.facts(brandId) });
     setNotice('Usage decision saved.');
     close(true);
   }
 
   function sourceChanged(file: SourceFile) {
-    void cache.invalidateQueries({ queryKey: assetsKey(brandId) });
-    void cache.invalidateQueries({ queryKey: reviewQueueKey(brandId) });
+    void cache.invalidateQueries({ queryKey: queryKeys.assets(brandId) });
+    void cache.invalidateQueries({ queryKey: queryKeys.reviewQueue(brandId) });
     // The file's facts may change whether they can be used in posts (D-31).
-    void cache.invalidateQueries({ queryKey: factsKey(brandId) });
+    void cache.invalidateQueries({ queryKey: queryKeys.facts(brandId) });
     setNotice(
       file.archived
         ? 'This source was archived. Open it in the Asset library to manage it.'

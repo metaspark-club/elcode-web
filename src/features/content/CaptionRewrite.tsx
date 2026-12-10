@@ -109,11 +109,11 @@ export function CaptionRewritePanel({
           ) : null}
           {rewrite.state === 'failed' ? (
             <p className={styles.notice} role="alert">
-              {rewrite.failure ?? 'The rewrite failed.'}
+              {rewrite.failure || 'The rewrite failed.'}
             </p>
           ) : null}
           {rewrite.state === 'succeeded' && !options.length ? (
-            <p className={styles.note}>{rewrite.failure ?? 'No options were returned.'}</p>
+            <p className={styles.note}>{rewrite.failure || 'No options were returned.'}</p>
           ) : null}
           {rewrite.result?.needs_input.length ? (
             <ItemList title="Input needed" items={rewrite.result.needs_input} />
@@ -228,7 +228,7 @@ function RewriteDialog({
   }
 
   return (
-    <Dialog open title="Rewrite hook or CTA" onClose={onClose}>
+    <Dialog title="Rewrite hook or CTA" onClose={onClose}>
       <form className={styles.dialogBody} onSubmit={submit} noValidate>
         <fieldset className={styles.choice}>
           <legend className={styles.legend}>Part to rewrite</legend>

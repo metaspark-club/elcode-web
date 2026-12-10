@@ -14,12 +14,12 @@ import {
   factStatuses,
   factTypes,
   formatDate,
-  formatAddedDate,
   optionValue,
   publicUses,
   supportFor,
   supportLevels,
 } from './facts';
+import { formatAddedDate } from '../../lib/dates';
 import styles from './FactsLedger.module.css';
 import { RetireFactDialog } from './RetireFactDialog';
 

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { PostCaptions } from '../../api/captions';
-import { captionsQueryKey } from '../../api/posts';
+import { queryKeys } from '../../api/queryKeys';
 
 /** The caption text being edited, and the saved revision the edits are based on. */
 export interface CaptionDraft {
@@ -45,7 +45,7 @@ export function useCaptionDraft(
       setEdits(null);
     },
     keepAfterConflict: (sentText, sentRevision) => {
-      const key = captionsQueryKey(brandId, postId);
+      const key = queryKeys.captions(brandId, postId);
       const current = cache.getQueryData<PostCaptions>(key);
       const refreshed = current && cache.getQueryState(key)?.status === 'success';
       setEdits((previous) => ({

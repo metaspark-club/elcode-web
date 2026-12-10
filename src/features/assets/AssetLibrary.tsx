@@ -3,8 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
-import { assetsKey, setAssetArchived, useAssets, type SourceFile } from '../../api/assets';
-import { factsKey } from '../../api/facts';
+import { setAssetArchived, useAssets, type SourceFile } from '../../api/assets';
 import { useCurrentBrand } from '../../app/CurrentBrand';
 import { Button } from '../../components/Button/Button';
 import { useFocusAfterClose } from '../../components/Dialog/useFocusAfterClose';
@@ -17,6 +16,7 @@ import { assetDate, materialTypes } from './assetFiles';
 import { FileTile } from './FileTile';
 import { IdentitySummary } from './IdentitySummary';
 import styles from './Assets.module.css';
+import { queryKeys } from '../../api/queryKeys';
 
 function AssetCard({
   brandId,
@@ -177,9 +177,9 @@ function BrandAssetLibrary({ brandId, brandSlug }: { brandId: string; brandSlug:
         `${String(changed)} ${changed === 1 ? 'file' : 'files'} ${archived ? 'restored' : 'archived'}.`,
       );
     setSelection(failed.map(({ id }) => id));
-    await cache.invalidateQueries({ queryKey: assetsKey(brandId) });
+    await cache.invalidateQueries({ queryKey: queryKeys.assets(brandId) });
     // The file's facts may change whether they can be used in posts (D-31).
-    void cache.invalidateQueries({ queryKey: factsKey(brandId) });
+    void cache.invalidateQueries({ queryKey: queryKeys.facts(brandId) });
     setBusy(false);
     requestAnimationFrame(() => {
       const action = batchButton.current;

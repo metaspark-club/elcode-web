@@ -9,7 +9,7 @@ import {
   type PackageSectionStatus,
 } from '../../api/strategy';
 import { useCurrentBrand } from '../../app/CurrentBrand';
-import { ButtonLink } from '../../app/ButtonLink';
+import { ButtonLink } from '../../components/Button/ButtonLink';
 import { strategySectionPath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';

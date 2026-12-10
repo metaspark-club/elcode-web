@@ -1,5 +1,5 @@
 import { PageHeader } from '../components/PageHeader/PageHeader';
-import { ButtonLink } from './ButtonLink';
+import { ButtonLink } from '../components/Button/ButtonLink';
 import { brandPath, dashboardPath, notFoundTitle } from './routes';
 import { useCurrentBrand } from './CurrentBrand';
 import { StandalonePage } from './StandalonePage';

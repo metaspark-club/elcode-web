@@ -1,10 +1,8 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useApiClient } from '../../../api/ApiProvider';
-import { assetsKey, getAsset, useAssets } from '../../../api/assets';
-import { factsKey } from '../../../api/facts';
-import { nextActionKey } from '../../../api/knowledge';
-import { getSourceUsage, reviewQueueKey, sourceUsageKey } from '../../../api/sourceUsage';
+import { getAsset, useAssets } from '../../../api/assets';
+import { getSourceUsage } from '../../../api/sourceUsage';
 import { Button } from '../../../components/Button/Button';
 import { Dialog } from '../../../components/Dialog/Dialog';
 import { useFocusAfterClose } from '../../../components/Dialog/useFocusAfterClose';
@@ -14,6 +12,7 @@ import type { ReviewTarget } from '../../review-queue/ReviewQueue';
 import { ReviewUsageDialog } from '../../review-queue/ReviewUsageDialog';
 import { useDesignAssetLinks } from '../render/useDesignResources';
 import styles from './ImagePicker.module.css';
+import { queryKeys } from '../../../api/queryKeys';
 
 const photoUpload = {
   kind: 'photo',
@@ -51,7 +50,7 @@ export function ImagePicker({
   );
   const decisions = useQueries({
     queries: photos.map((file) => ({
-      queryKey: sourceUsageKey(brandId, file.id, file.current_revision ?? 0),
+      queryKey: queryKeys.sourceUsage(brandId, file.id, file.current_revision ?? 0),
       enabled: file.current_revision !== null,
       queryFn: ({ signal }) =>
         getSourceUsage(client, brandId, file.id, file.current_revision ?? 0, signal),
@@ -163,17 +162,17 @@ export function ImagePicker({
         onSaved={async ({ file_id, source_revision }) => {
           await Promise.all([
             cache.invalidateQueries({
-              queryKey: sourceUsageKey(brandId, file_id, source_revision),
+              queryKey: queryKeys.sourceUsage(brandId, file_id, source_revision),
             }),
-            cache.invalidateQueries({ queryKey: assetsKey(brandId) }),
-            cache.invalidateQueries({ queryKey: reviewQueueKey(brandId) }),
-            cache.invalidateQueries({ queryKey: nextActionKey(brandId) }),
-            cache.invalidateQueries({ queryKey: factsKey(brandId) }),
+            cache.invalidateQueries({ queryKey: queryKeys.assets(brandId) }),
+            cache.invalidateQueries({ queryKey: queryKeys.reviewQueue(brandId) }),
+            cache.invalidateQueries({ queryKey: queryKeys.nextAction(brandId) }),
+            cache.invalidateQueries({ queryKey: queryKeys.facts(brandId) }),
           ]);
           closeReview();
         }}
         onSourceChanged={() => {
-          void cache.invalidateQueries({ queryKey: assetsKey(brandId) });
+          void cache.invalidateQueries({ queryKey: queryKeys.assets(brandId) });
           setNotice('The photo changed in the library. Review its current version to continue.');
           closeReview();
         }}
@@ -182,7 +181,7 @@ export function ImagePicker({
   }
 
   return (
-    <Dialog open title={title} onClose={onClose}>
+    <Dialog title={title} onClose={onClose}>
       <div className={styles.toolbar}>
         <label className={styles.search}>
           Search photos

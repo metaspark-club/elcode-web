@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { useBrands } from '../../api/brands';
@@ -10,21 +9,17 @@ import { brandInitials } from './brandInitials';
 import styles from './BrandsDialog.module.css';
 
 export function BrandsDialog({
-  open,
   onClose,
   activePath,
 }: {
-  open: boolean;
   onClose: () => void;
   activePath: string | undefined;
 }) {
   const current = useCurrentBrand();
   const brands = useBrands(useApiClient());
   const navigate = useNavigate();
-  const [opening, setOpening] = useState({ open, count: 0 });
-  if (opening.open !== open) setOpening({ open, count: opening.count + (open ? 1 : 0) });
   return (
-    <Dialog open={open} title="Brands" onClose={onClose}>
+    <Dialog title="Brands" onClose={onClose}>
       <section className={styles.section}>
         <h3>Switch brand</h3>
         <ul className={styles.list}>
@@ -51,7 +46,6 @@ export function BrandsDialog({
       <section className={styles.section}>
         <h3>Add a brand</h3>
         <AddBrandForm
-          key={opening.count}
           onCreated={(brand) => {
             onClose();
             void navigate(brandPath(brand.slug));

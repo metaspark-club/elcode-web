@@ -10,7 +10,7 @@ import {
   rowLabel,
   valuesEqual,
 } from './answerValue';
-import { testQuestion } from './testCatalog';
+import { testQuestion } from '../../test/testCatalog';
 
 const basics = testQuestion('B1');
 const groups = testQuestion('3.1');

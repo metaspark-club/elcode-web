@@ -4,7 +4,7 @@ import { createApiClient } from '../../api/client';
 import { expect, it } from 'vitest';
 import type { StrategyQuestion } from '../../api/strategy';
 import { AnswerView } from './AnswerView';
-import { testQuestion } from './testCatalog';
+import { testQuestion } from '../../test/testCatalog';
 
 const question: StrategyQuestion = {
   ...testQuestion('X1'),

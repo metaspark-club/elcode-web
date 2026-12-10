@@ -1,8 +1,7 @@
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { useApiClient } from '../api/ApiProvider';
 import { useAssets } from '../api/assets';
 import { Button } from '../components/Button/Button';
-import buttonStyles from '../components/Button/Button.module.css';
 import { PageHeader } from '../components/PageHeader/PageHeader';
 import { FactsLedger } from '../features/facts/FactsLedger';
 import { EvidenceReview } from '../features/ingestion/EvidenceReview';
@@ -13,6 +12,7 @@ import { SelectedSource } from '../features/review-queue/SelectedSource';
 import { useCurrentBrand } from './CurrentBrand';
 import { assetLibraryPath, brandPath } from './routes';
 import styles from './IntelligenceScreen.module.css';
+import { ButtonLink } from '../components/Button/ButtonLink';
 
 const views = [
   ['reviews', 'Review queue'],
@@ -61,11 +61,7 @@ function BrandIntelligence({ brandId, brandSlug }: { brandId: string; brandSlug:
       <PageHeader
         title="Intelligence"
         description="Track file processing, review findings and manage public-use permissions."
-        actions={
-          <Link className={[buttonStyles.button, buttonStyles.outline].join(' ')} to={library}>
-            Open Asset library
-          </Link>
-        }
+        actions={<ButtonLink to={library}>Open Asset library</ButtonLink>}
       />
       <div className={styles.views} role="group" aria-label="Intelligence views">
         {views.map(([view, label]) => (

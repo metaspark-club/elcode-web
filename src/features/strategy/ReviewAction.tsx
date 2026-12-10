@@ -2,8 +2,6 @@ import { useLayoutEffect, useState, type JSX } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from '../../api/ApiProvider';
 import {
-  strategyAnswersQueryKey,
-  strategyPackageQueryKey,
   useReviewStrategySection,
   useStrategyPackage,
   type StrategyAnswer,
@@ -13,6 +11,7 @@ import {
 import { Button } from '../../components/Button/Button';
 import { firstUnfinishedQuestion, sectionRevisions } from './review';
 import styles from './ReviewAction.module.css';
+import { queryKeys } from '../../api/queryKeys';
 
 export function ReviewAction({
   brandId,
@@ -66,11 +65,11 @@ export function ReviewAction({
             if (question) setUnfinished(question);
             else {
               setAlert('Some questions still need an answer or Decide later.');
-              void cache.refetchQueries({ queryKey: strategyAnswersQueryKey(brandId) });
+              void cache.refetchQueries({ queryKey: queryKeys.strategyAnswers(brandId) });
             }
           } else if (error.status === 409 && error.code === 'REVISION_CONFLICT') {
-            void cache.invalidateQueries({ queryKey: strategyAnswersQueryKey(brandId) });
-            void cache.invalidateQueries({ queryKey: strategyPackageQueryKey(brandId) });
+            void cache.invalidateQueries({ queryKey: queryKeys.strategyAnswers(brandId) });
+            void cache.invalidateQueries({ queryKey: queryKeys.strategyPackage(brandId) });
             setAlert(
               'This section changed since you opened it. Check the answers and review again.',
             );

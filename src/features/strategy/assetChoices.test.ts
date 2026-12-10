@@ -7,7 +7,7 @@ import {
   assetSaveError,
   linkedAsset,
 } from './assetChoices';
-import { testQuestion } from './testCatalog';
+import { testQuestion } from '../../test/testCatalog';
 
 const logo: SourceFile = {
   id: 'logo',

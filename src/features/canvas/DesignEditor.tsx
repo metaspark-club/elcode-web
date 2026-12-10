@@ -5,7 +5,6 @@ import { useApiClient } from '../../api/ApiProvider';
 import { isRevisionConflict } from '../../api/captions';
 import { ApiRequestError } from '../../api/client';
 import {
-  designKey,
   freezeDesign,
   getDesign,
   isDesignEditable,
@@ -66,6 +65,7 @@ import {
   type CanvasCommand,
 } from './store';
 import styles from './DesignEditor.module.css';
+import { queryKeys } from '../../api/queryKeys';
 
 const narrowQuery = '(width < 900px)';
 const exportStatus = {
@@ -154,7 +154,7 @@ function EditorSession({
   const cache = useQueryClient();
   const timeZone = useDisplayTimeZone();
   const desktop = useSyncExternalStore(subscribeToViewport, isDesktop);
-  const queryKey = designKey(target);
+  const queryKey = queryKeys.design(target);
   const [autosave] = useState(() =>
     createAutosaveController({
       initialRevision: draft.draft_revision,
@@ -720,7 +720,6 @@ function EditorSession({
       ) : null}
       {restore ? (
         <Dialog
-          open
           title={`Restore version ${String(restore.number)}?`}
           onClose={() => {
             closeRestore();

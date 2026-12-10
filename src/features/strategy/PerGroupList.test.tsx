@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { PerGroupList } from './PerGroupList';
 import { initialValue } from './answerValue';
-import { testQuestion } from './testCatalog';
+import { testQuestion } from '../../test/testCatalog';
 
 const question = testQuestion('3.2');
 const groups = [

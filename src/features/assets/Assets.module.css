@@ -221,7 +221,7 @@
   block-size: 72px;
   border: 1px solid var(--ink);
   flex: none;
-  font-size: 11px;
+  font-size: var(--type-badge-size);
   line-height: 16px;
 }
 .thumbTile svg {
@@ -290,7 +290,7 @@
 .category,
 .version {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--type-badge-size);
   line-height: var(--type-badge-line);
 }
 

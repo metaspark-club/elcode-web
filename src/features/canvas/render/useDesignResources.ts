@@ -4,6 +4,7 @@ import { getDesignAssetLinks, getDesignAssets, type DesignAsset } from '../../..
 import { fontKey, loadFonts, type FontRequirement, type FontLoadResult } from '../layout';
 import type { ContentAssetId, DesignDocument } from '../model';
 import { collectSceneResources, type SceneImage } from './sceneResources';
+import { queryKeys } from '../../../api/queryKeys';
 
 function fontQuery(
   brandId: string,
@@ -11,7 +12,7 @@ function fontQuery(
   getUrl: () => Promise<string | undefined>,
 ) {
   return queryOptions({
-    queryKey: ['brands', brandId, 'design-font', fontKey(font)],
+    queryKey: queryKeys.designFont(brandId, fontKey(font)),
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
@@ -61,7 +62,7 @@ export function useDesignAssetLinks(brandId: string, assetIds: readonly ContentA
   const client = useApiClient();
   const ids = [...new Set(assetIds)].sort();
   return useQuery({
-    queryKey: ['brands', brandId, 'design-assets', ids],
+    queryKey: queryKeys.designAssets(brandId, ids),
     enabled: ids.length > 0,
     queryFn: async ({ signal }) => {
       const requestedAt = Date.now();
@@ -113,7 +114,7 @@ export function useDesignResources(
   const unknownSizes = imageAssets.filter(({ width, height }) => !width || !height);
   const sizes = useQueries({
     queries: unknownSizes.map(({ asset_id, download_url }) => ({
-      queryKey: ['brands', brandId, 'design-image-size', asset_id, download_url],
+      queryKey: queryKeys.designImageSize(brandId, asset_id, download_url),
       queryFn: ({ signal }: { signal: AbortSignal }) => imageSize(download_url, signal),
       staleTime: Infinity,
     })),

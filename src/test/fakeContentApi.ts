@@ -2,7 +2,7 @@ import type { CaptionAction, CaptionRewrite, PostCaptions } from '../api/caption
 import type { Fact } from '../api/facts';
 import type { Post, SaveBriefInput } from '../api/posts';
 import type { StrategyVersion } from '../api/strategy';
-import { testBrand } from '../features/strategy/testCatalog';
+import { testBrand } from './testCatalog';
 
 export interface FakeContentApi {
   fetch: typeof fetch;

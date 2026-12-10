@@ -125,7 +125,7 @@
 .workspaceSubtitle {
   display: block;
   color: var(--dark-muted);
-  font-size: 11px;
+  font-size: var(--type-helper-size);
   line-height: var(--space-16);
 }
 

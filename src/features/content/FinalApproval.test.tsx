@@ -4,11 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { ApiProvider, createQueryClient } from '../../api/ApiProvider';
 import { createApiClient } from '../../api/client';
-import {
-  finalApprovalKey,
-  type ApproveFinalPost,
-  type FinalApprovalReview,
-} from '../../api/finalApproval';
+import { type ApproveFinalPost, type FinalApprovalReview } from '../../api/finalApproval';
 import { appRoutes } from '../../app/router';
 import { postDesignPath, postPath, type PostStage } from '../../app/routes';
 import { testPost, testVersion } from '../../test/contentFixtures';
@@ -16,6 +12,7 @@ import { fakeContentApi } from '../../test/fakeContentApi';
 import { createImageLayer, type DesignDocument } from '../canvas/model';
 import { testDocument } from '../canvas/testDocument';
 import { preloadPostRoutes } from '../../test/lazyRoutes';
+import { queryKeys } from '../../api/queryKeys';
 
 beforeAll(preloadPostRoutes);
 
@@ -164,7 +161,7 @@ function setup(
   );
   const refresh = () =>
     queryClient.invalidateQueries({
-      queryKey: finalApprovalKey({ brandId: post.brand_id, postId: post.id }),
+      queryKey: queryKeys.finalApproval({ brandId: post.brand_id, postId: post.id }),
     });
   return { api, post, slug, refresh, router, user: userEvent.setup() };
 }

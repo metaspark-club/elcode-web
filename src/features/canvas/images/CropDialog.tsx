@@ -93,7 +93,7 @@ export function CropDialog({
   }
 
   return (
-    <Dialog open title={`Crop ${layer.name ?? 'image'}`} onClose={onClose}>
+    <Dialog title={`Crop ${layer.name ?? 'image'}`} onClose={onClose}>
       <div className={styles.content}>
         <p>
           Drag the edges or corners to resize and drag inside to move. The percentage fields follow

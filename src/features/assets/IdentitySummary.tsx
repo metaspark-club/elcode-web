@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { useApiClient } from '../../api/ApiProvider';
 import { useAssets } from '../../api/assets';
 import { useStrategyAnswers, useStrategyQuestions } from '../../api/strategy';
-import { ButtonLink } from '../../app/ButtonLink';
+import { ButtonLink } from '../../components/Button/ButtonLink';
 import { strategySectionPath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
 import { AnswerView, type ResolveAsset } from '../strategy/AnswerView';

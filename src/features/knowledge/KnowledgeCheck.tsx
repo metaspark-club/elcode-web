@@ -1,23 +1,15 @@
-import {
-  skipToken,
-  useIsMutating,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useApiClient } from '../../api/ApiProvider';
-import { factsKey } from '../../api/facts';
-import {
-  conflictsKey,
-  followUpsKey,
-  nextActionKey,
-  startKnowledgeCheck,
-} from '../../api/knowledge';
+import type { ApiRequestError } from '../../api/client';
+import { startKnowledgeCheck } from '../../api/knowledge';
 import { isFinished, useOperation } from '../../api/operations';
 import { Button } from '../../components/Button/Button';
 import { RefreshNotice } from '../../components/RefreshNotice/RefreshNotice';
 import styles from './Knowledge.module.css';
+import { queryKeys } from '../../api/queryKeys';
+
+type StartedCheck = Awaited<ReturnType<typeof startKnowledgeCheck>>;
 
 export function KnowledgeCheck({
   brandId,
@@ -28,25 +20,23 @@ export function KnowledgeCheck({
 }) {
   const client = useApiClient();
   const cache = useQueryClient();
-  const triggerKey = ['brands', brandId, 'knowledge-check', kind] as const;
-  const check = useQuery<Awaited<ReturnType<typeof startKnowledgeCheck>> | null>({
-    queryKey: triggerKey,
-    queryFn: skipToken,
-  });
-  const start = useMutation({
-    mutationKey: triggerKey,
+  const mutationKey = queryKeys.knowledgeCheck(brandId, kind);
+  const start = useMutation<StartedCheck, ApiRequestError>({
+    mutationKey,
     mutationFn: () => startKnowledgeCheck(client, brandId, kind),
-    onMutate: () => {
-      cache.setQueryData(triggerKey, null);
-    },
-    onSuccess: (result) => {
-      cache.setQueryData(triggerKey, result);
-    },
   });
-  const starting = useIsMutating({ mutationKey: triggerKey, exact: true }) > 0;
-  const operation = useOperation(client, brandId, check.data?.operation_id ?? null);
+  // The latest start is kept in the mutation cache, so it survives leaving and reopening the
+  // screen (as strategy suggestions do).
+  const latest = useMutationState({
+    filters: { mutationKey, exact: true },
+    select: (mutation) =>
+      mutation.state as { status: string; data?: StartedCheck; error: ApiRequestError | null },
+  }).at(-1);
+  const starting = latest?.status === 'pending';
+  const check = latest?.status === 'success' ? latest.data : undefined;
+  const operation = useOperation(client, brandId, check?.operation_id ?? null);
   const result = operation.data;
-  const waiting = Boolean(check.data?.operation_id && (!result || !isFinished(result)));
+  const waiting = Boolean(check?.operation_id && (!result || !isFinished(result)));
   const pending = starting || (waiting && !operation.isLoadingError);
   const stale = result?.proposal?.state === 'stale';
   const success = result?.state === 'succeeded' && !stale;
@@ -54,11 +44,11 @@ export function KnowledgeCheck({
   useEffect(() => {
     if (!success) return;
     if (kind === 'conflicts') {
-      void cache.invalidateQueries({ queryKey: conflictsKey(brandId) });
-      void cache.invalidateQueries({ queryKey: factsKey(brandId) });
+      void cache.invalidateQueries({ queryKey: queryKeys.conflicts(brandId) });
+      void cache.invalidateQueries({ queryKey: queryKeys.facts(brandId) });
     } else {
-      void cache.invalidateQueries({ queryKey: followUpsKey(brandId) });
-      void cache.invalidateQueries({ queryKey: nextActionKey(brandId) });
+      void cache.invalidateQueries({ queryKey: queryKeys.followUps(brandId) });
+      void cache.invalidateQueries({ queryKey: queryKeys.nextAction(brandId) });
     }
   }, [brandId, cache, kind, result?.id, success]);
 
@@ -77,7 +67,7 @@ export function KnowledgeCheck({
           {kind === 'conflicts' ? 'Checking for conflicts…' : 'Suggesting questions…'}
         </p>
       ) : null}
-      {check.data?.operation_id === null ? (
+      {check?.operation_id === null ? (
         <p role="status">There aren’t enough related statements to check yet.</p>
       ) : null}
       {success && !starting ? (
@@ -90,9 +80,9 @@ export function KnowledgeCheck({
           The brand changed during this check. Run it again to use the latest information.
         </p>
       ) : null}
-      {start.error ? (
+      {latest?.status === 'error' && latest.error ? (
         <p role="alert" className={styles.error}>
-          {start.error.message}
+          {latest.error.message}
         </p>
       ) : null}
       {result && (result.state === 'failed' || result.state === 'cancelled') ? (

@@ -3,13 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { testCatalog } from '../features/strategy/testCatalog';
+import { testCatalog } from '../test/testCatalog';
 import { appRoutes } from './router';
 import { brandPath, screens } from './routes';
-import { brandsQueryKey } from '../api/brands';
-import { settingsKey } from '../api/settings';
 import { ApiProvider, createQueryClient } from '../api/ApiProvider';
 import { createApiClient } from '../api/client';
+import { queryKeys } from '../api/queryKeys';
 
 const expectedScreens = [
   ['Workspace', 'Dashboard', '/'],
@@ -40,8 +39,8 @@ const brand = {
 
 function renderShell(path = '/b/el-os') {
   const queryClient = createQueryClient();
-  queryClient.setQueryData(brandsQueryKey, [brand]);
-  queryClient.setQueryData(settingsKey, {
+  queryClient.setQueryData(queryKeys.brands, [brand]);
+  queryClient.setQueryData(queryKeys.settings, {
     timezone: 'Europe/London',
     default_customer_action: 'message',
     revision: 1,

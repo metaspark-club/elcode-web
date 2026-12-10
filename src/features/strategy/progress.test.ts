@@ -1,7 +1,7 @@
 import type { StrategyAnswer } from '../../api/strategy';
 import { expect, it } from 'vitest';
 import { displayState, sectionProgress } from './progress';
-import { untouched, testQuestion, testSection } from './testCatalog';
+import { untouched, testQuestion, testSection } from '../../test/testCatalog';
 
 const section = testSection('s3');
 it('displays a partial empty answer as in progress and preserves saved states', () => {
@@ -20,7 +20,7 @@ it('counts untouched, partial and ready sections with answered and deferred ques
   expect(sectionProgress(section, new Map())).toEqual({
     answered: 0,
     deferred: 0,
-    total: 3,
+    total: 4,
     state: 'add_details',
   });
   const answers = new Map<string, StrategyAnswer>([
@@ -31,8 +31,8 @@ it('counts untouched, partial and ready sections with answered and deferred ques
     answers.set(question.id, { ...untouched(question.id), state: 'decide_later' });
   expect(sectionProgress(section, answers)).toEqual({
     answered: 1,
-    deferred: 2,
-    total: 3,
+    deferred: 3,
+    total: 4,
     state: 'ready',
   });
 });

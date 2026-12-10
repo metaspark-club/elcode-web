@@ -4,7 +4,6 @@ import { Icon } from '../Icon/Icon';
 import styles from './Dialog.module.css';
 
 interface DialogProps {
-  open: boolean;
   title: string;
   onClose: () => void;
   onDismissRequest?: () => void;
@@ -12,8 +11,8 @@ interface DialogProps {
   children: ReactNode;
 }
 
+/** A modal dialog, open while mounted: render it conditionally to open and close it. */
 export function Dialog({
-  open,
   title,
   onClose,
   onDismissRequest,
@@ -24,10 +23,8 @@ export function Dialog({
   const titleId = useId();
   useLayoutEffect(() => {
     const element = dialog.current;
-    if (!element) return;
-    if (open && !element.open) element.showModal();
-    else if (!open && element.open) element.close();
-  }, [open]);
+    if (element && !element.open) element.showModal();
+  }, []);
   return (
     <dialog
       ref={dialog}

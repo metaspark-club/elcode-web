@@ -47,6 +47,6 @@
   .header .create {
     min-block-size: 42px;
     padding: 7px var(--space-10);
-    font-size: 10px;
+    font-size: var(--type-badge-size);
   }
 }

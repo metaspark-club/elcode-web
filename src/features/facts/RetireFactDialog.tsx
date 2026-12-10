@@ -45,7 +45,7 @@ export function RetireFactDialog({
   }
 
   return (
-    <Dialog open title="Retire this fact?" onClose={onClose} dismissDisabled={busy}>
+    <Dialog title="Retire this fact?" onClose={onClose} dismissDisabled={busy}>
       <div className={styles.statement}>
         <p>{fact.statement}</p>
         <p className={styles.hint}>

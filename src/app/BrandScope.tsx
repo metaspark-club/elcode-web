@@ -4,7 +4,7 @@ import { useApiClient } from '../api/ApiProvider';
 import { useBrands } from '../api/brands';
 import { useWorkspaceSettings } from '../api/settings';
 import { PageHeader } from '../components/PageHeader/PageHeader';
-import { ButtonLink } from './ButtonLink';
+import { ButtonLink } from '../components/Button/ButtonLink';
 import { CurrentBrandProvider } from './CurrentBrand';
 import {
   BrandsError,
