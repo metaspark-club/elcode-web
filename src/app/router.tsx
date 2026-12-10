@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react';
 import type { RouteObject } from 'react-router';
 import { AppShell } from './AppShell';
 import { BrandsHome } from './BrandsHome';
@@ -12,18 +13,52 @@ import {
   screens,
   settingsPath,
   strategyPath,
+  type ScreenPath,
 } from './routes';
-import { NotFound, ScreenPlaceholder, StandaloneNotFound } from './ScreenPlaceholder';
-import { StrategyHome } from '../features/strategy/StrategyHome';
-import { SectionEditor } from '../features/strategy/SectionEditor';
-import { VersionView } from '../features/strategy/VersionView';
+import { NotFound, StandaloneNotFound } from './NotFound';
+import { ScreenError, ScreenLoading } from './ScreenStates';
 import { SettingsScreen } from './SettingsScreen';
-import { IntelligenceScreen } from './IntelligenceScreen';
-import { AssetLibrary } from '../features/assets/AssetLibrary';
 import { Dashboard } from '../features/knowledge/Dashboard';
-import { PostList } from '../features/content/PostList';
-import { PostPage } from '../features/content/PostPage';
-import { ApprovedLibrary } from '../features/approved-library/ApprovedLibrary';
+
+type ScreenRoute = Pick<RouteObject, 'element' | 'lazy'>;
+
+/**
+ * Loads a screen's code on first visit. The router waits for it before it commits the
+ * navigation, so the page heading exists when the shell moves focus to it. On the first
+ * page load the shell shows `ScreenLoading` meanwhile.
+ */
+function lazyScreen(load: () => Promise<ComponentType>): ScreenRoute {
+  return { lazy: async () => ({ Component: await load() }) };
+}
+
+/**
+ * Each sidebar screen's route. Keyed by path, so a screen without a route (or a route
+ * without a screen) fails the typecheck. The dashboard (the landing page) and settings
+ * (small) stay in the main bundle; every other screen is its own chunk.
+ */
+const screenRoutes = {
+  [dashboardPath]: { element: <Dashboard /> },
+  [strategyPath]: lazyScreen(
+    async () => (await import('../features/strategy/StrategyHome')).StrategyHome,
+  ),
+  [assetLibraryPath]: lazyScreen(
+    async () => (await import('../features/assets/AssetLibrary')).AssetLibrary,
+  ),
+  [intelligencePath]: lazyScreen(
+    async () => (await import('./IntelligenceScreen')).IntelligenceScreen,
+  ),
+  [contentStudioPath]: lazyScreen(
+    async () => (await import('../features/content/PostList')).PostList,
+  ),
+  [approvedLibraryPath]: lazyScreen(
+    async () => (await import('../features/approved-library/ApprovedLibrary')).ApprovedLibrary,
+  ),
+  [settingsPath]: {
+    element: (
+      <SettingsScreen title={screens.find(({ path }) => path === settingsPath)?.title ?? ''} />
+    ),
+  },
+} satisfies Record<ScreenPath, ScreenRoute>;
 
 export const appRoutes: RouteObject[] = [
   { path: '/', element: <BrandsHome /> },
@@ -42,59 +77,52 @@ export const appRoutes: RouteObject[] = [
       {
         element: <AppShell />,
         children: [
-          ...screens.map(({ path, title, emptyTitle, description }): RouteObject => {
-            const route = {
-              id: path,
-              element:
-                path === dashboardPath ? (
-                  <Dashboard />
-                ) : path === strategyPath ? (
-                  <StrategyHome />
-                ) : path === assetLibraryPath ? (
-                  <AssetLibrary />
-                ) : path === intelligencePath ? (
-                  <IntelligenceScreen />
-                ) : path === contentStudioPath ? (
-                  <PostList />
-                ) : path === approvedLibraryPath ? (
-                  <ApprovedLibrary />
-                ) : path === settingsPath ? (
-                  <SettingsScreen title={title} />
-                ) : (
-                  <ScreenPlaceholder {...{ title, emptyTitle, description }} />
+          {
+            // Keeps the shell around a screen that fails to load, and around the
+            // first screen while its code loads.
+            id: 'screen',
+            errorElement: <ScreenError />,
+            hydrateFallbackElement: <ScreenLoading />,
+            children: [
+              ...screens.map(({ path }): RouteObject => {
+                const route = { id: path, ...screenRoutes[path] };
+                return path === dashboardPath
+                  ? { ...route, index: true }
+                  : { ...route, path: path.slice(1) };
+              }),
+              {
+                id: '/brand-strategy/:sectionId',
+                path: 'brand-strategy/:sectionId',
+                ...lazyScreen(
+                  async () => (await import('../features/strategy/SectionEditor')).SectionEditor,
                 ),
-            };
-            return path === dashboardPath
-              ? { ...route, index: true }
-              : { ...route, path: path.slice(1) };
-          }),
-          {
-            id: '/brand-strategy/:sectionId',
-            path: 'brand-strategy/:sectionId',
-            element: <SectionEditor />,
-            handle: { screen: strategyPath },
+                handle: { screen: strategyPath },
+              },
+              {
+                id: '/brand-strategy/versions/:versionNumber',
+                path: 'brand-strategy/versions/:versionNumber',
+                ...lazyScreen(
+                  async () => (await import('../features/strategy/VersionView')).VersionView,
+                ),
+                handle: { screen: strategyPath },
+              },
+              {
+                id: '/content-studio/posts/:postId',
+                path: 'content-studio/posts/:postId',
+                ...lazyScreen(async () => (await import('../features/content/PostPage')).PostPage),
+                handle: { screen: contentStudioPath },
+              },
+              {
+                id: '/content-studio/posts/:postId/design',
+                path: 'content-studio/posts/:postId/design',
+                ...lazyScreen(
+                  async () => (await import('../features/canvas/DesignEditor')).DesignEditor,
+                ),
+                handle: { screen: contentStudioPath },
+              },
+              { path: '*', element: <NotFound /> },
+            ],
           },
-          {
-            id: '/brand-strategy/versions/:versionNumber',
-            path: 'brand-strategy/versions/:versionNumber',
-            element: <VersionView />,
-            handle: { screen: strategyPath },
-          },
-          {
-            id: '/content-studio/posts/:postId',
-            path: 'content-studio/posts/:postId',
-            element: <PostPage />,
-            handle: { screen: contentStudioPath },
-          },
-          {
-            id: '/content-studio/posts/:postId/design',
-            path: 'content-studio/posts/:postId/design',
-            lazy: async () => ({
-              Component: (await import('../features/canvas/DesignEditor')).DesignEditor,
-            }),
-            handle: { screen: contentStudioPath },
-          },
-          { path: '*', element: <NotFound /> },
         ],
       },
     ],

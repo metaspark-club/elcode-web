@@ -196,6 +196,33 @@ for (const width of [1440, 375]) {
   });
 }
 
+test('keeps the post stage in the URL across reload and Back', async ({ page }) => {
+  const post = testPost({
+    objective_id: 'obj-1',
+    segment_id: 'seg-1',
+    pillar_id: 'pil-1',
+    complete: true,
+    missing: [],
+  });
+  await mockContent(page, fakeContentApi([testVersion(1)], [post]));
+  await page.goto(`/b/el-os/content-studio/posts/${post.id}`);
+  const stages = page.getByRole('list', { name: 'Post stages' });
+  await stages.getByRole('button', { name: 'Caption review' }).click();
+  await expect(page).toHaveURL(/\?stage=caption$/);
+  await page.reload();
+  await expect(stages.getByRole('button', { name: 'Caption review' })).toHaveAttribute(
+    'aria-current',
+    'step',
+  );
+  await page.goBack();
+  await expect(page).not.toHaveURL(/stage=/);
+  await expect(stages.getByRole('button', { name: 'Content brief' })).toHaveAttribute(
+    'aria-current',
+    'step',
+  );
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 test('a caption run whose poll fails once still finishes on screen', async ({ page }) => {
   const post = testPost({
     objective_id: 'obj-1',

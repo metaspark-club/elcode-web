@@ -7,7 +7,7 @@ import { useStrategyAnswers, useStrategyQuestions } from '../../api/strategy';
 import { useStrategySuggestions, type StrategySuggestion } from '../../api/strategyAi';
 import { ButtonLink } from '../../app/ButtonLink';
 import { useCurrentBrand } from '../../app/CurrentBrand';
-import { NotFound } from '../../app/ScreenPlaceholder';
+import { NotFound } from '../../app/NotFound';
 import { assetLibraryFilePath, brandPath, factsLedgerPath, strategyPath } from '../../app/routes';
 import { Button } from '../../components/Button/Button';
 import {

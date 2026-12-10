@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
@@ -310,5 +310,8 @@ it('asks before leaving dirty questions, supports Stay and Leave, and guards clo
       name: 'Leave without saving',
     }),
   );
-  expect(router.state.location.pathname).toBe('/b/el-os/brand-strategy');
+  // Brand strategy is a lazy route: the navigation commits once its code has loaded.
+  await waitFor(() => {
+    expect(router.state.location.pathname).toBe('/b/el-os/brand-strategy');
+  });
 });

@@ -4,8 +4,14 @@ import { useApiClient } from '../../api/ApiProvider';
 import { useDesign } from '../../api/designs';
 import { usePost, type Post } from '../../api/posts';
 import { useCurrentBrand } from '../../app/CurrentBrand';
-import { brandPath, contentStudioPath } from '../../app/routes';
-import { NotFound } from '../../app/ScreenPlaceholder';
+import {
+  brandPath,
+  contentStudioPath,
+  parsePostStage,
+  postStages,
+  type PostStage,
+} from '../../app/routes';
+import { NotFound } from '../../app/NotFound';
 import { Button } from '../../components/Button/Button';
 import { PageHeader } from '../../components/PageHeader/PageHeader';
 import { UnsavedChangesScope } from '../../components/UnsavedChanges/UnsavedChanges';
@@ -15,14 +21,17 @@ import { FinalApproval } from './FinalApproval';
 import { Visual } from './Visual';
 import styles from './Content.module.css';
 
-const stages = ['Content brief', 'Caption review', 'Editable canvas', 'Final approval'];
+const stageLabels: Record<PostStage, string> = {
+  brief: 'Content brief',
+  caption: 'Caption review',
+  canvas: 'Editable canvas',
+  approval: 'Final approval',
+};
 
 export function PostPage() {
   const client = useApiClient();
   const brand = useCurrentBrand();
   const { postId = '' } = useParams();
-  const [search] = useSearchParams();
-  const openCaption = search.get('stage') === 'caption';
   const post = usePost(client, brand.id, postId);
   const back = (
     <Link className={styles.back} to={brandPath(brand.slug, contentStudioPath)}>
@@ -65,72 +74,78 @@ export function PostPage() {
         title={post.data.name}
         description="Set the content brief, review the caption and visual, then approve the post."
       />
-      <PostStages
-        key={`${post.data.id}:${String(openCaption)}`}
-        post={post.data}
-        openCaption={openCaption}
-      />
+      <PostStages key={post.data.id} post={post.data} />
     </>
   );
 }
 
-function PostStages({ post, openCaption }: { post: Post; openCaption: boolean }) {
+/**
+ * The stage lives in `?stage=` (FIX-13), so reload, Back and shared links keep it. Changing
+ * it is query-only navigation, which the unsaved-changes guard ignores (D-42): the brief
+ * stays mounted and the caption editor stays mounted once opened, so edits survive.
+ */
+function PostStages({ post }: { post: Post }) {
   const client = useApiClient();
   const brand = useCurrentBrand();
   const design = useDesign(client, { brandId: brand.id, postId: post.id });
-  const [stage, setStage] = useState(openCaption ? 1 : 0);
-  const [visitedCaptions, setVisitedCaptions] = useState(openCaption);
+  const [search, setSearch] = useSearchParams();
+  const canvasAvailable = post.state !== 'drafting' || !!design.data;
+  const requested = parsePostStage(search.get('stage'));
+  // A link to the canvas of a draft without a design opens the brief, once that is known.
+  const stage =
+    requested === 'canvas' && !canvasAvailable && !design.isPending ? 'brief' : requested;
+  const [visitedCaptions, setVisitedCaptions] = useState(stage === 'caption');
+  if (stage === 'caption' && !visitedCaptions) setVisitedCaptions(true);
   const captionStep = useRef<HTMLButtonElement>(null);
   const canvasStep = useRef<HTMLButtonElement>(null);
-  const canvasAvailable = post.state !== 'drafting' || !!design.data;
 
-  function openCaptions() {
-    setVisitedCaptions(true);
-    setStage(1);
+  function openStage(next: PostStage) {
+    // Compared with the URL, so the brief clears a canvas link that fell back to it.
+    if (next === requested) return;
+    const params = new URLSearchParams(search);
+    if (next === 'brief') params.delete('stage');
+    else params.set('stage', next);
+    setSearch(params);
   }
 
   function goToCaptions() {
-    openCaptions();
+    openStage('caption');
     captionStep.current?.focus();
   }
 
   return (
     <UnsavedChangesScope>
       <ol className={styles.stages} aria-label="Post stages">
-        {stages.map((label, index) => (
-          <li key={label}>
+        {postStages.map((id, index) => (
+          <li key={id}>
             <button
-              ref={index === 1 ? captionStep : index === 2 ? canvasStep : undefined}
+              ref={id === 'caption' ? captionStep : id === 'canvas' ? canvasStep : undefined}
               type="button"
               className={styles.stage}
-              aria-current={index === stage ? 'step' : undefined}
-              disabled={index === 2 && !canvasAvailable}
-              onClick={
-                index === 1
-                  ? openCaptions
-                  : () => {
-                      setStage(index);
-                    }
-              }
+              aria-current={id === stage ? 'step' : undefined}
+              disabled={id === 'canvas' && !canvasAvailable}
+              onClick={() => {
+                openStage(id);
+              }}
             >
               <span className={styles.marker} aria-hidden="true">
                 {index + 1}
               </span>
-              {label}
+              {stageLabels[id]}
             </button>
           </li>
         ))}
       </ol>
-      <div hidden={stage !== 0}>
+      <div hidden={stage !== 'brief'}>
         <BriefEditor post={post} onContinue={goToCaptions} />
       </div>
       {visitedCaptions ? (
-        <div hidden={stage !== 1}>
+        <div hidden={stage !== 'caption'}>
           <Captions post={post} />
         </div>
       ) : null}
-      {stage === 2 ? <Visual post={post} design={design} /> : null}
-      {stage === 3 ? (
+      {stage === 'canvas' ? <Visual post={post} design={design} /> : null}
+      {stage === 'approval' ? (
         <FinalApproval
           post={post}
           hasDesign={!!design.data}
@@ -138,7 +153,7 @@ function PostStages({ post, openCaption }: { post: Post; openCaption: boolean })
           openCanvas={
             canvasAvailable
               ? () => {
-                  setStage(2);
+                  openStage('canvas');
                   canvasStep.current?.focus();
                 }
               : undefined

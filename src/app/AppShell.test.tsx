@@ -17,7 +17,6 @@ const expectedScreens = [
   ['Workspace', 'Asset library', '/asset-library'],
   ['Workspace', 'Intelligence', '/intelligence'],
   ['Create', 'Content studio', '/content-studio'],
-  ['Create', 'Canvas', '/canvas'],
   ['Create', 'Approved library', '/approved-library'],
   ['Preferences', 'Settings', '/settings'],
 ] as const;
@@ -110,21 +109,21 @@ afterEach(() => {
   localStorage.clear();
 });
 
-it('defines eight ordered destinations with unique paths', () => {
+it('defines seven ordered destinations with unique paths', () => {
   expect(screens.map(({ group, title, path }) => [group, title, path])).toEqual(expectedScreens);
-  expect(new Set(screens.map(({ path }) => path)).size).toBe(8);
+  expect(new Set(screens.map(({ path }) => path)).size).toBe(7);
 });
 
 it.each(expectedScreens)('renders the %s destination %s at %s', async (_group, title, path) => {
   renderShell(brandPath('el-os', path));
   const main = within(screen.getByRole('main'));
-  const heading = main.getByRole('heading', {
+  // Most screens are lazy routes: the shell shows a loading status until their code loads.
+  const heading = await main.findByRole('heading', {
     level: 1,
     name: path === '/approved-library' ? 'Approved. Ready to go.' : title,
   });
   expect(heading).toHaveAttribute('tabindex', '-1');
   expect(heading).not.toHaveFocus();
-  const emptyTitle = screens.find((screen) => screen.path === path)?.emptyTitle;
   if (path === '/') {
     expect(
       within(main.getByRole('region', { name: 'Next action' })).getByRole('heading', { level: 2 }),
@@ -146,14 +145,9 @@ it.each(expectedScreens)('renders the %s destination %s at %s', async (_group, t
     ).toBeInTheDocument();
   } else if (path === '/approved-library') {
     expect(await main.findByRole('region', { name: 'No approved posts yet' })).toBeInTheDocument();
-  } else if (path === '/settings') {
+  } else {
     expect(await main.findByRole('heading', { name: 'Workspace defaults' })).toBeInTheDocument();
     expect(main.getByRole('heading', { name: 'System check' })).toBeInTheDocument();
-  } else {
-    const placeholder = within(main.getByRole('region', { name: emptyTitle }));
-    expect(placeholder.getByRole('heading', { level: 2 })).toBeInTheDocument();
-    expect(placeholder.getByText(/later release/i)).toBeInTheDocument();
-    expect(placeholder.queryByRole('button')).not.toBeInTheDocument();
   }
   expect(document.title).toBe(`${title} · Brandloom`);
 
@@ -249,7 +243,7 @@ it('traps the drawer focus, closes on Escape and restores the opener', async () 
 
 it('keeps the screen mounted and focus in place when only the query changes', async () => {
   const { router } = renderShell('/b/el-os/intelligence');
-  const heading = screen.getByRole('heading', { level: 1, name: 'Intelligence' });
+  const heading = await screen.findByRole('heading', { level: 1, name: 'Intelligence' });
   const link = within(screen.getByRole('navigation', { name: 'Primary' })).getByRole('link', {
     name: 'Intelligence',
   });

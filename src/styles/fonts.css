@@ -1,9 +1,12 @@
+/* The UI loads WOFF2. The canvas artwork keeps loading the TrueType files of the same
+   fonts in src/features/canvas/layout/loadFonts.ts, so PNG exports are unchanged (FIX-13). */
+
 @font-face {
   font-family: 'DM Sans';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('../assets/fonts/dm-sans-0.ttf') format('truetype');
+  src: url('../assets/fonts/dm-sans-0.woff2') format('woff2');
 }
 
 @font-face {
@@ -11,7 +14,7 @@
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url('../assets/fonts/dm-sans-1.ttf') format('truetype');
+  src: url('../assets/fonts/dm-sans-1.woff2') format('woff2');
 }
 
 @font-face {
@@ -19,7 +22,7 @@
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url('../assets/fonts/dm-sans-2.ttf') format('truetype');
+  src: url('../assets/fonts/dm-sans-2.woff2') format('woff2');
 }
 
 @font-face {
@@ -27,7 +30,7 @@
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url('../assets/fonts/dm-sans-3.ttf') format('truetype');
+  src: url('../assets/fonts/dm-sans-3.woff2') format('woff2');
 }
 
 @font-face {
@@ -35,7 +38,7 @@
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('../assets/fonts/bricolage-grotesque-0.ttf') format('truetype');
+  src: url('../assets/fonts/bricolage-grotesque-0.woff2') format('woff2');
 }
 
 @font-face {
@@ -43,7 +46,7 @@
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url('../assets/fonts/bricolage-grotesque-1.ttf') format('truetype');
+  src: url('../assets/fonts/bricolage-grotesque-1.woff2') format('woff2');
 }
 
 @font-face {
@@ -51,7 +54,7 @@
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url('../assets/fonts/bricolage-grotesque-2.ttf') format('truetype');
+  src: url('../assets/fonts/bricolage-grotesque-2.woff2') format('woff2');
 }
 
 @font-face {
@@ -59,5 +62,5 @@
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url('../assets/fonts/bricolage-grotesque-3.ttf') format('truetype');
+  src: url('../assets/fonts/bricolage-grotesque-3.woff2') format('woff2');
 }
