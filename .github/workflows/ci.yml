@@ -18,8 +18,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The jobs run side by side, so a run takes as long as its slowest job.
   checks:
-    name: Install, lint, typecheck, unit tests and build
+    name: Install, lint, typecheck and build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -38,7 +39,28 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: pnpm lint
       - run: pnpm typecheck
-      # Checked out after lint: the API's committed description, for the schema.gen.ts drift test (D-28).
+      # `pnpm build` would typecheck again.
+      - run: pnpm exec vite build
+
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: '@elcode-org'
+      - run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The API's committed description, for the schema.gen.ts drift test (D-28).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ELCODE-org/elcode-api
@@ -52,12 +74,38 @@ jobs:
       - run: pnpm test
         env:
           ELCODE_API_DESCRIPTION: elcode-api/openapi/elcode-api.openapi.json
-      - run: pnpm build
+
+  smoke-e2e:
+    name: Chromium smoke tests
+    # Needs no services: the tests mock http://localhost:3000, the app's default. Skipped for drafts.
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: '@elcode-org'
+      - run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
 
   stack-e2e:
-    name: Chromium smoke tests and full stack end to end
-    # Heavy job: only after the quick checks pass, and not for draft pull requests.
-    needs: checks
+    name: Full stack end to end
+    # Heavy job, skipped for draft pull requests.
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -124,10 +172,6 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm exec playwright install --with-deps chromium
-      # Before the API starts: the smoke tests mock http://localhost:3000, the app's default.
-      - run: pnpm test:e2e
-        env:
-          VITE_API_BASE_URL: ''
       - run: pnpm install --frozen-lockfile
         working-directory: elcode-api
       - name: Configure persistent Redis with no eviction

@@ -12,7 +12,8 @@ export default defineConfig({
   workers: 1,
   globalSetup: './e2e-stack/global-setup.ts',
   webServer: {
-    command: 'pnpm build && pnpm preview --host 127.0.0.1 --port 4173 --strictPort',
+    // `vite build`, not `pnpm build`: lint and typecheck gate the code, not the browser tests.
+    command: 'pnpm exec vite build && pnpm preview --host 127.0.0.1 --port 4173 --strictPort',
     url: origin,
     reuseExistingServer: false,
     timeout: 120_000,
