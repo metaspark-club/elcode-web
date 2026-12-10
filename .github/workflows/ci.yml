@@ -52,7 +52,8 @@ jobs:
       - run: pnpm test
         env:
           ELCODE_API_DESCRIPTION: elcode-api/openapi/elcode-api.openapi.json
-      - run: pnpm build
+      # `vite build`: `pnpm build` would typecheck again.
+      - run: pnpm exec vite build
 
   stack-e2e:
     name: Chromium smoke tests and full stack end to end
@@ -144,10 +145,13 @@ jobs:
       - name: Create local bucket and wait for signed readiness
         working-directory: elcode-api
         run: node infra/init-s3.mjs
-      - run: pnpm db:migrate
+      # Build the API once: its db scripts each rebuild first.
+      - name: Build the API, then migrate and seed
         working-directory: elcode-api
-      - run: pnpm db:seed
-        working-directory: elcode-api
+        run: |
+          pnpm build
+          node dist/db/migrate.js
+          node dist/db/seed.js
       - name: Start API, worker and mock AI
         working-directory: elcode-api
         run: |
@@ -164,6 +168,16 @@ jobs:
         run: |
           cat "$RUNNER_TEMP/elcode-api.log" "$RUNNER_TEMP/elcode-worker.log" "$RUNNER_TEMP/elcode-mock-ai.log" || true
           docker logs elcode-s3
+      # The page snapshot and trace of a failed browser test, smoke or stack.
+      - name: Keep the Playwright results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-results
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 7
       - name: Stop SeaweedFS
         if: always()
         run: docker rm -f elcode-s3
